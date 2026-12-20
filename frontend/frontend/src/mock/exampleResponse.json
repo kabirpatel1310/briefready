@@ -1,0 +1,389 @@
+{
+  "examples": [
+    {
+      "id": "ex1",
+      "title": "Vague website",
+      "text": "Build a modern website quickly."
+    },
+    {
+      "id": "ex2",
+      "title": "Hedged checkout",
+      "text": "Build a 3-page website. Maybe add a checkout."
+    },
+    {
+      "id": "ex3",
+      "title": "Excluded payments",
+      "text": "Create a web app. No online payments and no user accounts."
+    }
+  ],
+  "responses": {
+    "Build a modern website quickly.": {
+      "mode": "llm",
+      "request_type": "website",
+      "completeness": { "stated": 1, "total": 10 },
+      "claims": [
+        {
+          "id": "c1",
+          "topic": "style",
+          "label": "unclear",
+          "text": "Style is described as modern",
+          "quote": "modern",
+          "start": 8,
+          "end": 14,
+          "reason": "No concrete definition",
+          "confidence": 0.9
+        },
+        {
+          "id": "c2",
+          "topic": "deliverable",
+          "label": "confirmed",
+          "text": "A website is requested",
+          "quote": "website",
+          "start": 15,
+          "end": 22,
+          "reason": "Names the deliverable",
+          "confidence": 0.95
+        },
+        {
+          "id": "c3",
+          "topic": "deadline",
+          "label": "unclear",
+          "text": "Timing is 'quickly'",
+          "quote": "quickly",
+          "start": 23,
+          "end": 30,
+          "reason": "No date given",
+          "confidence": 0.9
+        }
+      ],
+      "excluded": [],
+      "missing": [
+        { "topic": "goal", "importance": "high", "reason": "Not stated in client request" },
+        { "topic": "pages", "importance": "high", "reason": "Not stated in client request" },
+        { "topic": "features", "importance": "medium", "reason": "Not stated in client request" },
+        { "topic": "content", "importance": "medium", "reason": "Not stated in client request" },
+        { "topic": "budget", "importance": "high", "reason": "Not stated in client request" },
+        { "topic": "hosting", "importance": "low", "reason": "Not stated in client request" },
+        { "topic": "definition_of_done", "importance": "low", "reason": "Not stated in client request" }
+      ],
+      "vague_terms": [
+        {
+          "term": "modern",
+          "start": 8,
+          "end": 14,
+          "ask": "Which reference websites or visual styles match what you mean by 'modern'?"
+        },
+        {
+          "term": "quickly",
+          "start": 23,
+          "end": 30,
+          "ask": "What specific target date or launch window do you need?"
+        }
+      ],
+      "questions": [
+        {
+          "id": "q1",
+          "topic": "goal",
+          "text": "What should visitors or users be able to do once this is live?",
+          "priority": 1,
+          "why": "Goal decides pages, features, and success criteria.",
+          "blocks": ["pages", "features", "audience", "definition_of_done"],
+          "scope_impact": "changes: pages, features, timeline"
+        },
+        {
+          "id": "q2",
+          "topic": "features",
+          "text": "Which concrete features or interactive workflows must be included?",
+          "priority": 2,
+          "why": "Features determine build complexity, integrations, and deadline.",
+          "blocks": ["budget", "deadline", "accounts", "integrations"],
+          "scope_impact": "changes: budget, timeline, testing"
+        },
+        {
+          "id": "q3",
+          "topic": "pages",
+          "text": "Which specific pages or screens are needed in scope?",
+          "priority": 3,
+          "why": "Page count drives content preparation, design effort, and budget.",
+          "blocks": ["content", "budget", "deadline"],
+          "scope_impact": "changes: content, effort, cost"
+        },
+        {
+          "id": "q4",
+          "topic": "budget",
+          "text": "What is your approved budget or target budget range?",
+          "priority": 4,
+          "why": "Budget anchors feature trade-offs and realistic options.",
+          "blocks": ["features", "pages"],
+          "scope_impact": "changes: features, build tier"
+        },
+        {
+          "id": "q5",
+          "topic": "deadline",
+          "text": "What specific target date or launch window do you need?",
+          "priority": 5,
+          "why": "Deadline determines phasing and whether scope must be prioritised.",
+          "blocks": ["features", "content"],
+          "scope_impact": "changes: scope phasing, resource allocation"
+        },
+        {
+          "id": "q6",
+          "topic": "content",
+          "text": "Who will provide the copy, images, and brand assets, and when will they be ready?",
+          "priority": 6,
+          "why": "Missing content is the most common blocker for launch dates.",
+          "blocks": ["deadline"],
+          "scope_impact": "changes: deadline, copywriting cost"
+        }
+      ],
+      "brief": {
+        "title": "Website project brief",
+        "fields": [
+          { "name": "Deliverable", "value": "Website", "status": "confirmed", "quote": "website" },
+          { "name": "Goal", "value": "To be confirmed", "status": "missing", "quote": null },
+          { "name": "Pages", "value": "To be confirmed", "status": "missing", "quote": null },
+          { "name": "Features", "value": "To be confirmed", "status": "missing", "quote": null },
+          { "name": "Content", "value": "To be confirmed", "status": "missing", "quote": null },
+          { "name": "Style", "value": "To be confirmed", "status": "unclear", "quote": null },
+          { "name": "Deadline", "value": "To be confirmed", "status": "unclear", "quote": null },
+          { "name": "Budget", "value": "To be confirmed", "status": "missing", "quote": null },
+          { "name": "Hosting", "value": "To be confirmed", "status": "missing", "quote": null },
+          { "name": "Definition of Done", "value": "To be confirmed", "status": "missing", "quote": null }
+        ],
+        "checklist": [{ "item": "Website", "status": "confirmed" }],
+        "exclusions": [],
+        "needs_clarification": [
+          { "topic": "style", "note": "'modern' needs clarification (No concrete definition)" },
+          { "topic": "deadline", "note": "'quickly' needs clarification (No date given)" }
+        ]
+      },
+      "changes": [],
+      "warnings": []
+    },
+    "Build a 3-page website. Maybe add a checkout.": {
+      "mode": "llm",
+      "request_type": "website",
+      "completeness": { "stated": 2, "total": 10 },
+      "claims": [
+        {
+          "id": "c1",
+          "topic": "pages",
+          "label": "confirmed",
+          "text": "Website has 3 pages",
+          "quote": "3-page",
+          "start": 8,
+          "end": 14,
+          "reason": "Explicit page count stated",
+          "confidence": 0.95
+        },
+        {
+          "id": "c2",
+          "topic": "deliverable",
+          "label": "confirmed",
+          "text": "A website is requested",
+          "quote": "website",
+          "start": 15,
+          "end": 22,
+          "reason": "Explicitly names the deliverable",
+          "confidence": 0.95
+        },
+        {
+          "id": "c3",
+          "topic": "payments",
+          "label": "unclear",
+          "text": "Checkout might be added",
+          "quote": "checkout",
+          "start": 36,
+          "end": 44,
+          "reason": "Hedge wording detected ('Maybe')",
+          "confidence": 0.9
+        }
+      ],
+      "excluded": [],
+      "missing": [
+        { "topic": "goal", "importance": "high", "reason": "Not stated in client request" },
+        { "topic": "features", "importance": "medium", "reason": "Not stated in client request" },
+        { "topic": "content", "importance": "medium", "reason": "Not stated in client request" },
+        { "topic": "style", "importance": "medium", "reason": "Not stated in client request" },
+        { "topic": "deadline", "importance": "high", "reason": "Not stated in client request" },
+        { "topic": "budget", "importance": "high", "reason": "Not stated in client request" }
+      ],
+      "vague_terms": [],
+      "questions": [
+        {
+          "id": "q1",
+          "topic": "goal",
+          "text": "What should visitors or users be able to do once this is live?",
+          "priority": 1,
+          "why": "Goal decides pages, features, and success criteria.",
+          "blocks": ["pages", "features", "audience", "definition_of_done"],
+          "scope_impact": "changes: pages, features, timeline"
+        },
+        {
+          "id": "q2",
+          "topic": "features",
+          "text": "Which concrete features or interactive workflows must be included?",
+          "priority": 2,
+          "why": "Features determine build complexity, integrations, and deadline.",
+          "blocks": ["budget", "deadline", "accounts", "integrations"],
+          "scope_impact": "changes: budget, timeline, testing"
+        },
+        {
+          "id": "q3",
+          "topic": "payments",
+          "text": "Do you need online payments or checkout, and if so, which gateway?",
+          "priority": 3,
+          "why": "Payments require account setup, compliance, and checkout flows.",
+          "blocks": ["accounts", "integrations", "budget"],
+          "scope_impact": "changes: accounts, integrations, compliance"
+        },
+        {
+          "id": "q4",
+          "topic": "budget",
+          "text": "What is your approved budget or target budget range?",
+          "priority": 4,
+          "why": "Budget anchors feature trade-offs and realistic options.",
+          "blocks": ["features", "pages"],
+          "scope_impact": "changes: features, build tier"
+        }
+      ],
+      "brief": {
+        "title": "Website project brief",
+        "fields": [
+          { "name": "Deliverable", "value": "Website", "status": "confirmed", "quote": "website" },
+          { "name": "Pages", "value": "3-page", "status": "confirmed", "quote": "3-page" },
+          { "name": "Goal", "value": "To be confirmed", "status": "missing", "quote": null },
+          { "name": "Deadline", "value": "To be confirmed", "status": "missing", "quote": null },
+          { "name": "Budget", "value": "To be confirmed", "status": "missing", "quote": null },
+          { "name": "Payments", "value": "To be confirmed", "status": "unclear", "quote": null }
+        ],
+        "checklist": [{ "item": "Website", "status": "confirmed" }],
+        "exclusions": [],
+        "needs_clarification": [
+          { "topic": "payments", "note": "'checkout' needs clarification (Hedged with 'Maybe')" }
+        ]
+      },
+      "changes": [],
+      "warnings": []
+    },
+    "Create a web app. No online payments and no user accounts.": {
+      "mode": "llm",
+      "request_type": "app",
+      "completeness": { "stated": 2, "total": 10 },
+      "claims": [
+        {
+          "id": "c1",
+          "topic": "platform",
+          "label": "confirmed",
+          "text": "Platform: web",
+          "quote": "web",
+          "start": 9,
+          "end": 12,
+          "reason": "Platform stated",
+          "confidence": 0.9
+        },
+        {
+          "id": "c2",
+          "topic": "deliverable",
+          "label": "confirmed",
+          "text": "An application is requested",
+          "quote": "app",
+          "start": 13,
+          "end": 16,
+          "reason": "Explicitly names the deliverable",
+          "confidence": 0.95
+        }
+      ],
+      "excluded": [
+        {
+          "id": "e1",
+          "topic": "payments",
+          "label": "excluded",
+          "text": "Online payments excluded",
+          "quote": "online payments",
+          "start": 21,
+          "end": 36,
+          "reason": "Negation detected ('No online payments')",
+          "confidence": 0.95
+        },
+        {
+          "id": "e2",
+          "topic": "accounts",
+          "label": "excluded",
+          "text": "User accounts excluded",
+          "quote": "user accounts",
+          "start": 44,
+          "end": 57,
+          "reason": "Negation detected ('no user accounts')",
+          "confidence": 0.95
+        }
+      ],
+      "missing": [
+        { "topic": "goal", "importance": "high", "reason": "Not stated in client request" },
+        { "topic": "features", "importance": "medium", "reason": "Not stated in client request" },
+        { "topic": "style", "importance": "medium", "reason": "Not stated in client request" },
+        { "topic": "deadline", "importance": "high", "reason": "Not stated in client request" },
+        { "topic": "budget", "importance": "high", "reason": "Not stated in client request" }
+      ],
+      "vague_terms": [],
+      "questions": [
+        {
+          "id": "q1",
+          "topic": "goal",
+          "text": "What should visitors or users be able to do once this is live?",
+          "priority": 1,
+          "why": "Goal decides pages, features, and success criteria.",
+          "blocks": ["pages", "features", "audience", "definition_of_done"],
+          "scope_impact": "changes: pages, features, timeline"
+        },
+        {
+          "id": "q2",
+          "topic": "features",
+          "text": "Which concrete features or interactive workflows must be included?",
+          "priority": 2,
+          "why": "Features determine build complexity, integrations, and deadline.",
+          "blocks": ["budget", "deadline", "accounts", "integrations"],
+          "scope_impact": "changes: budget, timeline, testing"
+        },
+        {
+          "id": "q3",
+          "topic": "budget",
+          "text": "What is your approved budget or target budget range?",
+          "priority": 3,
+          "why": "Budget anchors feature trade-offs and realistic options.",
+          "blocks": ["features", "pages"],
+          "scope_impact": "changes: features, build tier"
+        },
+        {
+          "id": "q4",
+          "topic": "deadline",
+          "text": "What is your target launch date or hard deadline?",
+          "priority": 4,
+          "why": "Deadline determines phasing and whether scope must be prioritised.",
+          "blocks": ["features", "content"],
+          "scope_impact": "changes: scope phasing, resource allocation"
+        }
+      ],
+      "brief": {
+        "title": "App project brief",
+        "fields": [
+          { "name": "Deliverable", "value": "App", "status": "confirmed", "quote": "app" },
+          { "name": "Platform", "value": "Web", "status": "confirmed", "quote": "web" },
+          { "name": "Goal", "value": "To be confirmed", "status": "missing", "quote": null },
+          { "name": "Accounts", "value": "To be confirmed", "status": "excluded", "quote": null },
+          { "name": "Payments", "value": "To be confirmed", "status": "excluded", "quote": null },
+          { "name": "Deadline", "value": "To be confirmed", "status": "missing", "quote": null },
+          { "name": "Budget", "value": "To be confirmed", "status": "missing", "quote": null }
+        ],
+        "checklist": [{ "item": "App", "status": "confirmed" }],
+        "exclusions": [
+          { "topic": "payments", "text": "Online payments excluded", "quote": "online payments", "status": "excluded" },
+          { "topic": "accounts", "text": "User accounts excluded", "quote": "user accounts", "status": "excluded" }
+        ],
+        "needs_clarification": []
+      },
+      "changes": [],
+      "warnings": []
+    }
+  }
+}
