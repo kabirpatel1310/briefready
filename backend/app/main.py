@@ -1,0 +1,232 @@
+"""FastAPI application entrypoint for BriefReady backend."""
+
+import os
+import re
+from typing import Any, Literal
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from slowapi import Limiter
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
+
+from app.brief import build_brief
+from app.cache import ResponseCache
+from app.contradictions import detect_changes
+from app.fallback_extractor import extract_rules_claims
+from app.llm_client import (
+    LLMUnavailable,
+    call_json,
+    is_verify_enabled,
+    verify_confirmed_claims,
+)
+from app.missing import compute_completeness, detect_request_type, find_missing_topics
+from app.models import AnalyzeRequest, AnalyzeResponse, Change, Claim
+from app.prompts import SYSTEM_PROMPT, build_user_prompt
+from app.questions import build_questions
+from app.rules import scan_vague_terms
+from app.validator import validate_claims
+
+load_dotenv()
+
+# Strip ASCII control characters except \t, \n, \r so line-ending offsets stay exact.
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+EXAMPLES: list[dict[str, str]] = [
+    {
+        "id": "ex1",
+        "title": "Vague website",
+        "text": "Build a modern website quickly.",
+    },
+    {
+        "id": "ex2",
+        "title": "Hedged checkout",
+        "text": "Build a 3-page website. Maybe add a checkout.",
+    },
+    {
+        "id": "ex3",
+        "title": "Excluded payments",
+        "text": "Create a web app. No online payments and no user accounts.",
+    },
+]
+
+
+def _parse_allowed_origins() -> list[str]:
+    raw = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173")
+    origins = [item.strip().rstrip("/") for item in raw.split(",") if item.strip()]
+    return origins or ["http://localhost:5173"]
+
+
+def _strip_control_chars(text: str) -> str:
+    return _CONTROL_CHARS_RE.sub("", text)
+
+
+def _is_rate_limit_enabled() -> bool:
+    return os.getenv("RATE_LIMIT_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on")
+
+
+limiter = Limiter(key_func=get_remote_address, enabled=_is_rate_limit_enabled())
+response_cache = ResponseCache(max_size=128)
+
+app = FastAPI(
+    title="BriefReady API",
+    description="Evidence-backed project requirement analyzer.",
+    version="0.2.0",
+)
+app.state.limiter = limiter
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_parse_allowed_origins(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Accept"],
+)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    errors = exc.errors()
+    message = errors[0].get("msg", "Invalid request input.") if errors else "Invalid request input."
+    return JSONResponse(status_code=422, content={"error": message})
+
+
+@app.exception_handler(RateLimitExceeded)
+async def rate_limit_handler(_request: Request, _exc: RateLimitExceeded) -> JSONResponse:
+    return JSONResponse(
+        status_code=429,
+        content={"error": "Rate limit exceeded. Please wait a minute and try again."},
+    )
+
+
+@app.exception_handler(Exception)
+async def generic_exception_handler(_request: Request, _exc: Exception) -> JSONResponse:
+    return JSONResponse(
+        status_code=500,
+        content={"error": "Unable to process request right now."},
+    )
+
+
+def _extract_and_validate(text: str) -> tuple[Literal["llm", "rules_only"], list[Claim], list[Claim], list[str]]:
+    """Run LLM extraction + quote validation, falling back to rules_only on LLMUnavailable."""
+    warnings: list[str] = []
+    mode: Literal["llm", "rules_only"] = "llm"
+
+    try:
+        llm_raw = call_json(SYSTEM_PROMPT, build_user_prompt(text))
+        raw_claims = llm_raw.get("claims", [])
+        if not isinstance(raw_claims, list):
+            raise LLMUnavailable("Invalid claims payload from LLM.")
+    except LLMUnavailable:
+        mode = "rules_only"
+        raw_claims = extract_rules_claims(text)
+        warnings.append("AI analysis unavailable. Showing rule-based fallback results.")
+
+    claims, excluded, val_warnings = validate_claims(text, raw_claims)
+    warnings.extend(val_warnings)
+
+    # If LLM returned 0 usable claims on non-trivial text and dropped them, supplement safely?
+    # Keep strict: missing topics will surface in missing[] and questions[].
+
+    if mode == "llm" and is_verify_enabled():
+        confirmed = [c for c in claims if c.label == "confirmed"]
+        if confirmed:
+            try:
+                verdicts = verify_confirmed_claims(text, confirmed)
+                downgraded = 0
+                updated_claims: list[Claim] = []
+                for claim in claims:
+                    if claim.label == "confirmed" and verdicts.get(claim.id) is False:
+                        downgraded += 1
+                        updated_claims.append(
+                            claim.model_copy(
+                                update={
+                                    "label": "unclear",
+                                    "reason": f"Verification pass flagged insufficient evidence ({claim.reason})",
+                                    "confidence": round(min(claim.confidence, 0.65), 2),
+                                }
+                            )
+                        )
+                    else:
+                        updated_claims.append(claim)
+                claims = updated_claims
+                if downgraded:
+                    warnings.append(
+                        f"Verification pass downgraded {downgraded} unsupported claim(s) to unclear."
+                    )
+            except LLMUnavailable:
+                warnings.append("Verification pass unavailable; used primary quote validation.")
+
+    return mode, claims, excluded, warnings
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    """Health check endpoint."""
+    return {"status": "ok"}
+
+
+@app.get("/examples")
+def examples() -> list[dict[str, str]]:
+    """Return 3 sample client requests."""
+    return EXAMPLES
+
+
+@app.post("/analyze", response_model=AnalyzeResponse)
+@limiter.limit("20/minute")
+def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse | JSONResponse:
+    """Analyze a client request (and optional replies) into an evidence-backed brief."""
+    clean_text = _strip_control_chars(payload.request_text)
+    if not clean_text.strip():
+        return JSONResponse(status_code=422, content={"error": "request_text must contain printable text."})
+
+    clean_replies = [_strip_control_chars(r) for r in (payload.replies or []) if _strip_control_chars(r).strip()]
+    verify_flag = is_verify_enabled()
+
+    cache_key = ResponseCache.make_key(clean_text, clean_replies, payload.previous, verify_flag)
+    cached = response_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    mode, claims, excluded, warnings = _extract_and_validate(clean_text)
+    vague_terms = scan_vague_terms(clean_text)
+    request_type = detect_request_type(clean_text, claims)
+    missing = find_missing_topics(request_type, claims, excluded)
+    completeness = compute_completeness(request_type, claims)
+    brief = build_brief(request_type, claims, excluded)
+    questions = build_questions(claims, missing)
+
+    changes: list[Change] = []
+    if clean_replies:
+        reply_combined = "\n".join(clean_replies)
+        _r_mode, reply_claims, reply_excluded, reply_warnings = _extract_and_validate(reply_combined)
+        baseline: dict[str, Any] = payload.previous if payload.previous is not None else {
+            "claims": [c.model_dump() for c in claims],
+            "excluded": [e.model_dump() for e in excluded],
+            "missing": [m.model_dump() for m in missing],
+        }
+        changes = detect_changes(baseline, reply_claims, reply_excluded)
+        if _r_mode == "rules_only" and mode != "rules_only":
+            warnings.extend(reply_warnings)
+
+    response = AnalyzeResponse(
+        mode=mode,
+        request_type=request_type,
+        completeness=completeness,
+        claims=claims,
+        excluded=excluded,
+        missing=missing,
+        vague_terms=vague_terms,
+        questions=questions,
+        brief=brief,
+        changes=changes,
+        warnings=warnings,
+    )
+
+    if mode == "llm":
+        response_cache.set(cache_key, response)
+
+    return response
