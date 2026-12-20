@@ -2,10 +2,10 @@
 
 import os
 import re
-from typing import Any, Literal
+from typing import Any, Literal, Optional
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -13,6 +13,28 @@ from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
+from app.auth import (
+    AuthResponse,
+    ChatCreateRequest,
+    ChatRecord,
+    ChatUpdateRequest,
+    LoginRequest,
+    ProfileUpdateRequest,
+    SignupRequest,
+    UserProfile,
+    authenticate_user,
+    create_user,
+    create_user_chat,
+    delete_user_account,
+    delete_user_chat,
+    get_user_by_id,
+    init_auth_db,
+    list_user_chats,
+    revoke_token,
+    update_user_chat,
+    update_user_profile,
+    verify_token,
+)
 from app.brief import build_brief
 from app.cache import ResponseCache
 from app.contradictions import detect_changes
@@ -82,9 +104,31 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=_parse_allowed_origins(),
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Accept"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Accept", "Authorization"],
 )
+
+
+@app.on_event("startup")
+def _on_startup() -> None:
+    init_auth_db()
+
+
+def _extract_bearer_token(authorization: Optional[str]) -> str:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        return ""
+    return authorization.split(" ", 1)[1].strip()
+
+
+def get_current_user(authorization: Optional[str] = Header(default=None)) -> UserProfile:
+    token = _extract_bearer_token(authorization)
+    user_id = verify_token(token)
+    if user_id is None:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    user = get_user_by_id(user_id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Session expired or user removed.")
+    return user
 
 
 @app.exception_handler(RequestValidationError)
@@ -100,6 +144,12 @@ async def rate_limit_handler(_request: Request, _exc: RateLimitExceeded) -> JSON
         status_code=429,
         content={"error": "Rate limit exceeded. Please wait a minute and try again."},
     )
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse:
+    detail = exc.detail if isinstance(exc.detail, str) else "Request failed."
+    return JSONResponse(status_code=exc.status_code, content={"error": detail})
 
 
 @app.exception_handler(Exception)
@@ -230,3 +280,102 @@ def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse | JSON
         response_cache.set(cache_key, response)
 
     return response
+
+
+@app.post("/auth/signup", response_model=AuthResponse)
+def auth_signup(payload: SignupRequest) -> AuthResponse | JSONResponse:
+    """Create a user account with strong password validation (6+ chars, upper, lower, digit, special)."""
+    try:
+        return create_user(payload)
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"error": str(exc)})
+
+
+@app.post("/auth/login", response_model=AuthResponse)
+def auth_login(payload: LoginRequest) -> AuthResponse | JSONResponse:
+    """Authenticate an existing user and issue a bearer token."""
+    result = authenticate_user(payload)
+    if result is None:
+        return JSONResponse(status_code=401, content={"error": "Invalid email or password."})
+    return result
+
+
+@app.post("/auth/logout")
+def auth_logout(authorization: Optional[str] = Header(default=None)) -> dict[str, str]:
+    """Revoke the current bearer token."""
+    token = _extract_bearer_token(authorization)
+    if token:
+        revoke_token(token)
+    return {"status": "logged_out"}
+
+
+@app.get("/auth/me", response_model=UserProfile)
+def auth_me(current_user: UserProfile = Depends(get_current_user)) -> UserProfile:
+    """Return the signed-in user's profile."""
+    return current_user
+
+
+@app.patch("/auth/me", response_model=UserProfile)
+def auth_update_me(
+    payload: ProfileUpdateRequest,
+    current_user: UserProfile = Depends(get_current_user),
+) -> UserProfile | JSONResponse:
+    """Update user profile details or password."""
+    try:
+        return update_user_profile(current_user.id, payload)
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"error": str(exc)})
+
+
+@app.delete("/auth/me")
+def auth_delete_me(
+    authorization: Optional[str] = Header(default=None),
+    current_user: UserProfile = Depends(get_current_user),
+) -> dict[str, str]:
+    """Delete the signed-in user account and all associated saved chats."""
+    token = _extract_bearer_token(authorization)
+    delete_user_account(current_user.id)
+    if token:
+        revoke_token(token)
+    return {"status": "deleted"}
+
+
+@app.get("/chats", response_model=list[ChatRecord])
+def chats_list(current_user: UserProfile = Depends(get_current_user)) -> list[ChatRecord]:
+    """List saved brief/analysis sessions for the signed-in user."""
+    return list_user_chats(current_user.id)
+
+
+@app.post("/chats", response_model=ChatRecord)
+def chats_create(
+    payload: ChatCreateRequest,
+    current_user: UserProfile = Depends(get_current_user),
+) -> ChatRecord:
+    """Save a new analysis/brief session to the signed-in user's history."""
+    return create_user_chat(current_user.id, payload)
+
+
+@app.patch("/chats/{chat_id}", response_model=ChatRecord)
+def chats_update(
+    chat_id: int,
+    payload: ChatUpdateRequest,
+    current_user: UserProfile = Depends(get_current_user),
+) -> ChatRecord | JSONResponse:
+    """Update a saved brief/analysis session."""
+    updated = update_user_chat(current_user.id, chat_id, payload)
+    if updated is None:
+        return JSONResponse(status_code=404, content={"error": "Chat session not found."})
+    return updated
+
+
+@app.delete("/chats/{chat_id}", response_model=None)
+def chats_delete(
+    chat_id: int,
+    current_user: UserProfile = Depends(get_current_user),
+) -> dict[str, str]:
+    """Delete a saved brief/analysis session."""
+    deleted = delete_user_chat(current_user.id, chat_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Chat session not found.")
+    return {"status": "deleted"}
+
