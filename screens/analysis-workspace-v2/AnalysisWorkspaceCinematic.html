@@ -1,0 +1,713 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BriefReady — Cinematic Analysis Workspace</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'surface': '#080B18',
+            'on-surface': '#F5F7FF',
+            'on-surface-variant': '#A5B3C8',
+            'surface-container': '#10162B',
+            'on-surface-container': '#F5F7FF',
+            'surface-container-high': '#17203B',
+            'on-surface-container-high': '#F5F7FF',
+            'outline': '#263354',
+            'outline-variant': '#1A2440',
+            'primary': '#22E6C1',
+            'on-primary': '#080B18',
+            'secondary': '#865CFF',
+            'on-secondary': '#F5F7FF',
+            'tertiary': '#478CFF',
+            'on-tertiary': '#080B18',
+            'confirmed': '#22E6C1',
+            'on-confirmed': '#080B18',
+            'confirmed-container': '#0B282C',
+            'on-confirmed-container': '#22E6C1',
+            'unclear': '#FFBC66',
+            'on-unclear': '#080B18',
+            'unclear-container': '#2B2114',
+            'on-unclear-container': '#FFBC66',
+            'missing': '#FF647C',
+            'on-missing': '#080B18',
+            'missing-container': '#2E1422',
+            'on-missing-container': '#FF647C',
+            'excluded': '#91A3BA',
+            'on-excluded': '#080B18',
+            'excluded-container': '#161F34',
+            'on-excluded-container': '#91A3BA',
+          },
+          borderRadius: {
+            'sm': '4px',
+            'DEFAULT': '8px',
+            'md': '12px',
+            'lg': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '16px',
+            'gutter-lg': '24px',
+            'gutter-xl': '32px',
+            'section': '56px',
+            'page-margin': '40px',
+          },
+          fontFamily: {
+            'display': ['"Space Grotesk"', 'sans-serif'],
+            'headline': ['"Space Grotesk"', 'sans-serif'],
+            'title': ['"Inter"', 'sans-serif'],
+            'body': ['"Inter"', 'sans-serif'],
+            'label': ['"Inter"', 'sans-serif'],
+            'mono': ['"Space Mono"', 'monospace'],
+          },
+          fontSize: {
+            'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+            'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.5px', fontWeight: '700' }],
+            'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '600' }],
+            'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+            'title-lg': ['17px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-lg': ['17px', { lineHeight: '27px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-md': ['15px', { lineHeight: '23px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+            'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.5px', fontWeight: '600' }],
+            'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.5px', fontWeight: '700' }],
+          },
+          transitionDuration: {
+            'state-change': '140ms',
+            'evidence-focus': '180ms',
+          },
+          transitionTimingFunction: {
+            'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+            'evidence-focus': 'cubic-bezier(0.2, 0, 0, 1)',
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+
+    .cinematic-atmosphere {
+      background-image:
+        radial-gradient(ellipse 55% 40% at 85% 10%, rgba(134, 92, 255, 0.14), transparent 70%),
+        radial-gradient(ellipse 50% 35% at 15% 12%, rgba(34, 230, 193, 0.10), transparent 65%),
+        radial-gradient(ellipse 40% 30% at 50% 60%, rgba(34, 230, 193, 0.04), transparent 70%);
+    }
+
+    .glass-panel {
+      background: linear-gradient(160deg, rgba(23, 32, 59, 0.72) 0%, rgba(16, 22, 43, 0.88) 100%);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: 0 20px 50px -18px rgba(4, 6, 14, 0.75), inset 0 1px 0 0 rgba(245, 247, 255, 0.07);
+    }
+
+    .card-illuminated-cyan {
+      box-shadow: 0 0 28px -8px rgba(34, 230, 193, 0.35), inset 0 1px 0 0 rgba(34, 230, 193, 0.25);
+    }
+    .card-illuminated-amber {
+      box-shadow: 0 0 28px -8px rgba(255, 188, 102, 0.32), inset 0 1px 0 0 rgba(255, 188, 102, 0.25);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary overflow-x-hidden">
+
+  <!-- Fine SVG Film Grain Overlay -->
+  <svg class="pointer-events-none fixed inset-0 w-full h-full opacity-[0.035] z-50" aria-hidden="true">
+    <filter id="briefready-grain">
+      <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch"></feTurbulence>
+    </filter>
+    <rect width="100%" height="100%" filter="url(#briefready-grain)"></rect>
+  </svg>
+
+  <div class="min-h-[1024px] cinematic-atmosphere flex flex-col relative" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- COMPACT NAVIGATION BAR (Matches LandingComposerCinematic) -->
+    <header class="sticky top-0 z-30 border-b border-outline/80 bg-surface/80 backdrop-blur-xl">
+      <div class="max-w-[1360px] mx-auto px-gutter-md md:px-page-margin h-16 flex items-center justify-between gap-gutter-md">
+        <a href="../landing-composer-v2/LandingComposerCinematic.html" class="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm shrink-0">
+          <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <rect x="1" y="1" width="30" height="30" rx="7" fill="#10162B" stroke="#263354" stroke-width="1.5"></rect>
+            <path d="M8 11H16M8 16H13M8 21H17" stroke="#A5B3C8" stroke-width="2" stroke-linecap="round"></path>
+            <path d="M20 9L24 16L20 23" stroke="#22E6C1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+            <circle cx="24" cy="16" r="2" fill="#865CFF"></circle>
+          </svg>
+          <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface tracking-tight">BriefReady</span>
+        </a>
+
+        <nav aria-label="Primary" class="hidden md:flex items-center gap-gutter-xl">
+          <a href="../landing-composer-v2/LandingComposerCinematic.html" class="font-label text-label-lg text-on-surface-variant hover:text-on-surface py-1 transition duration-state-change ease-state-change">
+            <span data-design-text-token="label-lg">Request Input</span>
+          </a>
+          <a href="AnalysisWorkspaceCinematic.html" aria-current="page" class="font-label text-label-lg text-primary py-1 border-b-2 border-primary">
+            <span data-design-text-token="label-lg">Analysis Workspace</span>
+          </a>
+          <a href="../landing-composer-v2/LandingComposerCinematic.html#how-it-works" class="font-label text-label-lg text-on-surface-variant hover:text-on-surface py-1 transition duration-state-change ease-state-change">
+            <span data-design-text-token="label-lg">How It Works</span>
+          </a>
+        </nav>
+
+        <div class="flex items-center gap-gutter-md shrink-0">
+          <a href="../landing-composer-v2/LandingComposerCinematic.html" class="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded bg-surface-container-high text-on-surface border border-outline hover:border-primary/70 font-label text-label-lg transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span data-design-text-token="label-lg">New Request</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <!-- WORKSPACE CONTEXT & COMPLETENESS STRIP -->
+    <section class="border-b border-outline/70 bg-surface-container/60">
+      <div class="max-w-[1360px] mx-auto px-gutter-md md:px-page-margin py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-md">
+        <div class="flex flex-wrap items-center gap-gutter-md">
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant uppercase">Session Analysis</span>
+          <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Website Build — Sample Request</span>
+          <span role="status" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm bg-confirmed-container text-on-confirmed-container border border-confirmed/40 font-label text-label-sm uppercase">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>
+            <span data-design-text-token="label-sm">Verified</span>
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-gutter-lg">
+          <div class="flex items-center gap-3">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">1 Confirmed · 2 Unclear · 4 Missing</span>
+            <div class="w-24 h-1.5 rounded-full bg-surface-container-high overflow-hidden flex border border-outline" role="img" aria-label="1 confirmed, 2 unclear, 4 missing">
+              <div class="bg-confirmed h-full" style="width: 15%"></div>
+              <div class="bg-unclear h-full" style="width: 28%"></div>
+              <div class="bg-missing h-full" style="width: 57%"></div>
+            </div>
+          </div>
+
+          <div class="hidden sm:flex items-center gap-2 border-l border-outline pl-gutter-lg">
+            <a href="#evidence-split" class="px-2.5 py-1 rounded-sm bg-surface-container-high border border-outline font-label text-label-md text-on-surface hover:border-primary/60 transition duration-state-change">Evidence</a>
+            <a href="#editable-brief" class="px-2.5 py-1 rounded-sm bg-surface-container-high border border-outline font-label text-label-md text-on-surface hover:border-primary/60 transition duration-state-change">Brief</a>
+            <a href="#deliverables-questions" class="px-2.5 py-1 rounded-sm bg-surface-container-high border border-outline font-label text-label-md text-on-surface hover:border-primary/60 transition duration-state-change">Questions</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <main class="flex-1 max-w-[1360px] w-full mx-auto px-gutter-md md:px-page-margin py-8 md:py-12 flex flex-col gap-section">
+
+      <!-- SPLIT WORKSPACE: LEFT DOCUMENT PANEL + FINE CONNECTION + RIGHT EVIDENCE CARDS -->
+      <section id="evidence-split" aria-labelledby="split-heading" class="relative grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+
+        <!-- LEFT COLUMN (5 cols): Premium Document Panel -->
+        <div class="lg:col-span-5 lg:sticky lg:top-24 flex flex-col gap-gutter-md">
+          <div class="glass-panel border border-outline rounded-lg p-6 md:p-8 flex flex-col gap-gutter-lg relative overflow-hidden">
+            <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-primary/70 via-secondary/50 to-transparent"></div>
+
+            <div class="flex items-center justify-between gap-4 border-b border-outline-variant pb-4">
+              <div>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary uppercase">01 · Original Client Request</span>
+                <h1 id="split-heading" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface mt-1">Source Document</h1>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">31 chars</span>
+            </div>
+
+            <!-- Document Quote with Subtle Colored Underlines & Illuminated Selection State -->
+            <div class="bg-surface/75 border border-outline rounded-md p-6 relative">
+              <p class="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface leading-relaxed">
+                &#34;Build a
+                <button type="button" id="phrase-modern" onclick="selectEvidence(&#39;modern&#39;)" class="phrase-trigger inline-block px-1.5 py-0.5 mx-0.5 rounded-sm border-b-2 border-unclear text-on-surface hover:bg-unclear/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-unclear transition duration-evidence-focus">modern</button>
+                <button type="button" id="phrase-website" onclick="selectEvidence(&#39;website&#39;)" class="phrase-trigger inline-block px-1.5 py-0.5 mx-0.5 rounded-sm border-b-2 border-confirmed bg-confirmed/15 ring-1 ring-confirmed/50 text-confirmed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-confirmed transition duration-evidence-focus">website</button>
+                <button type="button" id="phrase-quickly" onclick="selectEvidence(&#39;quickly&#39;)" class="phrase-trigger inline-block px-1.5 py-0.5 mx-0.5 rounded-sm border-b-2 border-unclear text-on-surface hover:bg-unclear/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-unclear transition duration-evidence-focus">quickly</button>.&#34;
+              </p>
+
+              <!-- Active Connection Readout -->
+              <div id="connection-indicator" class="mt-5 pt-4 border-t border-outline-variant flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                  <span id="conn-dot" class="w-2 h-2 rounded-full bg-confirmed"></span>
+                  <span id="conn-label" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-confirmed">LINKED TO: &#34;website&#34; → Confirmed</span>
+                </div>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant hidden sm:inline">Click phrase to switch</span>
+              </div>
+            </div>
+
+            <!-- Fine Visual Connection Beam (Desktop Bridge Indicator) -->
+            <div class="hidden lg:flex items-center justify-between gap-3 px-2" aria-hidden="true">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">SOURCE TRACE</span>
+              <svg viewBox="0 0 220 20" class="flex-1 h-5" fill="none">
+                <path id="bridge-line" d="M0 10 C75 10, 145 10, 220 10" stroke="#22E6C1" stroke-width="1.5" stroke-dasharray="4 3"></path>
+                <circle cx="4" cy="10" r="3" fill="#22E6C1"></circle>
+                <circle cx="216" cy="10" r="3" fill="#865CFF"></circle>
+              </svg>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary">CLAIM</span>
+            </div>
+
+            <!-- Semantic Legend -->
+            <div class="grid grid-cols-2 gap-gutter-sm pt-2 border-t border-outline-variant">
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-confirmed-container text-on-confirmed-container border border-confirmed/40 font-label text-label-sm uppercase">
+                  <span class="material-symbols-outlined text-[13px]" aria-hidden="true">check_circle</span>
+                  <span data-design-text-token="label-sm">Confirmed</span>
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-unclear-container text-on-unclear-container border border-unclear/40 font-label text-label-sm uppercase">
+                  <span class="material-symbols-outlined text-[13px]" aria-hidden="true">help</span>
+                  <span data-design-text-token="label-sm">Unclear</span>
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-missing-container text-on-missing-container border border-missing/40 font-label text-label-sm uppercase">
+                  <span class="material-symbols-outlined text-[13px]" aria-hidden="true">error</span>
+                  <span data-design-text-token="label-sm">Missing</span>
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-excluded-container text-on-excluded-container border border-excluded/40 font-label text-label-sm uppercase">
+                  <span class="material-symbols-outlined text-[13px]" aria-hidden="true">block</span>
+                  <span data-design-text-token="label-sm">Excluded</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN (7 cols): 4 Requirement Groups -->
+        <div class="lg:col-span-7 flex flex-col gap-gutter-lg">
+
+          <!-- 1. CONFIRMED REQUIREMENTS -->
+          <div class="flex flex-col gap-gutter-sm">
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface flex items-center gap-2">
+              <span>Confirmed Requirements</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-confirmed tabular-nums">(1)</span>
+            </h2>
+
+            <article id="card-website" onclick="selectEvidence(&#39;website&#39;)" class="evidence-card glass-panel border border-confirmed card-illuminated-cyan rounded-md p-5 flex flex-col gap-3 cursor-pointer transition duration-evidence-focus">
+              <header class="flex flex-wrap items-center justify-between gap-2">
+                <span role="status" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-confirmed-container text-on-confirmed-container border border-confirmed/40 font-label text-label-sm uppercase">
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>
+                  <span data-design-text-token="label-sm">Confirmed</span>
+                </span>
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-confirmed bg-confirmed-container/80 px-2.5 py-0.5 rounded-sm">Quote: &#34;website&#34;</span>
+              </header>
+              <div>
+                <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Website is requested.</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant mt-1">Names the core deliverable explicitly.</p>
+              </div>
+            </article>
+          </div>
+
+          <!-- 2. UNCLEAR WORDING -->
+          <div class="flex flex-col gap-gutter-sm">
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface flex items-center gap-2">
+              <span>Unclear Wording</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-unclear tabular-nums">(2)</span>
+            </h2>
+
+            <div class="grid grid-cols-1 gap-gutter-md">
+              <article id="card-modern" onclick="selectEvidence(&#39;modern&#39;)" class="evidence-card glass-panel border border-outline hover:border-unclear/60 rounded-md p-5 flex flex-col gap-3 cursor-pointer transition duration-evidence-focus">
+                <header class="flex flex-wrap items-center justify-between gap-2">
+                  <span role="status" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-unclear-container text-on-unclear-container border border-unclear/40 font-label text-label-sm uppercase">
+                    <span class="material-symbols-outlined text-[14px]" aria-hidden="true">help</span>
+                    <span data-design-text-token="label-sm">Unclear</span>
+                  </span>
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-unclear bg-unclear-container/80 px-2.5 py-0.5 rounded-sm">Quote: &#34;modern&#34;</span>
+                </header>
+                <div>
+                  <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Style is described as modern.</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant mt-1">Subjective aesthetic label with no concrete reference or direction.</p>
+                </div>
+              </article>
+
+              <article id="card-quickly" onclick="selectEvidence(&#39;quickly&#39;)" class="evidence-card glass-panel border border-outline hover:border-unclear/60 rounded-md p-5 flex flex-col gap-3 cursor-pointer transition duration-evidence-focus">
+                <header class="flex flex-wrap items-center justify-between gap-2">
+                  <span role="status" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-unclear-container text-on-unclear-container border border-unclear/40 font-label text-label-sm uppercase">
+                    <span class="material-symbols-outlined text-[14px]" aria-hidden="true">help</span>
+                    <span data-design-text-token="label-sm">Unclear</span>
+                  </span>
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-unclear bg-unclear-container/80 px-2.5 py-0.5 rounded-sm">Quote: &#34;quickly&#34;</span>
+                </header>
+                <div>
+                  <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Timing is described as quickly.</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant mt-1">No target launch date or delivery milestone was given.</p>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <!-- 3. MISSING INFORMATION -->
+          <div class="flex flex-col gap-gutter-sm">
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface flex items-center gap-2">
+              <span>Missing Information</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-missing tabular-nums">(4)</span>
+            </h2>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md items-stretch">
+              <article class="glass-panel border border-missing/35 rounded-md p-4 flex flex-col justify-between gap-3 h-full">
+                <header class="flex items-center justify-between gap-2">
+                  <span role="status" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-missing-container text-on-missing-container border border-missing/40 font-label text-label-sm uppercase">
+                    <span class="material-symbols-outlined text-[13px]" aria-hidden="true">error</span>
+                    <span data-design-text-token="label-sm">Missing</span>
+                  </span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-missing">Needs confirmation</span>
+                </header>
+                <div>
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Project goal</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant mt-1 text-pretty">No visitor action or business objective stated.</p>
+                </div>
+              </article>
+
+              <article class="glass-panel border border-missing/35 rounded-md p-4 flex flex-col justify-between gap-3 h-full">
+                <header class="flex items-center justify-between gap-2">
+                  <span role="status" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-missing-container text-on-missing-container border border-missing/40 font-label text-label-sm uppercase">
+                    <span class="material-symbols-outlined text-[13px]" aria-hidden="true">error</span>
+                    <span data-design-text-token="label-sm">Missing</span>
+                  </span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-missing">Needs confirmation</span>
+                </header>
+                <div>
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Required pages</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant mt-1 text-pretty">No sitemap, sections, or page count specified.</p>
+                </div>
+              </article>
+
+              <article class="glass-panel border border-missing/35 rounded-md p-4 flex flex-col justify-between gap-3 h-full">
+                <header class="flex items-center justify-between gap-2">
+                  <span role="status" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-missing-container text-on-missing-container border border-missing/40 font-label text-label-sm uppercase">
+                    <span class="material-symbols-outlined text-[13px]" aria-hidden="true">error</span>
+                    <span data-design-text-token="label-sm">Missing</span>
+                  </span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-missing">Needs confirmation</span>
+                </header>
+                <div>
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Content requirements</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant mt-1 text-pretty">No copy, media, or brand asset ownership defined.</p>
+                </div>
+              </article>
+
+              <article class="glass-panel border border-missing/35 rounded-md p-4 flex flex-col justify-between gap-3 h-full">
+                <header class="flex items-center justify-between gap-2">
+                  <span role="status" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-missing-container text-on-missing-container border border-missing/40 font-label text-label-sm uppercase">
+                    <span class="material-symbols-outlined text-[13px]" aria-hidden="true">error</span>
+                    <span data-design-text-token="label-sm">Missing</span>
+                  </span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-missing">Needs confirmation</span>
+                </header>
+                <div>
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Budget range</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant mt-1 text-pretty">No budget tier or financial constraint mentioned.</p>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <!-- 4. EXPLICIT EXCLUSIONS -->
+          <div class="flex flex-col gap-gutter-sm">
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface flex items-center gap-2">
+              <span>Explicit Exclusions</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-excluded tabular-nums">(0)</span>
+            </h2>
+
+            <div class="glass-panel border border-dashed border-outline rounded-md p-5 flex items-start gap-gutter-md">
+              <span role="status" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-excluded-container text-on-excluded-container border border-excluded/40 font-label text-label-sm uppercase shrink-0">
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">block</span>
+                <span data-design-text-token="label-sm">Excluded</span>
+              </span>
+              <div class="flex flex-col gap-1">
+                <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface">No explicit exclusions present in this request.</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">
+                  Out-of-scope boundaries stated by the client (such as &#34;no login&#34; or &#34;no chatbot&#34;) appear here.
+                </p>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- EDITABLE PROJECT BRIEF -->
+      <section id="editable-brief" aria-labelledby="brief-heading" class="border-t border-outline pt-10 flex flex-col gap-gutter-lg">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md">
+          <div>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary uppercase">02 · Structured Document</span>
+            <h2 id="brief-heading" data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface mt-1">
+              Editable Project Brief
+            </h2>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant mt-1">
+              Only confirmed requirements populate agreed scope. Unconfirmed fields remain clearly flagged.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm self-start sm:self-auto">
+            <button type="button" id="edit-toggle-btn" onclick="toggleEditMode(this)" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-surface-container-high text-on-surface border border-outline hover:border-secondary/70 font-label text-label-lg transition duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+              <span data-design-text-token="label-lg">Edit</span>
+            </button>
+            <button type="button" onclick="copyBrief(this)" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-gradient-to-r from-primary to-tertiary text-on-primary font-label text-label-lg transition duration-state-change hover:opacity-95 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>
+              <span data-design-text-token="label-lg">Copy Brief</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="glass-panel border border-outline rounded-lg p-6 md:p-8 flex flex-col gap-gutter-xl relative overflow-hidden">
+          <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-primary/70 via-secondary/60 to-tertiary/60"></div>
+
+          <!-- Brief Title -->
+          <div class="border-b border-outline-variant pb-6">
+            <label class="flex flex-col gap-2">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant uppercase">Project Brief Title</span>
+              <input type="text" value="Website Build — Discovery Brief" class="brief-field w-full rounded bg-surface/80 border border-outline px-4 py-3 font-headline text-headline-md text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/40">
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl">
+            <!-- Confirmed Scope & Exclusions -->
+            <div class="lg:col-span-5 flex flex-col gap-gutter-lg">
+              <div class="bg-confirmed-container/40 border border-confirmed/35 rounded-md p-5 flex flex-col gap-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-confirmed uppercase">Confirmed Scope</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-confirmed">VERIFIED</span>
+                </div>
+                <input type="text" value="Core Website Deliverable" aria-label="Confirmed Scope" class="brief-field w-full rounded-sm bg-surface/80 border border-confirmed/40 px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/40">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Backed by quote: &#34;website&#34;.</p>
+              </div>
+
+              <div class="bg-excluded-container/50 border border-outline rounded-md p-5 flex flex-col gap-2">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-excluded uppercase">Explicit Exclusions</span>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">None stated in original request. Add boundaries once confirmed with the client.</p>
+              </div>
+            </div>
+
+            <!-- Open Decisions Needing Confirmation -->
+            <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+              <label class="flex flex-col gap-1.5 bg-missing-container/30 border border-missing/40 rounded-md p-4">
+                <div class="flex items-center justify-between gap-2">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Project goal</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-missing uppercase">To be confirmed</span>
+                </div>
+                <input type="text" placeholder="To be confirmed" class="brief-field w-full rounded-sm bg-surface/80 border border-missing/40 px-3 py-2 font-body text-body-md text-on-surface placeholder:text-missing focus:border-missing focus:outline-none focus:ring-2 focus:ring-missing/40">
+              </label>
+
+              <label class="flex flex-col gap-1.5 bg-missing-container/30 border border-missing/40 rounded-md p-4">
+                <div class="flex items-center justify-between gap-2">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Required pages</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-missing uppercase">To be confirmed</span>
+                </div>
+                <input type="text" placeholder="To be confirmed" class="brief-field w-full rounded-sm bg-surface/80 border border-missing/40 px-3 py-2 font-body text-body-md text-on-surface placeholder:text-missing focus:border-missing focus:outline-none focus:ring-2 focus:ring-missing/40">
+              </label>
+
+              <label class="flex flex-col gap-1.5 bg-missing-container/30 border border-missing/40 rounded-md p-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Content scope</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-missing uppercase">To be confirmed</span>
+                </div>
+                <input type="text" placeholder="To be confirmed" class="brief-field w-full rounded-sm bg-surface/80 border border-missing/40 px-3 py-2 font-body text-body-md text-on-surface placeholder:text-missing focus:border-missing focus:outline-none focus:ring-2 focus:ring-missing/40">
+              </label>
+
+              <label class="flex flex-col gap-1.5 bg-missing-container/30 border border-missing/40 rounded-md p-4">
+                <div class="flex items-center justify-between gap-2">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Budget</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-missing uppercase">To be confirmed</span>
+                </div>
+                <input type="text" placeholder="To be confirmed" class="brief-field w-full rounded-sm bg-surface/80 border border-missing/40 px-3 py-2 font-body text-body-md text-on-surface placeholder:text-missing focus:border-missing focus:outline-none focus:ring-2 focus:ring-missing/40">
+              </label>
+
+              <label class="flex flex-col gap-1.5 bg-unclear-container/30 border border-unclear/40 rounded-md p-4">
+                <div class="flex items-center justify-between gap-2">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Style (&#34;modern&#34;)</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-unclear uppercase">Unclear</span>
+                </div>
+                <input type="text" placeholder="To be confirmed" class="brief-field w-full rounded-sm bg-surface/80 border border-unclear/40 px-3 py-2 font-body text-body-md text-on-surface placeholder:text-unclear focus:border-unclear focus:outline-none focus:ring-2 focus:ring-unclear/40">
+              </label>
+
+              <label class="flex flex-col gap-1.5 bg-unclear-container/30 border border-unclear/40 rounded-md p-4">
+                <div class="flex items-center justify-between gap-2">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Timeline (&#34;quickly&#34;)</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-unclear uppercase">Unclear</span>
+                </div>
+                <input type="text" placeholder="To be confirmed" class="brief-field w-full rounded-sm bg-surface/80 border border-unclear/40 px-3 py-2 font-body text-body-md text-on-surface placeholder:text-unclear focus:border-unclear focus:outline-none focus:ring-2 focus:ring-unclear/40">
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DELIVERABLES & PRIORITIZED CLIENT QUESTIONS -->
+      <section id="deliverables-questions" class="border-t border-outline pt-10 pb-12 grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+
+        <!-- Deliverables (4 cols) -->
+        <div class="lg:col-span-4 flex flex-col gap-gutter-md">
+          <div>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary uppercase">03 · Deliverables</span>
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface mt-1">Deliverables Checklist</h2>
+          </div>
+
+          <div class="glass-panel border border-outline rounded-lg p-5 flex flex-col gap-4">
+            <label class="flex items-start gap-3 cursor-pointer">
+              <input type="checkbox" checked class="mt-0.5 rounded-sm bg-surface border-confirmed text-confirmed focus:ring-confirmed">
+              <div class="flex flex-col">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Core website build</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-confirmed uppercase">Confirmed</span>
+              </div>
+            </label>
+            <label class="flex items-start gap-3 cursor-pointer pt-3 border-t border-outline-variant">
+              <input type="checkbox" class="mt-0.5 rounded-sm bg-surface border-outline text-primary focus:ring-primary">
+              <div class="flex flex-col">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface-variant">Approved sitemap &amp; pages</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-missing uppercase">To be confirmed</span>
+              </div>
+            </label>
+            <label class="flex items-start gap-3 cursor-pointer pt-3 border-t border-outline-variant">
+              <input type="checkbox" class="mt-0.5 rounded-sm bg-surface border-outline text-primary focus:ring-primary">
+              <div class="flex flex-col">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface-variant">Copy &amp; brand asset kit</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-missing uppercase">To be confirmed</span>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Prioritized Client Questions (8 cols) -->
+        <div class="lg:col-span-8 flex flex-col gap-gutter-md">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md">
+            <div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary uppercase">04 · Client Clarification</span>
+              <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface mt-1">Prioritized Client Questions</h2>
+            </div>
+            <button type="button" onclick="copyQuestions(this)" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-surface-container-high text-on-surface border border-outline hover:border-primary/70 font-label text-label-lg transition duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary self-start sm:self-auto">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+              <span data-design-text-token="label-lg">Copy Questions</span>
+            </button>
+          </div>
+
+          <div class="flex flex-col gap-gutter-md">
+            <!-- P1 -->
+            <article class="glass-panel border border-missing/40 rounded-md p-5 flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm px-2 py-0.5 rounded-sm bg-missing-container text-on-missing-container border border-missing/40">P1 · CRITICAL</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-missing uppercase">Blocks Scope</span>
+              </div>
+              <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">What should visitors be able to do?</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Why: The project goal determines the pages and required features.</p>
+            </article>
+
+            <article class="glass-panel border border-missing/40 rounded-md p-5 flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm px-2 py-0.5 rounded-sm bg-missing-container text-on-missing-container border border-missing/40">P1 · CRITICAL</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-missing uppercase">Blocks Architecture</span>
+              </div>
+              <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Which specific pages or sections are required for launch?</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Why: Defines information architecture and development effort.</p>
+            </article>
+
+            <article class="glass-panel border border-missing/40 rounded-md p-5 flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm px-2 py-0.5 rounded-sm bg-missing-container text-on-missing-container border border-missing/40">P1 · CRITICAL</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-missing uppercase">Blocks Timeline</span>
+              </div>
+              <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">What is your target launch date and budget range?</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Why: Replaces &#34;quickly&#34; with a firm milestone and bounds technical scope.</p>
+            </article>
+
+            <!-- P2 -->
+            <article class="glass-panel border border-outline rounded-md p-5 flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm px-2 py-0.5 rounded-sm bg-unclear-container text-on-unclear-container border border-unclear/40">P2 · REFINEMENT</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-unclear uppercase">Clarifies &#34;Modern&#34;</span>
+              </div>
+              <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Can you share 2–3 reference websites that represent &#34;modern&#34; to you?</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Why: Replaces subjective style adjectives with concrete visual benchmarks.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    function selectEvidence(key) {
+      const phrases = {
+        website: { status: 'Confirmed', color: 'confirmed', hex: '#22E6C1', cardId: 'card-website', phraseId: 'phrase-website' },
+        modern:  { status: 'Unclear',   color: 'unclear',   hex: '#FFBC66', cardId: 'card-modern',  phraseId: 'phrase-modern' },
+        quickly: { status: 'Unclear',   color: 'unclear',   hex: '#FFBC66', cardId: 'card-quickly', phraseId: 'phrase-quickly' }
+      };
+      const sel = phrases[key];
+      if (!sel) return;
+
+      document.querySelectorAll('.phrase-trigger').forEach(el => {
+        el.classList.remove('bg-confirmed/15', 'bg-unclear/15', 'ring-1', 'ring-confirmed/50', 'ring-unclear/50', 'text-confirmed', 'text-unclear');
+        el.classList.add('text-on-surface');
+      });
+      const activePhrase = document.getElementById(sel.phraseId);
+      activePhrase.classList.remove('text-on-surface');
+      activePhrase.classList.add(`bg-${sel.color}/15`, 'ring-1', `ring-${sel.color}/50`, `text-${sel.color}`);
+
+      document.querySelectorAll('.evidence-card').forEach(card => {
+        card.classList.remove('border-confirmed', 'border-unclear', 'card-illuminated-cyan', 'card-illuminated-amber');
+        card.classList.add('border-outline');
+      });
+      const activeCard = document.getElementById(sel.cardId);
+      activeCard.classList.remove('border-outline');
+      activeCard.classList.add(`border-${sel.color}`, sel.color === 'confirmed' ? 'card-illuminated-cyan' : 'card-illuminated-amber');
+
+      const connLabel = document.getElementById('conn-label');
+      const connDot = document.getElementById('conn-dot');
+      const bridgeLine = document.getElementById('bridge-line');
+      if (connLabel) {
+        connLabel.textContent = `LINKED TO: "${key}" → ${sel.status}`;
+        connLabel.className = `font-mono text-mono-sm text-${sel.color}`;
+      }
+      if (connDot) {
+        connDot.className = `w-2 h-2 rounded-full bg-${sel.color}`;
+      }
+      if (bridgeLine) {
+        bridgeLine.setAttribute('stroke', sel.hex);
+      }
+    }
+
+    function toggleEditMode(btn) {
+      const fields = document.querySelectorAll('.brief-field');
+      const isEditing = btn.dataset.editing === 'true';
+      btn.dataset.editing = isEditing ? 'false' : 'true';
+      const label = btn.querySelector('span[data-design-text-token]');
+      label.textContent = isEditing ? 'Edit' : 'Done Editing';
+      fields.forEach(f => {
+        if (!isEditing) {
+          f.classList.add('ring-1', 'ring-secondary/60');
+        } else {
+          f.classList.remove('ring-1', 'ring-secondary/60');
+        }
+      });
+      if (!isEditing && fields[0]) fields[0].focus();
+    }
+
+    function copyBrief(btn) {
+      const label = btn.querySelector('span[data-design-text-token]');
+      const prev = label.textContent;
+      label.textContent = 'Brief Copied';
+      setTimeout(() => { label.textContent = prev; }, 1800);
+    }
+
+    function copyQuestions(btn) {
+      const label = btn.querySelector('span[data-design-text-token]');
+      const prev = label.textContent;
+      label.textContent = 'Questions Copied';
+      setTimeout(() => { label.textContent = prev; }, 1800);
+    }
+  </script>
+
+
+</body></html>

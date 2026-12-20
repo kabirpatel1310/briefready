@@ -1,0 +1,646 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BriefReady — Interaction &amp; Pipeline States</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'surface': '#080B18',
+            'on-surface': '#F5F7FF',
+            'on-surface-variant': '#A5B3C8',
+            'surface-container': '#10162B',
+            'on-surface-container': '#F5F7FF',
+            'surface-container-high': '#17203B',
+            'on-surface-container-high': '#F5F7FF',
+            'outline': '#263354',
+            'outline-variant': '#1A2440',
+            'primary': '#22E6C1',
+            'on-primary': '#080B18',
+            'secondary': '#865CFF',
+            'on-secondary': '#F5F7FF',
+            'tertiary': '#478CFF',
+            'on-tertiary': '#080B18',
+            'confirmed': '#22E6C1',
+            'on-confirmed': '#080B18',
+            'confirmed-container': '#0B282C',
+            'on-confirmed-container': '#22E6C1',
+            'unclear': '#FFBC66',
+            'on-unclear': '#080B18',
+            'unclear-container': '#2B2114',
+            'on-unclear-container': '#FFBC66',
+            'missing': '#FF647C',
+            'on-missing': '#080B18',
+            'missing-container': '#2E1422',
+            'on-missing-container': '#FF647C',
+            'excluded': '#91A3BA',
+            'on-excluded': '#080B18',
+            'excluded-container': '#161F34',
+            'on-excluded-container': '#91A3BA',
+          },
+          borderRadius: {
+            'sm': '4px',
+            'DEFAULT': '8px',
+            'md': '12px',
+            'lg': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '16px',
+            'gutter-lg': '24px',
+            'gutter-xl': '32px',
+            'section': '56px',
+            'page-margin': '40px',
+          },
+          fontFamily: {
+            'display': ['"Space Grotesk"', 'sans-serif'],
+            'headline': ['"Space Grotesk"', 'sans-serif'],
+            'title': ['"Inter"', 'sans-serif'],
+            'body': ['"Inter"', 'sans-serif'],
+            'label': ['"Inter"', 'sans-serif'],
+            'mono': ['"Space Mono"', 'monospace'],
+          },
+          fontSize: {
+            'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+            'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.5px', fontWeight: '700' }],
+            'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '600' }],
+            'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+            'title-lg': ['17px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-lg': ['17px', { lineHeight: '27px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-md': ['15px', { lineHeight: '23px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+            'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.5px', fontWeight: '600' }],
+            'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.5px', fontWeight: '700' }],
+          },
+          transitionDuration: {
+            'state-change': '140ms',
+          },
+          transitionTimingFunction: {
+            'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+
+    .cinematic-atmosphere {
+      background-image:
+        radial-gradient(ellipse 58% 42% at 80% 12%, rgba(134, 92, 255, 0.15), transparent 70%),
+        radial-gradient(ellipse 50% 38% at 18% 14%, rgba(34, 230, 193, 0.10), transparent 68%),
+        radial-gradient(ellipse 45% 35% at 50% 65%, rgba(34, 230, 193, 0.04), transparent 72%);
+    }
+
+    .glass-panel {
+      background: linear-gradient(160deg, rgba(23, 32, 59, 0.72) 0%, rgba(16, 22, 43, 0.88) 100%);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: 0 20px 50px -18px rgba(4, 6, 14, 0.75), inset 0 1px 0 0 rgba(245, 247, 255, 0.07);
+    }
+
+    .prism-bloom {
+      filter: drop-shadow(0 0 18px rgba(34, 230, 193, 0.28)) drop-shadow(0 0 36px rgba(134, 92, 255, 0.22));
+    }
+
+    .completed-cyan-glow {
+      box-shadow:
+        0 0 0 1px rgba(34, 230, 193, 0.42),
+        0 0 36px -6px rgba(34, 230, 193, 0.20),
+        0 20px 44px -18px rgba(4, 6, 14, 0.8);
+    }
+
+    .focused-input-ring {
+      box-shadow:
+        0 0 0 2px rgba(34, 230, 193, 0.85),
+        0 0 24px -4px rgba(34, 230, 193, 0.22);
+    }
+
+    @keyframes flowDash {
+      to { stroke-dashoffset: -44; }
+    }
+    .trail-animate {
+      stroke-dasharray: 8 6;
+      animation: flowDash 3.2s linear infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .trail-animate { animation: none; }
+      * { transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary overflow-x-hidden">
+
+  <!-- Fine SVG Film Grain Overlay -->
+  <svg class="pointer-events-none fixed inset-0 w-full h-full opacity-[0.035] z-50" aria-hidden="true">
+    <filter id="briefready-grain">
+      <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch"></feTurbulence>
+    </filter>
+    <rect width="100%" height="100%" filter="url(#briefready-grain)"></rect>
+  </svg>
+
+  <div class="min-h-[1024px] cinematic-atmosphere flex flex-col relative" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- SHARED COMPACT NAVIGATION BAR -->
+    <header class="sticky top-0 z-30 border-b border-outline/80 bg-surface/80 backdrop-blur-xl">
+      <div class="max-w-[1360px] mx-auto px-gutter-md md:px-page-margin h-16 flex items-center justify-between gap-gutter-md">
+        <a href="../landing-composer-v2/LandingComposerCinematic.html" class="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm shrink-0">
+          <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <rect x="1" y="1" width="30" height="30" rx="7" fill="#10162B" stroke="#263354" stroke-width="1.5"></rect>
+            <path d="M8 11H16M8 16H13M8 21H17" stroke="#A5B3C8" stroke-width="2" stroke-linecap="round"></path>
+            <path d="M20 9L24 16L20 23" stroke="#22E6C1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+            <circle cx="24" cy="16" r="2" fill="#865CFF"></circle>
+          </svg>
+          <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface tracking-tight">BriefReady</span>
+        </a>
+
+        <nav aria-label="Primary" class="hidden md:flex items-center gap-gutter-xl">
+          <a href="../landing-composer-v2/LandingComposerCinematic.html" class="font-label text-label-lg text-on-surface-variant hover:text-on-surface py-1 transition duration-state-change ease-state-change">
+            <span data-design-text-token="label-lg">Request Input</span>
+          </a>
+          <a href="../analysis-workspace-v2/AnalysisWorkspaceCinematic.html" class="font-label text-label-lg text-on-surface-variant hover:text-on-surface py-1 transition duration-state-change ease-state-change">
+            <span data-design-text-token="label-lg">Analysis Workspace</span>
+          </a>
+          <a href="InteractionStatesCinematic.html" aria-current="page" class="font-label text-label-lg text-primary py-1 border-b-2 border-primary">
+            <span data-design-text-token="label-lg">Interaction States</span>
+          </a>
+        </nav>
+
+        <div class="flex items-center gap-gutter-md shrink-0">
+          <a href="../landing-composer-v2/LandingComposerCinematic.html" class="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded bg-surface-container-high text-on-surface border border-outline hover:border-primary/70 font-label text-label-lg transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span data-design-text-token="label-lg">Start Brief</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-[1360px] w-full mx-auto px-gutter-md md:px-page-margin py-10 flex flex-col gap-12">
+
+      <!-- PAGE HEADER -->
+      <section class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md border-b border-outline-variant pb-6">
+        <div class="flex flex-col gap-2">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary uppercase">System Interaction Spec</span>
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface text-balance">
+            Pipeline, Feedback &amp; Control States
+          </h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant max-w-prose text-pretty">
+            Every state across the BriefReady request-to-brief flow, built with explicit status labels, keyboard focus rings, and verified contrast.
+          </p>
+        </div>
+
+        <a href="../analysis-workspace-v2/AnalysisWorkspaceCinematic.html" class="inline-flex items-center gap-2 self-start md:self-auto px-4 py-2 rounded bg-surface-container border border-outline hover:border-primary/60 font-label text-label-lg text-on-surface transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">open_in_new</span>
+          <span data-design-text-token="label-lg">Open Full Workspace</span>
+        </a>
+      </section>
+
+      <!-- SECTION 1: PROCESSING STATE (LUMINOUS PRISM + 3 STAGES, NO INVENTED %) -->
+      <section aria-labelledby="processing-heading" class="flex flex-col gap-gutter-lg">
+        <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+          <div class="flex flex-col gap-1">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary uppercase">01 · Processing State</span>
+            <h2 id="processing-heading" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">
+              Luminous Prism &amp; Stage Sequence
+            </h2>
+          </div>
+
+          <!-- Interactive Stage Previewer -->
+          <div role="group" aria-label="Preview processing stage" class="inline-flex items-center gap-1 p-1 rounded bg-surface-container border border-outline">
+            <button type="button" data-stage-btn="1" onclick="setProcessingStage(1)" class="stage-btn px-3 py-1.5 rounded-sm font-label text-label-md text-on-surface-variant hover:text-on-surface transition duration-state-change">
+              <span data-design-text-token="label-md">Stage 1</span>
+            </button>
+            <button type="button" data-stage-btn="2" onclick="setProcessingStage(2)" aria-pressed="true" class="stage-btn px-3 py-1.5 rounded-sm font-label text-label-md bg-primary text-on-primary transition duration-state-change">
+              <span data-design-text-token="label-md">Stage 2</span>
+            </button>
+            <button type="button" data-stage-btn="3" onclick="setProcessingStage(3)" class="stage-btn px-3 py-1.5 rounded-sm font-label text-label-md text-on-surface-variant hover:text-on-surface transition duration-state-change">
+              <span data-design-text-token="label-md">Stage 3</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="glass-panel border border-outline rounded-lg p-6 md:p-8 relative overflow-hidden">
+          <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/70 to-secondary/60"></div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+            <!-- Left: Luminous Prism & Flowing Text Fragments -->
+            <div class="lg:col-span-7 relative">
+              <div class="rounded-md bg-surface/80 border border-outline-variant p-4 relative overflow-hidden">
+                <div class="flex items-center justify-between gap-2 pb-3 mb-2 border-b border-outline-variant/80">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-primary" aria-hidden="true"></span>
+                    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary uppercase">Prism Analysis Active</span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">Session-only · Local parse</span>
+                </div>
+
+                <svg viewBox="0 0 640 280" class="w-full h-auto" role="img" aria-label="Luminous prism transforming flowing client text fragments into structured brief requirements">
+                  <defs>
+                    <linearGradient id="proc-trail-in" x1="0%" y1="50%" x2="100%" y2="50%">
+                      <stop offset="0%" stop-color="#91A3BA" stop-opacity="0.25"></stop>
+                      <stop offset="100%" stop-color="#22E6C1" stop-opacity="0.9"></stop>
+                    </linearGradient>
+                    <linearGradient id="proc-prism-fill" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stop-color="#22E6C1" stop-opacity="0.32"></stop>
+                      <stop offset="55%" stop-color="#478CFF" stop-opacity="0.24"></stop>
+                      <stop offset="100%" stop-color="#865CFF" stop-opacity="0.38"></stop>
+                    </linearGradient>
+                    <linearGradient id="proc-prism-edge" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stop-color="#22E6C1"></stop>
+                      <stop offset="100%" stop-color="#865CFF"></stop>
+                    </linearGradient>
+                  </defs>
+
+                  <!-- Incoming curved light trails -->
+                  <path d="M 160 66 C 225 66, 250 112, 294 128" fill="none" stroke="url(#proc-trail-in)" stroke-width="1.5" class="trail-animate"></path>
+                  <path d="M 155 140 C 215 140, 250 140, 286 140" fill="none" stroke="url(#proc-trail-in)" stroke-width="1.5" class="trail-animate"></path>
+                  <path d="M 164 214 C 225 214, 250 168, 294 152" fill="none" stroke="url(#proc-trail-in)" stroke-width="1.5" class="trail-animate"></path>
+
+                  <!-- Flowing text fragment pills -->
+                  <g>
+                    <rect x="14" y="48" width="146" height="34" rx="6" fill="#10162B" stroke="#263354"></rect>
+                    <text x="26" y="69" fill="#A5B3C8" font-family="Space Mono, monospace" font-size="12">&#34;modern website&#34;</text>
+
+                    <rect x="26" y="123" width="128" height="34" rx="6" fill="#10162B" stroke="#263354"></rect>
+                    <text x="38" y="144" fill="#FFBC66" font-family="Space Mono, monospace" font-size="12">&#34;quickly&#34;</text>
+
+                    <rect x="18" y="198" width="146" height="34" rx="6" fill="#10162B" stroke="#263354"></rect>
+                    <text x="30" y="219" fill="#A5B3C8" font-family="Space Mono, monospace" font-size="12">&#34;clean design&#34;</text>
+                  </g>
+
+                  <!-- Central Luminous Prism -->
+                  <g class="prism-bloom">
+                    <polygon points="320,64 374,140 320,216 266,140" fill="url(#proc-prism-fill)" stroke="url(#proc-prism-edge)" stroke-width="2"></polygon>
+                    <polygon points="320,86 354,140 320,194 286,140" fill="none" stroke="#F5F7FF" stroke-opacity="0.32" stroke-width="1"></polygon>
+                    <line x1="320" y1="64" x2="320" y2="216" stroke="#22E6C1" stroke-opacity="0.45" stroke-width="1"></line>
+                  </g>
+
+                  <!-- Outgoing refracted trails -->
+                  <path d="M 358 118 C 410 100, 440 62, 480 62" fill="none" stroke="#22E6C1" stroke-width="1.6" stroke-opacity="0.85"></path>
+                  <path d="M 368 134 C 415 128, 440 116, 480 116" fill="none" stroke="#FFBC66" stroke-width="1.6" stroke-opacity="0.85"></path>
+                  <path d="M 368 148 C 415 154, 440 170, 480 170" fill="none" stroke="#FF647C" stroke-width="1.6" stroke-opacity="0.85"></path>
+                  <path d="M 358 164 C 410 184, 440 222, 480 222" fill="none" stroke="#91A3BA" stroke-width="1.4" stroke-opacity="0.7"></path>
+
+                  <!-- Structured output nodes -->
+                  <g>
+                    <rect x="480" y="45" width="144" height="32" rx="6" fill="#0B282C" stroke="#22E6C1" stroke-opacity="0.6"></rect>
+                    <circle cx="496" cy="61" r="4" fill="#22E6C1"></circle>
+                    <text x="510" y="65" fill="#22E6C1" font-family="Inter, sans-serif" font-size="12" font-weight="600">Confirmed</text>
+
+                    <rect x="480" y="99" width="144" height="32" rx="6" fill="#2B2114" stroke="#FFBC66" stroke-opacity="0.6"></rect>
+                    <circle cx="496" cy="115" r="4" fill="#FFBC66"></circle>
+                    <text x="510" y="119" fill="#FFBC66" font-family="Inter, sans-serif" font-size="12" font-weight="600">Unclear</text>
+
+                    <rect x="480" y="153" width="144" height="32" rx="6" fill="#2E1422" stroke="#FF647C" stroke-opacity="0.6"></rect>
+                    <circle cx="496" cy="169" r="4" fill="#FF647C"></circle>
+                    <text x="510" y="173" fill="#FF647C" font-family="Inter, sans-serif" font-size="12" font-weight="600">Missing</text>
+
+                    <rect x="480" y="207" width="144" height="32" rx="6" fill="#161F34" stroke="#91A3BA" stroke-opacity="0.5"></rect>
+                    <circle cx="496" cy="223" r="4" fill="#91A3BA"></circle>
+                    <text x="510" y="227" fill="#91A3BA" font-family="Inter, sans-serif" font-size="12" font-weight="600">Excluded</text>
+                  </g>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Right: Explicit 3-Stage Pipeline (No Percentages) -->
+            <div class="lg:col-span-5 flex flex-col gap-gutter-md" aria-live="polite">
+              <div class="flex flex-col gap-1">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant uppercase">Current Pipeline Stage</span>
+                <p id="stage-summary-copy" data-design-text-token="body-md" class="font-body text-body-md text-on-surface">
+                  Grouping explicit requirements, ambiguous phrasing, and missing scope decisions.
+                </p>
+              </div>
+
+              <ol class="flex flex-col gap-3">
+                <li id="stage-row-1" class="flex items-start gap-3 p-4 rounded-md bg-confirmed-container/60 border border-primary/40">
+                  <span id="stage-icon-1" class="material-symbols-outlined text-[20px] text-primary mt-0.5" aria-hidden="true">check_circle</span>
+                  <div class="flex flex-col gap-0.5 flex-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">1. Reading the request</span>
+                      <span id="stage-status-1" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary uppercase">Done</span>
+                    </div>
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Tokenizing client wording and preserving exact source quotes.</span>
+                  </div>
+                </li>
+
+                <li id="stage-row-2" class="flex items-start gap-3 p-4 rounded-md bg-surface-container-high border border-primary shadow-[0_0_24px_-8px_rgba(34,230,193,0.35)]">
+                  <span id="stage-icon-2" class="material-symbols-outlined text-[20px] text-primary mt-0.5" aria-hidden="true">sync</span>
+                  <div class="flex flex-col gap-0.5 flex-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">2. Organizing requirements</span>
+                      <span id="stage-status-2" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary uppercase">In progress</span>
+                    </div>
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Separating confirmed items from unclear terms and missing gaps.</span>
+                  </div>
+                </li>
+
+                <li id="stage-row-3" class="flex items-start gap-3 p-4 rounded-md bg-surface-container/60 border border-outline-variant">
+                  <span id="stage-icon-3" class="material-symbols-outlined text-[20px] text-on-surface-variant mt-0.5" aria-hidden="true">radio_button_unchecked</span>
+                  <div class="flex flex-col gap-0.5 flex-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface-variant">3. Preparing the brief</span>
+                      <span id="stage-status-3" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant uppercase">Queued</span>
+                    </div>
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Drafting editable brief sections and prioritized client questions.</span>
+                  </div>
+                </li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 2: EMPTY, RECOVERABLE ERROR (WITH RETRY), AND COMPLETED (WITH SUBTLE CYAN GLOW) -->
+      <section aria-labelledby="outcome-states-heading" class="flex flex-col gap-gutter-lg">
+        <div class="flex flex-col gap-1">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary uppercase">02 · Workspace Outcome States</span>
+          <h2 id="outcome-states-heading" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">
+            Empty, Recoverable Error &amp; Completed States
+          </h2>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-gutter-lg items-stretch">
+
+          <!-- 2A. EMPTY STATE -->
+          <article class="glass-panel border border-outline rounded-lg p-6 flex flex-col justify-between gap-gutter-lg h-full">
+            <div class="flex flex-col gap-4">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-excluded bg-excluded-container px-2.5 py-1 rounded-sm uppercase">Empty State</span>
+                <span class="material-symbols-outlined text-[20px] text-excluded" aria-hidden="true">inbox</span>
+              </div>
+
+              <div class="rounded-md border border-dashed border-outline p-5 bg-surface/60 flex flex-col items-center text-center gap-3">
+                <div class="w-11 h-11 rounded-full bg-surface-container-high border border-outline flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[22px] text-on-surface-variant" aria-hidden="true">description</span>
+                </div>
+                <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">No brief generated yet</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant text-pretty">
+                  Paste a client email, Slack message, or scope note to extract confirmed scope, ambiguities, and follow-up questions.
+                </p>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-outline-variant">
+              <a href="../landing-composer-v2/LandingComposerCinematic.html" class="inline-flex items-center justify-center gap-2 w-full px-4 py-2 rounded bg-surface-container-high border border-outline hover:border-primary/70 font-label text-label-lg text-on-surface transition duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">add_circle</span>
+                <span data-design-text-token="label-lg">Paste Client Request</span>
+              </a>
+            </div>
+          </article>
+
+          <!-- 2B. RECOVERABLE ERROR STATE WITH RETRY -->
+          <article class="glass-panel border border-missing/50 rounded-lg p-6 flex flex-col justify-between gap-gutter-lg h-full relative overflow-hidden">
+            <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-missing/80 to-transparent"></div>
+
+            <div class="flex flex-col gap-4">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-missing-container bg-missing-container border border-missing/40 px-2.5 py-1 rounded-sm uppercase">Error · Recoverable</span>
+                <span class="material-symbols-outlined text-[20px] text-missing" aria-hidden="true">error</span>
+              </div>
+
+              <div role="alert" class="rounded-md bg-missing-container/60 border border-missing/40 p-4 flex flex-col gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="material-symbols-outlined text-[18px] text-missing" aria-hidden="true">warning</span>
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Analysis could not complete</h3>
+                </div>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant text-pretty">
+                  The request parser timed out before organizing requirements. Your pasted client message is preserved in this session.
+                </p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-outline-variant">
+              <button type="button" onclick="triggerRetryDemo(this)" class="inline-flex items-center justify-center gap-2 flex-1 px-4 py-2 rounded bg-missing-container text-on-missing-container border border-missing/60 hover:border-missing font-label text-label-lg transition duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-missing">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
+                <span data-design-text-token="label-lg">Retry</span>
+              </button>
+              <a href="../landing-composer-v2/LandingComposerCinematic.html" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-surface-container-high border border-outline hover:border-primary/60 font-label text-label-lg text-on-surface transition duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span data-design-text-token="label-lg">Edit Input</span>
+              </a>
+            </div>
+          </article>
+
+          <!-- 2C. COMPLETED STATE WITH SUBTLE CYAN GLOW -->
+          <article class="glass-panel completed-cyan-glow border border-primary/50 rounded-lg p-6 flex flex-col justify-between gap-gutter-lg h-full relative overflow-hidden">
+            <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary to-secondary/70"></div>
+
+            <div class="flex flex-col gap-4">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-confirmed-container bg-confirmed-container border border-primary/40 px-2.5 py-1 rounded-sm uppercase">Completed · Ready</span>
+                <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">verified</span>
+              </div>
+
+              <div class="rounded-md bg-confirmed-container/50 border border-primary/35 p-4 flex flex-col gap-2">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Brief ready for client review</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant text-pretty">
+                  Extracted 1 confirmed requirement, 2 unclear phrases, and 3 missing decisions needing confirmation.
+                </p>
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-confirmed-container bg-confirmed-container px-2 py-0.5 rounded-sm">1 Confirmed</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-unclear-container bg-unclear-container px-2 py-0.5 rounded-sm">2 Unclear</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-missing-container bg-missing-container px-2 py-0.5 rounded-sm">3 Missing</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3 pt-2 border-t border-outline-variant">
+              <a href="../analysis-workspace-v2/AnalysisWorkspaceCinematic.html" class="relative z-10 inline-flex items-center justify-center gap-2 w-full px-4 py-2 rounded bg-primary text-on-primary hover:opacity-90 font-label text-label-lg transition duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+                <span data-design-text-token="label-lg">Open Editable Brief</span>
+              </a>
+            </div>
+          </article>
+
+        </div>
+      </section>
+
+      <!-- SECTION 3: SELECTED EVIDENCE, FOCUSED INPUT & HOVER BUTTONS -->
+      <section aria-labelledby="controls-heading" class="flex flex-col gap-gutter-lg pb-8">
+        <div class="flex flex-col gap-1">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary uppercase">03 · Interactive Control States</span>
+          <h2 id="controls-heading" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">
+            Selected Evidence, Focused Input &amp; Button States
+          </h2>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-stretch">
+
+          <!-- 3A. SELECTED EVIDENCE CONNECTION -->
+          <div class="lg:col-span-6 glass-panel border border-outline rounded-lg p-6 flex flex-col gap-4">
+            <div class="flex items-center justify-between gap-2 border-b border-outline-variant pb-3">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary uppercase">Selected Evidence Trace</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">Active Selection</span>
+            </div>
+
+            <div class="rounded-md bg-surface/80 border border-outline p-4">
+              <p data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface leading-relaxed">
+                &#34;Build a
+                <span class="px-1.5 py-0.5 rounded-sm bg-unclear-container/70 border-b-2 border-unclear text-on-surface">modern</span>
+                <span class="px-1.5 py-0.5 rounded-sm bg-confirmed-container border-b-2 border-primary text-primary font-semibold ring-1 ring-primary/50">website</span>
+                <span class="px-1.5 py-0.5 rounded-sm bg-unclear-container/70 border-b-2 border-unclear text-on-surface">quickly</span>.&#34;
+              </p>
+            </div>
+
+            <!-- Fine SVG connector -->
+            <div class="flex justify-center -my-2" aria-hidden="true">
+              <svg width="24" height="28" viewBox="0 0 24 28" fill="none">
+                <line x1="12" y1="0" x2="12" y2="24" stroke="#22E6C1" stroke-width="1.5"></line>
+                <circle cx="12" cy="24" r="3" fill="#22E6C1"></circle>
+              </svg>
+            </div>
+
+            <div class="rounded-md bg-surface-container-high border border-primary/70 p-4 shadow-[0_0_24px_-8px_rgba(34,230,193,0.3)] flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="label-sm" class="inline-flex items-center gap-1 font-label text-label-sm text-on-confirmed-container bg-confirmed-container px-2 py-0.5 rounded-sm uppercase">
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>
+                  Confirmed
+                </span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">Source: &#34;website&#34;</span>
+              </div>
+              <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Core deliverable is a web-based site</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">
+                Client explicitly requested a website; page count, CMS, and hosting remain unconfirmed.
+              </p>
+            </div>
+          </div>
+
+          <!-- 3B. FOCUSED INPUT + HOVER BUTTONS -->
+          <div class="lg:col-span-6 flex flex-col gap-gutter-lg">
+
+            <!-- Focused Input -->
+            <div class="glass-panel border border-outline rounded-lg p-6 flex flex-col gap-3">
+              <div class="flex items-center justify-between gap-2">
+                <label for="focused-demo-input" data-design-text-token="label-sm" class="font-label text-label-sm text-primary uppercase">Focused Input State</label>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">32 / 5,000 chars</span>
+              </div>
+
+              <textarea id="focused-demo-input" rows="2" class="w-full rounded-md bg-surface/90 border border-primary focused-input-ring px-4 py-3 font-body text-body-md text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:ring-2 focus:ring-primary">Build a modern website quickly.</textarea>
+
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">2px #22E6C1 focus ring with subtle bloom</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">WCAG AA Clear</span>
+              </div>
+            </div>
+
+            <!-- Hover & Resting Buttons -->
+            <div class="glass-panel border border-outline rounded-lg p-6 flex flex-col gap-4">
+              <div class="flex items-center justify-between gap-2 border-b border-outline-variant pb-3">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary uppercase">Button Resting &amp; Hover States</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">Interactive</span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="flex flex-col gap-2">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">Primary · Resting</span>
+                  <button type="button" class="relative z-10 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-primary text-on-primary font-label text-label-lg transition duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">auto_awesome</span>
+                    <span data-design-text-token="label-lg">Generate brief</span>
+                  </button>
+                </div>
+
+                <div class="flex flex-col gap-2">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">Primary · Hover</span>
+                  <button type="button" class="relative z-10 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-primary/90 text-on-primary font-label text-label-lg shadow-[0_0_24px_-4px_rgba(34,230,193,0.55)] transition duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">auto_awesome</span>
+                    <span data-design-text-token="label-lg">Generate brief</span>
+                  </button>
+                </div>
+
+                <div class="flex flex-col gap-2">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">Secondary · Resting</span>
+                  <button type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-surface-container-high border border-outline text-on-surface font-label text-label-lg transition duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>
+                    <span data-design-text-token="label-lg">Copy Brief</span>
+                  </button>
+                </div>
+
+                <div class="flex flex-col gap-2">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">Secondary · Hover</span>
+                  <button type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-surface-container-high border border-primary/70 text-primary font-label text-label-lg transition duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>
+                    <span data-design-text-token="label-lg">Copy Brief</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    function setProcessingStage(stage) {
+      var copies = {
+        1: 'Tokenizing the client message and mapping exact source phrase indices.',
+        2: 'Grouping explicit requirements, ambiguous phrasing, and missing scope decisions.',
+        3: 'Assembling the editable brief sections and prioritizing client questions.'
+      };
+      document.getElementById('stage-summary-copy').textContent = copies[stage];
+
+      var buttons = document.querySelectorAll('.stage-btn');
+      buttons.forEach(function (btn) {
+        var active = Number(btn.getAttribute('data-stage-btn')) === stage;
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        btn.className = active
+          ? 'stage-btn px-3 py-1.5 rounded-sm font-label text-label-md bg-primary text-on-primary transition duration-state-change'
+          : 'stage-btn px-3 py-1.5 rounded-sm font-label text-label-md text-on-surface-variant hover:text-on-surface transition duration-state-change';
+      });
+
+      [1, 2, 3].forEach(function (idx) {
+        var row = document.getElementById('stage-row-' + idx);
+        var icon = document.getElementById('stage-icon-' + idx);
+        var status = document.getElementById('stage-status-' + idx);
+        if (idx < stage) {
+          row.className = 'flex items-start gap-3 p-4 rounded-md bg-confirmed-container/60 border border-primary/40';
+          icon.textContent = 'check_circle';
+          icon.className = 'material-symbols-outlined text-[20px] text-primary mt-0.5';
+          status.textContent = 'Done';
+          status.className = 'font-mono text-mono-sm text-primary uppercase';
+        } else if (idx === stage) {
+          row.className = 'flex items-start gap-3 p-4 rounded-md bg-surface-container-high border border-primary shadow-[0_0_24px_-8px_rgba(34,230,193,0.35)]';
+          icon.textContent = 'sync';
+          icon.className = 'material-symbols-outlined text-[20px] text-primary mt-0.5';
+          status.textContent = 'In progress';
+          status.className = 'font-mono text-mono-sm text-primary uppercase';
+        } else {
+          row.className = 'flex items-start gap-3 p-4 rounded-md bg-surface-container/60 border border-outline-variant';
+          icon.textContent = 'radio_button_unchecked';
+          icon.className = 'material-symbols-outlined text-[20px] text-on-surface-variant mt-0.5';
+          status.textContent = 'Queued';
+          status.className = 'font-mono text-mono-sm text-on-surface-variant uppercase';
+        }
+      });
+    }
+
+    function triggerRetryDemo(btn) {
+      var label = btn.querySelector('[data-design-text-token="label-lg"]');
+      label.textContent = 'Retrying...';
+      setTimeout(function () {
+        label.textContent = 'Retry';
+      }, 900);
+    }
+  </script>
+
+
+</body></html>
