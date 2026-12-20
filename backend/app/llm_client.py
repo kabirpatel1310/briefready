@@ -1,10 +1,12 @@
-"""Provider-agnostic OpenAI-compatible LLM client with retry and verification pass."""
+"""Provider-agnostic OpenAI-compatible LLM client with connection pooling and retry."""
 
 import json
 import os
 import re
+import threading
 from typing import Any, Optional
 
+import httpx
 from dotenv import load_dotenv
 from openai import OpenAI
 
@@ -14,6 +16,8 @@ from app.prompts import VERIFY_SYSTEM_PROMPT, build_verify_prompt
 load_dotenv()
 
 _FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
+_CLIENT_LOCK = threading.Lock()
+_CACHED_CLIENT: Optional[tuple[str, str, OpenAI]] = None
 
 
 class LLMUnavailable(Exception):
@@ -58,15 +62,32 @@ def is_verify_enabled() -> bool:
     return os.getenv("VERIFY", "false").strip().lower() in ("1", "true", "yes", "on")
 
 
-def _build_client(base_url: str, api_key: str) -> OpenAI:
-    return OpenAI(base_url=base_url, api_key=api_key, timeout=20.0, max_retries=0)
+def _get_shared_client(base_url: str, api_key: str) -> OpenAI:
+    """Reuse pooled HTTP/TLS connections across requests for lower latency under load."""
+    global _CACHED_CLIENT
+    with _CLIENT_LOCK:
+        if _CACHED_CLIENT is not None and _CACHED_CLIENT[0] == base_url and _CACHED_CLIENT[1] == api_key:
+            return _CACHED_CLIENT[2]
+        http_client = httpx.Client(
+            timeout=httpx.Timeout(18.0, connect=5.0),
+            limits=httpx.Limits(max_connections=40, max_keepalive_connections=16),
+        )
+        client = OpenAI(
+            base_url=base_url,
+            api_key=api_key,
+            timeout=18.0,
+            max_retries=0,
+            http_client=http_client,
+        )
+        _CACHED_CLIENT = (base_url, api_key, client)
+        return client
 
 
 def call_json(
     system_prompt: str,
     user_prompt: str,
     *,
-    max_tokens: int = 1500,
+    max_tokens: int = 1100,
     client: Optional[Any] = None,
 ) -> dict[str, Any]:
     """Call the configured OpenAI-compatible chat completion endpoint and parse JSON.
@@ -80,7 +101,7 @@ def call_json(
             raise LLMUnavailable("LLM API key not configured.")
         if not base_url or not model:
             raise LLMUnavailable("LLM base URL or model not configured.")
-        client = _build_client(base_url, api_key or "ollama")
+        client = _get_shared_client(base_url, api_key or "ollama")
 
     last_error: Optional[Exception] = None
     use_json_mode = True
@@ -95,7 +116,7 @@ def call_json(
                 ],
                 "temperature": 0,
                 "max_tokens": max_tokens,
-                "timeout": 20.0,
+                "timeout": 18.0,
             }
             if use_json_mode:
                 kwargs["response_format"] = {"type": "json_object"}
@@ -109,7 +130,6 @@ def call_json(
             return parsed
         except Exception as exc:  # noqa: BLE001
             last_error = exc
-            # If provider rejected response_format=json_object, retry without it.
             if attempt == 0 and "response_format" in str(exc).lower():
                 use_json_mode = False
 
@@ -122,14 +142,11 @@ def verify_confirmed_claims(
     *,
     client: Optional[Any] = None,
 ) -> dict[str, bool]:
-    """Run one batched verification pass on confirmed claims.
-
-    Returns mapping {claim_id: is_supported}. Raises LLMUnavailable on failure.
-    """
+    """Run one batched verification pass on confirmed claims."""
     if not confirmed_claims:
         return {}
     prompt = build_verify_prompt(original_text, confirmed_claims)
-    parsed = call_json(VERIFY_SYSTEM_PROMPT, prompt, max_tokens=600, client=client)
+    parsed = call_json(VERIFY_SYSTEM_PROMPT, prompt, max_tokens=500, client=client)
     results = parsed.get("results", [])
     verdict: dict[str, bool] = {}
     if isinstance(results, list):

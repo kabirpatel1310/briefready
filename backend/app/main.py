@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
@@ -91,7 +92,7 @@ def _is_rate_limit_enabled() -> bool:
 
 
 limiter = Limiter(key_func=get_remote_address, enabled=_is_rate_limit_enabled())
-response_cache = ResponseCache(max_size=128)
+response_cache = ResponseCache(max_size=512, llm_ttl_seconds=3600, rules_ttl_seconds=60)
 
 app = FastAPI(
     title="BriefReady API",
@@ -100,6 +101,7 @@ app = FastAPI(
 )
 app.state.limiter = limiter
 
+app.add_middleware(GZipMiddleware, minimum_size=800)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_parse_allowed_origins(),
@@ -241,45 +243,49 @@ def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse | JSON
     if cached is not None:
         return cached
 
-    mode, claims, excluded, warnings = _extract_and_validate(clean_text)
-    vague_terms = scan_vague_terms(clean_text)
-    request_type = detect_request_type(clean_text, claims)
-    missing = find_missing_topics(request_type, claims, excluded)
-    completeness = compute_completeness(request_type, claims)
-    brief = build_brief(request_type, claims, excluded)
-    questions = build_questions(claims, missing)
+    # Singleflight deduplication under concurrent multi-user load
+    with response_cache.singleflight(cache_key):
+        cached_after_wait = response_cache.get(cache_key)
+        if cached_after_wait is not None:
+            return cached_after_wait
 
-    changes: list[Change] = []
-    if clean_replies:
-        reply_combined = "\n".join(clean_replies)
-        _r_mode, reply_claims, reply_excluded, reply_warnings = _extract_and_validate(reply_combined)
-        baseline: dict[str, Any] = payload.previous if payload.previous is not None else {
-            "claims": [c.model_dump() for c in claims],
-            "excluded": [e.model_dump() for e in excluded],
-            "missing": [m.model_dump() for m in missing],
-        }
-        changes = detect_changes(baseline, reply_claims, reply_excluded)
-        if _r_mode == "rules_only" and mode != "rules_only":
-            warnings.extend(reply_warnings)
+        mode, claims, excluded, warnings = _extract_and_validate(clean_text)
+        vague_terms = scan_vague_terms(clean_text)
+        request_type = detect_request_type(clean_text, claims)
+        missing = find_missing_topics(request_type, claims, excluded)
+        completeness = compute_completeness(request_type, claims)
+        brief = build_brief(request_type, claims, excluded)
+        questions = build_questions(claims, missing)
 
-    response = AnalyzeResponse(
-        mode=mode,
-        request_type=request_type,
-        completeness=completeness,
-        claims=claims,
-        excluded=excluded,
-        missing=missing,
-        vague_terms=vague_terms,
-        questions=questions,
-        brief=brief,
-        changes=changes,
-        warnings=warnings,
-    )
+        changes: list[Change] = []
+        if clean_replies:
+            reply_combined = "\n".join(clean_replies)
+            _r_mode, reply_claims, reply_excluded, reply_warnings = _extract_and_validate(reply_combined)
+            baseline: dict[str, Any] = payload.previous if payload.previous is not None else {
+                "claims": [c.model_dump() for c in claims],
+                "excluded": [e.model_dump() for e in excluded],
+                "missing": [m.model_dump() for m in missing],
+            }
+            changes = detect_changes(baseline, reply_claims, reply_excluded)
+            if _r_mode == "rules_only" and mode != "rules_only":
+                warnings.extend(reply_warnings)
 
-    if mode == "llm":
+        response = AnalyzeResponse(
+            mode=mode,
+            request_type=request_type,
+            completeness=completeness,
+            claims=claims,
+            excluded=excluded,
+            missing=missing,
+            vague_terms=vague_terms,
+            questions=questions,
+            brief=brief,
+            changes=changes,
+            warnings=warnings,
+        )
+
         response_cache.set(cache_key, response)
-
-    return response
+        return response
 
 
 @app.post("/auth/signup", response_model=AuthResponse)

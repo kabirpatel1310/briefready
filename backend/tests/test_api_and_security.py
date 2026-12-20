@@ -151,3 +151,46 @@ def test_reply_contradiction_end_to_end(monkeypatch) -> None:
     assert second.status_code == 200
     changes = second.json()["changes"]
     assert any(ch["topic"] == "deadline" and ch["type"] == "contradiction" for ch in changes)
+
+
+def test_singleflight_and_rich_rules_fallback(monkeypatch) -> None:
+    import concurrent.futures
+    import time
+
+    _clear_state(monkeypatch)
+    calls = {"count": 0}
+
+    def _slow_llm(_sys, _usr, **_kw):
+        calls["count"] += 1
+        time.sleep(0.15)
+        return {
+            "claims": [
+                {"topic": "deliverable", "label": "confirmed", "text": "Website", "quote": "website", "reason": "Named", "confidence": 0.95},
+            ]
+        }
+
+    monkeypatch.setattr(main, "call_json", _slow_llm)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+        futures = [
+            pool.submit(client.post, "/analyze", json={"request_text": "Build a website for small businesses."})
+            for _ in range(5)
+        ]
+        results = [f.result() for f in futures]
+
+    assert all(r.status_code == 200 for r in results)
+    assert calls["count"] == 1
+
+    # Rich rules_only keyword recognition when AI server is down
+    main.response_cache.clear()
+    monkeypatch.setattr(main, "call_json", lambda *_a, **_kw: (_ for _ in ()).throw(LLMUnavailable("down")))
+    rich_text = (
+        "Build a 4-page website for small businesses to attract customers. "
+        "Host on Vercel, budget 50k, deliver in 2 weeks, mobile responsive, monthly maintenance."
+    )
+    res = client.post("/analyze", json={"request_text": rich_text})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["mode"] == "rules_only"
+    confirmed_topics = {c["topic"] for c in data["claims"] if c["label"] == "confirmed"}
+    assert {"deliverable", "pages", "audience", "goal", "hosting", "budget", "deadline", "definition_of_done", "maintenance"}.issubset(confirmed_topics)
