@@ -1,0 +1,34 @@
+UTC run: 2026-12-20T09:44:18+00:00
+Commit: 53c3a6531a941aaa0600e53231ffb6915746a0a6
+Branch: feat/docs-eval
+Python: Python 3.13.7
+Command: python -B -m unittest discover -s eval -p "test_*.py" -v
+Exit code: 0
+Scope: Local unit/regression tests only (not a live backend evaluation).
+---
+test_cases_dataset_integrity_and_taxonomy (test_run_eval.EvaluateRegressionTests.test_cases_dataset_integrity_and_taxonomy) ... ok
+test_contradictory_overlapping_confirmation_and_exclusion_rejected (test_run_eval.EvaluateRegressionTests.test_contradictory_overlapping_confirmation_and_exclusion_rejected) ... ok
+test_empty_response_is_vacuous_and_fails (test_run_eval.EvaluateRegressionTests.test_empty_response_is_vacuous_and_fails) ... ok
+test_hedged_requirement_incorrectly_confirmed_and_manual_review (test_run_eval.EvaluateRegressionTests.test_hedged_requirement_incorrectly_confirmed_and_manual_review) ... ok
+test_incorrect_evidence_offsets (test_run_eval.EvaluateRegressionTests.test_incorrect_evidence_offsets) ... ok
+test_invalid_evidence_span_does_not_count_toward_recall (test_run_eval.EvaluateRegressionTests.test_invalid_evidence_span_does_not_count_toward_recall) ... ok
+test_invalid_label_and_status (test_run_eval.EvaluateRegressionTests.test_invalid_label_and_status) ... ok
+test_legitimate_different_claims_sharing_one_topic (test_run_eval.EvaluateRegressionTests.test_legitimate_different_claims_sharing_one_topic) ... ok
+test_malformed_response_types_and_non_object (test_run_eval.EvaluateRegressionTests.test_malformed_response_types_and_non_object) ... ok
+test_missing_fallback_warning (test_run_eval.EvaluateRegressionTests.test_missing_fallback_warning) ... ok
+test_multiline_and_crlf_evidence (test_run_eval.EvaluateRegressionTests.test_multiline_and_crlf_evidence) ... ok
+test_negated_requirement_incorrectly_confirmed_and_manual_review (test_run_eval.EvaluateRegressionTests.test_negated_requirement_incorrectly_confirmed_and_manual_review) ... ok
+test_short_excluded_quote_uses_word_boundaries (test_run_eval.EvaluateRegressionTests.test_short_excluded_quote_uses_word_boundaries) ... ok
+test_unconfirmed_brief_field_incorrectly_treated_as_confirmed (test_run_eval.EvaluateRegressionTests.test_unconfirmed_brief_field_incorrectly_treated_as_confirmed) ... ok
+test_unhashable_topics_do_not_crash_runner (test_run_eval.EvaluateRegressionTests.test_unhashable_topics_do_not_crash_runner) ... ok
+test_unicode_and_emoji_offsets (test_run_eval.EvaluateRegressionTests.test_unicode_and_emoji_offsets) ... ok
+test_unknown_topic (test_run_eval.EvaluateRegressionTests.test_unknown_topic) ... ok
+test_unsupported_checklist_items (test_run_eval.EvaluateRegressionTests.test_unsupported_checklist_items) ... ok
+test_unsupported_confirmation_in_brief_field (test_run_eval.EvaluateRegressionTests.test_unsupported_confirmation_in_brief_field) ... ok
+test_valid_response (test_run_eval.EvaluateRegressionTests.test_valid_response) ... ok
+test_validate_base_url (test_run_eval.EvaluateRegressionTests.test_validate_base_url) ... ok
+
+----------------------------------------------------------------------
+Ran 21 tests in 0.002s
+
+OK
