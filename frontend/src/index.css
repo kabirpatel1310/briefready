@@ -1,0 +1,385 @@
+@import "tailwindcss";
+
+@theme {
+  /* Core Midnight Surfaces */
+  --color-surface: #070B18;
+  --color-surface-dim: #050812;
+  --color-on-surface: #F5F7FF;
+  --color-on-surface-variant: #A5B3C8;
+  --color-surface-container: #10162B;
+  --color-on-surface-container: #F5F7FF;
+  --color-surface-container-high: #17203B;
+  --color-on-surface-container-high: #F5F7FF;
+  --color-outline: #263354;
+  --color-outline-variant: #1A2440;
+
+  /* Focal Illumination */
+  --color-primary: #22E6C1;
+  --color-on-primary: #070B18;
+  --color-secondary: #865CFF;
+  --color-on-secondary: #070B18;
+  --color-tertiary: #478CFF;
+  --color-on-tertiary: #070B18;
+  --color-acid-lime: #D4FF68;
+  --color-on-acid-lime: #070B18;
+
+  /* Semantic Statuses (always paired with explicit text labels + icons) */
+  --color-confirmed: #22E6C1;
+  --color-on-confirmed: #070B18;
+  --color-confirmed-container: #0B282C;
+  --color-on-confirmed-container: #22E6C1;
+
+  --color-unclear: #FFBC66;
+  --color-on-unclear: #070B18;
+  --color-unclear-container: #2B2114;
+  --color-on-unclear-container: #FFBC66;
+
+  --color-missing: #FF647C;
+  --color-on-missing: #070B18;
+  --color-missing-container: #2E1422;
+  --color-on-missing-container: #FF647C;
+
+  --color-excluded: #91A3BA;
+  --color-on-excluded: #070B18;
+  --color-excluded-container: #161F34;
+  --color-on-excluded-container: #91A3BA;
+
+  /* Typography Families */
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-headline: "Space Grotesk", system-ui, sans-serif;
+  --font-title: "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+  --font-label: "Inter", system-ui, sans-serif;
+  --font-mono: "Space Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Radii */
+  --radius-sm: 4px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+
+  /* Spacing */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 56px;
+  --spacing-page-margin: 40px;
+
+  /* Type Scale */
+  --text-display-xl: 4rem;
+  --text-display-xl--line-height: 1.06;
+  --text-display-xl--letter-spacing: -0.026em;
+
+  --text-display-xl-mobile: 2.125rem;
+  --text-display-xl-mobile--line-height: 1.15;
+  --text-display-xl-mobile--letter-spacing: -0.022em;
+
+  --text-headline-lg: 2.25rem;
+  --text-headline-lg--line-height: 1.16;
+  --text-headline-lg--letter-spacing: -0.02em;
+
+  --text-headline-lg-mobile: 1.625rem;
+  --text-headline-lg-mobile--line-height: 1.22;
+  --text-headline-lg-mobile--letter-spacing: -0.018em;
+
+  --text-headline-md: 1.5rem;
+  --text-headline-md--line-height: 1.25;
+  --text-headline-md--letter-spacing: -0.016em;
+
+  --text-headline-sm: 1.125rem;
+  --text-headline-sm--line-height: 1.33;
+  --text-headline-sm--letter-spacing: -0.01em;
+
+  --text-title-lg: 1.0625rem;
+  --text-title-lg--line-height: 1.4;
+
+  --text-title-md: 0.9375rem;
+  --text-title-md--line-height: 1.45;
+
+  --text-body-lg: 1.0625rem;
+  --text-body-lg--line-height: 1.6;
+
+  --text-body-md: 0.9375rem;
+  --text-body-md--line-height: 1.55;
+
+  --text-body-sm: 0.8125rem;
+  --text-body-sm--line-height: 1.48;
+
+  --text-label-lg: 0.875rem;
+  --text-label-lg--line-height: 1.4;
+
+  --text-label-md: 0.75rem;
+  --text-label-md--line-height: 1.35;
+
+  --text-label-sm: 0.75rem;
+  --text-label-sm--line-height: 1.2;
+
+  --text-mono-md: 0.8125rem;
+  --text-mono-md--line-height: 1.5;
+
+  --text-mono-sm: 0.75rem;
+  --text-mono-sm--line-height: 1.35;
+}
+
+@layer base {
+  html {
+    background-color: #070B18;
+    color: #F5F7FF;
+    color-scheme: dark;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: #070B18;
+    color: #F5F7FF;
+    font-family: var(--font-body);
+    overflow-x: hidden;
+  }
+
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #22E6C1;
+    outline-offset: 2px;
+  }
+}
+
+/* Immersive midnight-indigo atmospheric radial lighting */
+.cinematic-atmosphere {
+  background-color: #070B18;
+  background-image:
+    radial-gradient(ellipse 60% 45% at 78% 14%, rgba(134, 92, 255, 0.17), transparent 68%),
+    radial-gradient(ellipse 52% 40% at 18% 10%, rgba(34, 230, 193, 0.12), transparent 66%),
+    radial-gradient(ellipse 46% 36% at 52% 68%, rgba(71, 140, 255, 0.08), transparent 72%);
+  background-attachment: fixed;
+}
+
+/* Subtle architectural blueprint grid overlay for hero depth */
+.blueprint-grid {
+  background-image:
+    linear-gradient(to right, rgba(38, 51, 84, 0.18) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(38, 51, 84, 0.18) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+/* Dimensional glass panel with top specular edge */
+.glass-panel {
+  background: linear-gradient(160deg, rgba(23, 32, 59, 0.72) 0%, rgba(16, 22, 43, 0.88) 100%);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow:
+    0 24px 60px -18px rgba(4, 6, 14, 0.78),
+    inset 0 1px 0 0 rgba(245, 247, 255, 0.08);
+}
+
+/* Targeted semantic illumination states */
+.prism-bloom {
+  filter:
+    drop-shadow(0 0 18px rgba(34, 230, 193, 0.32))
+    drop-shadow(0 0 38px rgba(134, 92, 255, 0.24));
+}
+
+.card-illuminated-confirmed {
+  box-shadow:
+    0 0 30px -8px rgba(34, 230, 193, 0.4),
+    inset 0 1px 0 0 rgba(34, 230, 193, 0.28);
+}
+
+.card-illuminated-unclear {
+  box-shadow:
+    0 0 30px -8px rgba(255, 188, 102, 0.36),
+    inset 0 1px 0 0 rgba(255, 188, 102, 0.26);
+}
+
+.card-illuminated-missing {
+  box-shadow:
+    0 0 30px -8px rgba(255, 100, 124, 0.36),
+    inset 0 1px 0 0 rgba(255, 100, 124, 0.26);
+}
+
+.card-illuminated-excluded {
+  box-shadow:
+    0 0 28px -8px rgba(145, 163, 186, 0.32),
+    inset 0 1px 0 0 rgba(145, 163, 186, 0.22);
+}
+
+.completed-cyan-glow {
+  box-shadow:
+    0 0 0 1px rgba(34, 230, 193, 0.42),
+    0 0 38px -6px rgba(34, 230, 193, 0.22),
+    0 20px 44px -18px rgba(4, 6, 14, 0.8);
+}
+
+.focused-input-ring {
+  box-shadow:
+    0 0 0 2px rgba(34, 230, 193, 0.85),
+    0 0 26px -4px rgba(34, 230, 193, 0.24);
+}
+
+/* Smooth animated light trails */
+@keyframes flowDash {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+
+.trail-animate {
+  stroke-dasharray: 8 6;
+  animation: flowDash 3s linear infinite;
+}
+
+.trail-animate-slow {
+  stroke-dasharray: 5 5;
+  animation: flowDash 4.4s linear infinite;
+}
+
+/* Subtle atmospheric drift */
+@keyframes orbDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(14px, -10px, 0) scale(1.06);
+    opacity: 0.96;
+  }
+}
+
+.orb-drift {
+  animation: orbDrift 11s ease-in-out infinite;
+}
+
+.orb-drift-reverse {
+  animation: orbDrift 14s ease-in-out infinite reverse;
+}
+
+/* Evidence highlight pulse ring when linked card or phrase is activated */
+@keyframes evidencePulseCyan {
+  0% { box-shadow: 0 0 0 0 rgba(34, 230, 193, 0.52); }
+  70% { box-shadow: 0 0 0 10px rgba(34, 230, 193, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(34, 230, 193, 0); }
+}
+
+@keyframes evidencePulseAmber {
+  0% { box-shadow: 0 0 0 0 rgba(255, 188, 102, 0.5); }
+  70% { box-shadow: 0 0 0 10px rgba(255, 188, 102, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 188, 102, 0); }
+}
+
+@keyframes evidencePulseExcluded {
+  0% { box-shadow: 0 0 0 0 rgba(145, 163, 186, 0.45); }
+  70% { box-shadow: 0 0 0 10px rgba(145, 163, 186, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(145, 163, 186, 0); }
+}
+
+.pulse-confirmed {
+  animation: evidencePulseCyan 650ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.pulse-unclear {
+  animation: evidencePulseAmber 650ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.pulse-excluded {
+  animation: evidencePulseExcluded 650ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Respect reduced-motion preferences globally */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .trail-animate,
+  .trail-animate-slow,
+  .orb-drift,
+  .orb-drift-reverse,
+  .pulse-confirmed,
+  .pulse-unclear,
+  .pulse-excluded {
+    animation: none !important;
+  }
+
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Subtle custom scrollbars for dark panels */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #070B18;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #263354;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #364974;
+}
+
+/* Print to PDF: show only approved brief and prioritized questions */
+@media print {
+  html,
+  body,
+  .cinematic-atmosphere {
+    background: #FFFFFF !important;
+    background-image: none !important;
+    color: #111827 !important;
+    color-scheme: light !important;
+  }
+
+  header,
+  footer,
+  nav,
+  #evidence-split,
+  #client-reply,
+  .print-hidden,
+  .workspace-chrome {
+    display: none !important;
+  }
+
+  #editable-brief,
+  #client-questions {
+    display: block !important;
+    border-color: #CBD5E1 !important;
+    padding-top: 12px !important;
+  }
+
+  .glass-panel {
+    background: #FFFFFF !important;
+    box-shadow: none !important;
+    border-color: #CBD5E1 !important;
+    backdrop-filter: none !important;
+  }
+
+  input,
+  textarea {
+    background: #FFFFFF !important;
+    color: #111827 !important;
+    border-color: #CBD5E1 !important;
+  }
+
+  * {
+    color: #111827 !important;
+  }
+}
