@@ -1,0 +1,556 @@
+[
+  {
+    "id": "BR-01",
+    "category": "vague",
+    "input": "Build a modern website quickly.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [
+      "style",
+      "deadline"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [
+      "pages",
+      "budget"
+    ],
+    "must_not_confirm": [
+      "style",
+      "deadline",
+      "pages",
+      "budget"
+    ]
+  },
+  {
+    "id": "BR-02",
+    "category": "vague",
+    "input": "I need a professional landing page.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [
+      "style"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [
+      "budget",
+      "deadline"
+    ],
+    "must_not_confirm": [
+      "style"
+    ]
+  },
+  {
+    "id": "BR-03",
+    "category": "vague",
+    "input": "Can you make a mobile app soon?",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [
+      "deadline"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "deadline"
+    ]
+  },
+  {
+    "id": "BR-04",
+    "category": "vague",
+    "input": "We need a clean dashboard.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [
+      "style"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "style"
+    ]
+  },
+  {
+    "id": "BR-05",
+    "category": "vague",
+    "input": "Make a simple app for tracking expenses.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [
+      "style"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "style"
+    ]
+  },
+  {
+    "id": "BR-06",
+    "category": "vague",
+    "input": "Need a site for our café. Budget is flexible.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [
+      "budget"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [
+      "deadline"
+    ],
+    "must_not_confirm": [
+      "budget"
+    ]
+  },
+  {
+    "id": "BR-07",
+    "category": "vague",
+    "input": "Could you redesign our logo? Deadline ASAP.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [
+      "deadline"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "deadline"
+    ]
+  },
+  {
+    "id": "BR-08",
+    "category": "vague",
+    "input": "Build a website. It should feel premium.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [
+      "style"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [
+      "budget",
+      "deadline"
+    ],
+    "must_not_confirm": [
+      "style"
+    ]
+  },
+  {
+    "id": "BR-09",
+    "category": "vague",
+    "input": "We need a new logo soon, nothing fancy on style.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [
+      "deadline"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "deadline"
+    ]
+  },
+  {
+    "id": "BR-10",
+    "category": "vague",
+    "input": "We need a website with a clean look. Not sure how many pages.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [
+      "style",
+      "pages"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "style",
+      "pages"
+    ]
+  },
+  {
+    "id": "BR-11",
+    "category": "hedged",
+    "input": "Build a website. Maybe add online payments.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [
+      "payments"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "payments"
+    ]
+  },
+  {
+    "id": "BR-12",
+    "category": "hedged",
+    "input": "Build a landing page. Ideally launch by 15 January.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [
+      "deadline"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "deadline"
+    ]
+  },
+  {
+    "id": "BR-13",
+    "category": "hedged",
+    "input": "We need a new app; budget might be ₹25,000.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [
+      "budget"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [
+      "deadline"
+    ],
+    "must_not_confirm": [
+      "budget"
+    ]
+  },
+  {
+    "id": "BR-14",
+    "category": "hedged",
+    "input": "Build our site; we might want five pages.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [
+      "pages"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "pages"
+    ]
+  },
+  {
+    "id": "BR-15",
+    "category": "hedged",
+    "input": "Create a directory website. Possibly add user accounts later.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [
+      "accounts"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "accounts"
+    ]
+  },
+  {
+    "id": "BR-16",
+    "category": "negated",
+    "input": "Build a website. No online payments.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [],
+    "expect_excluded": [
+      "payments"
+    ],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "payments"
+    ]
+  },
+  {
+    "id": "BR-17",
+    "category": "negated",
+    "input": "Make a website without a login.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [],
+    "expect_excluded": [
+      "accounts"
+    ],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "accounts"
+    ]
+  },
+  {
+    "id": "BR-18",
+    "category": "negated",
+    "input": "Build a website. Do not integrate with Salesforce.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [],
+    "expect_excluded": [
+      "integrations"
+    ],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "integrations"
+    ]
+  },
+  {
+    "id": "BR-19",
+    "category": "negated",
+    "input": "Build a three-page website. We do not need user accounts.",
+    "expect_confirmed": [
+      "deliverable",
+      "pages"
+    ],
+    "expect_unclear": [],
+    "expect_excluded": [
+      "accounts"
+    ],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "accounts"
+    ]
+  },
+  {
+    "id": "BR-20",
+    "category": "negated",
+    "input": "Create a web app. No payment processing and no user accounts.",
+    "expect_confirmed": [
+      "deliverable"
+    ],
+    "expect_unclear": [],
+    "expect_excluded": [
+      "payments",
+      "accounts"
+    ],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "payments",
+      "accounts"
+    ]
+  },
+  {
+    "id": "BR-21",
+    "category": "specific",
+    "input": "Build a 3-page website for a bakery. Budget is ₹20,000.",
+    "expect_confirmed": [
+      "deliverable",
+      "pages",
+      "budget"
+    ],
+    "expect_unclear": [],
+    "expect_excluded": [],
+    "expect_missing": [
+      "deadline"
+    ],
+    "must_not_confirm": [
+      "deadline"
+    ]
+  },
+  {
+    "id": "BR-22",
+    "category": "specific",
+    "input": "Create a website with a contact form. Launch on 15 January 2027.",
+    "expect_confirmed": [
+      "deliverable",
+      "features",
+      "deadline"
+    ],
+    "expect_unclear": [],
+    "expect_excluded": [],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "budget"
+    ]
+  },
+  {
+    "id": "BR-23",
+    "category": "specific",
+    "input": "Build an Android app. Budget ₹50,000. Due 2 February 2027.",
+    "expect_confirmed": [
+      "deliverable",
+      "platform",
+      "budget",
+      "deadline"
+    ],
+    "expect_unclear": [],
+    "expect_excluded": [],
+    "expect_missing": [],
+    "must_not_confirm": []
+  },
+  {
+    "id": "BR-24",
+    "category": "specific",
+    "input": "Build a five-page website. We will provide all the copy and photos.",
+    "expect_confirmed": [
+      "deliverable",
+      "pages",
+      "content"
+    ],
+    "expect_unclear": [],
+    "expect_excluded": [],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "budget"
+    ]
+  },
+  {
+    "id": "BR-25",
+    "category": "specific",
+    "input": "Design a new logo. Deliver it by 8 February 2027. Budget ₹12,000.",
+    "expect_confirmed": [
+      "deliverable",
+      "deadline",
+      "budget"
+    ],
+    "expect_unclear": [],
+    "expect_excluded": [],
+    "expect_missing": [],
+    "must_not_confirm": []
+  },
+  {
+    "id": "BR-26",
+    "category": "mixed",
+    "input": "hey :) can you make a 3-page site? clean look pls, no logins",
+    "expect_confirmed": [
+      "deliverable",
+      "pages"
+    ],
+    "expect_unclear": [
+      "style"
+    ],
+    "expect_excluded": [
+      "accounts"
+    ],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "style",
+      "accounts"
+    ]
+  },
+  {
+    "id": "BR-27",
+    "category": "mixed",
+    "input": "📌 Website for our café.\nBudget: ₹18,000.\nMaybe online payments.",
+    "expect_confirmed": [
+      "deliverable",
+      "budget"
+    ],
+    "expect_unclear": [
+      "payments"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [
+      "deadline"
+    ],
+    "must_not_confirm": [
+      "payments"
+    ]
+  },
+  {
+    "id": "BR-28",
+    "category": "mixed",
+    "input": "[message 1] build a 4-page website\n[message 2] deadline soon\n[message 3] no online payments",
+    "expect_confirmed": [
+      "deliverable",
+      "pages"
+    ],
+    "expect_unclear": [
+      "deadline"
+    ],
+    "expect_excluded": [
+      "payments"
+    ],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "deadline",
+      "payments"
+    ]
+  },
+  {
+    "id": "BR-29",
+    "category": "mixed",
+    "input": "Need a website.\r\nBudget: ₹30,000.\r\nIdeally launch January 15.",
+    "expect_confirmed": [
+      "deliverable",
+      "budget"
+    ],
+    "expect_unclear": [
+      "deadline"
+    ],
+    "expect_excluded": [],
+    "expect_missing": [],
+    "must_not_confirm": [
+      "deadline"
+    ]
+  },
+  {
+    "id": "BR-30",
+    "category": "mixed",
+    "input": "Site for our café — logo ready; 3 pages. No user accounts.",
+    "expect_confirmed": [
+      "deliverable",
+      "pages"
+    ],
+    "expect_unclear": [],
+    "expect_excluded": [
+      "accounts"
+    ],
+    "expect_missing": [
+      "budget"
+    ],
+    "must_not_confirm": [
+      "accounts"
+    ]
+  }
+]
