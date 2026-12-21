@@ -9,6 +9,7 @@ import {
   Sparkles,
   Wand2,
 } from "lucide-react";
+import { scrollToComposer } from "../utils/scroll";
 
 const MAX_CHARS = 5000;
 
@@ -63,6 +64,7 @@ export default function InputPanel({
       <div className="mx-auto max-w-4xl px-4 sm:px-6">
         <div className="text-center">
           <motion.div
+            id="hero-pill"
             initial={{ opacity: 0, y: -8, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
@@ -130,10 +132,10 @@ export default function InputPanel({
                   />
                 </svg>
                 <a
-                  href="#client-request-input"
+                  href="#request-composer"
                   onClick={(e) => {
                     e.preventDefault();
-                    document.getElementById("client-request-input")?.focus();
+                    scrollToComposer();
                   }}
                   className="inline-flex items-center gap-2 rounded-full bg-slate-950 px-6 py-3 text-sm font-semibold text-white shadow-[0_12px_28px_rgba(15,23,42,0.22)] transition duration-200 hover:-translate-y-0.5 hover:bg-slate-800"
                 >
@@ -154,11 +156,12 @@ export default function InputPanel({
 
         {/* Elevated request composer */}
         <motion.form
+          id="request-composer"
           onSubmit={handleSubmit}
           initial={{ opacity: 0, y: 20, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.6, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-8 rounded-3xl border border-slate-200/90 bg-white/95 p-4 shadow-[0_20px_55px_rgba(15,23,42,0.08)] backdrop-blur-sm sm:p-6"
+          className="mt-8 scroll-mt-[84px] rounded-3xl border border-slate-200/90 bg-white/95 p-4 shadow-[0_20px_55px_rgba(15,23,42,0.08)] backdrop-blur-sm sm:p-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
             <label
@@ -197,7 +200,7 @@ export default function InputPanel({
             }}
             onKeyDown={handleTextareaKeyDown}
             placeholder="Paste a client email, WhatsApp message, or brief (e.g. 'Build a modern 3-page website quickly. Maybe add a checkout. No blog.')"
-            className="w-full resize-y rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10 sm:text-base"
+            className="w-full scroll-mt-[84px] resize-y rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10 sm:text-base"
           />
 
           <p className="mt-1.5 hidden text-[11px] font-medium text-slate-500 [@media(pointer:fine)]:block">

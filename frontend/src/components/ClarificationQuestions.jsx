@@ -127,7 +127,7 @@ export default function ClarificationQuestions({
                 >
                   <legend className="float-left w-full">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center rounded-full bg-blue-600 px-2.5 py-0.5 text-xs font-bold text-white">
+                      <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-blue-600 px-2.5 py-0.5 text-xs font-bold text-white">
                         {priorityLabel}
                       </span>
                       {q.topic && (

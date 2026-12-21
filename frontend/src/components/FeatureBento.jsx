@@ -31,7 +31,7 @@ export default function FeatureBento() {
   const dashOffset = circumference * (1 - scoreValue / 100);
 
   return (
-    <section id="features" className="no-print overflow-hidden mx-auto max-w-6xl px-4 py-16 sm:px-6">
+    <section id="features" className="no-print mx-auto max-w-6xl scroll-mt-[94px] overflow-hidden px-4 pb-14 pt-0 sm:px-6 md:pb-16 md:pt-0">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         whileInView={{ opacity: 1, y: 0 }}
@@ -39,7 +39,7 @@ export default function FeatureBento() {
         transition={{ duration: 0.55 }}
         className="text-center"
       >
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-semibold text-slate-600 shadow-2xs">
+        <span data-section-pill className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-semibold text-slate-600 shadow-2xs">
           <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
           One tool. Every scoping check.
         </span>
@@ -113,8 +113,10 @@ export default function FeatureBento() {
                 />
               </svg>
               <div className="absolute text-center">
-                <div className="text-xl font-extrabold text-slate-950">{scoreValue}</div>
-                <div className="text-[10px] font-semibold text-slate-400">clarity %</div>
+                <div className="text-sm font-extrabold text-slate-950">
+                  {scoreHigh ? "High" : "Low"}
+                </div>
+                <div className="text-[10px] font-semibold text-slate-400">clarity</div>
               </div>
             </div>
           </div>

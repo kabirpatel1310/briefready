@@ -39,14 +39,9 @@ export default function HowItWorks() {
   });
 
   useMotionValueEvent(scrollYProgress, "change", (latest) => {
-    setManualStep(null);
-    if (latest < 0.34) {
-      setScrollStep(0);
-    } else if (latest < 0.68) {
-      setScrollStep(1);
-    } else {
-      setScrollStep(2);
-    }
+    setManualStep((prev) => (prev === null ? prev : null));
+    const nextStep = latest < 0.34 ? 0 : latest < 0.68 ? 1 : 2;
+    setScrollStep((prev) => (prev === nextStep ? prev : nextStep));
   });
 
   const progressWidth = useTransform(scrollYProgress, [0, 1], ["0%", "100%"]);
@@ -56,9 +51,10 @@ export default function HowItWorks() {
     <section
       ref={trackRef}
       aria-labelledby="how-it-works-heading"
-      className="no-print relative mx-auto max-w-6xl px-4 py-8 sm:px-6 md:h-[265vh]"
+      style={{ overflowAnchor: "none" }}
+      className="no-print relative mx-auto max-w-6xl scroll-mt-[94px] px-4 pb-14 pt-0 sm:px-6 md:h-[265vh] md:pb-16 md:pt-0"
     >
-      <div className="section-aura flex flex-col justify-center py-8 md:sticky md:top-16 md:min-h-[85vh]">
+      <div className="section-aura flex flex-col justify-start pb-2 pt-0 md:sticky md:top-[94px]">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -66,13 +62,13 @@ export default function HowItWorks() {
           transition={{ duration: 0.55 }}
           className="text-center"
         >
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-3.5 py-1 text-xs font-semibold text-blue-700 shadow-2xs">
+          <span data-section-pill className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-3.5 py-1 text-xs font-semibold text-blue-700 shadow-2xs">
             <FileSearch className="h-3.5 w-3.5" aria-hidden="true" />
             How it works
           </span>
           <h2
             id="how-it-works-heading"
-            className="mt-3 text-3xl font-extrabold tracking-tight text-slate-950 sm:text-5xl sm:leading-[1.08]"
+            className="mt-3 scroll-mt-[84px] text-3xl font-extrabold tracking-tight text-slate-950 sm:text-5xl sm:leading-[1.08]"
           >
             From vague message to{" "}
             <span className="inline-flex items-center gap-2 text-blue-600">

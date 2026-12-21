@@ -25,13 +25,13 @@ const FAQS = [
   },
 ];
 
-export default function FooterAndFaq({ onFocusInput, onOpenAuth }) {
-  const [openIdx, setOpenIdx] = useState(0);
+export default function FooterAndFaq({ onOpenAuth, showAuthEntryPoints = false }) {
+  const [openIdx, setOpenIdx] = useState(-1);
 
   return (
-    <div className="no-print space-y-20 pt-8">
+    <div className="no-print pt-4 md:pt-6">
       {/* Security strip: "Your data. Your rules." (00:52 - 00:54) */}
-      <section className="mx-auto max-w-4xl px-4 sm:px-6">
+      <section className="mx-auto max-w-4xl px-4 pb-16 sm:px-6 md:pb-20">
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -94,7 +94,8 @@ export default function FooterAndFaq({ onFocusInput, onOpenAuth }) {
         </div>
       </section>
 
-      {/* Dark-Bezel Tablet Frame Showcase (matching 00:55 - 00:57 in video) */}
+      {/* Dark-Bezel Tablet Frame Showcase (hidden while login entry points are hidden) */}
+      {showAuthEntryPoints && (
       <section className="mx-auto max-w-5xl px-4 sm:px-6">
         <motion.div
           initial={{ opacity: 0, y: 24 }}
@@ -182,11 +183,12 @@ export default function FooterAndFaq({ onFocusInput, onOpenAuth }) {
           </div>
         </motion.div>
       </section>
+      )}
 
       {/* FAQ Accordion */}
-      <section id="faq" className="mx-auto max-w-4xl px-4 sm:px-6">
+      <section id="faq" className="mx-auto max-w-4xl scroll-mt-[94px] px-4 pb-8 pt-0 sm:px-6 md:pb-10 md:pt-0">
         <div className="text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-semibold text-slate-600 shadow-2xs">
+          <span data-section-pill className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-semibold text-slate-600 shadow-2xs">
             Questions
           </span>
           <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-slate-950 sm:text-5xl">
@@ -235,55 +237,9 @@ export default function FooterAndFaq({ onFocusInput, onOpenAuth }) {
         </div>
       </section>
 
-      {/* Final CTA + Big watermark footer (01:02 - 01:08) */}
-      <footer className="relative overflow-hidden border-t border-slate-200/70 bg-gradient-to-b from-transparent via-blue-50/40 to-white pt-16">
-        <div className="relative mx-auto max-w-4xl px-4 text-center sm:px-6">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-8 h-32 w-72 -translate-x-1/2 rounded-full bg-blue-300/35 blur-3xl"
-          />
-          <motion.h2
-            initial={{ opacity: 0.4, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.4 }}
-            transition={{ duration: 0.6 }}
-            className="relative text-4xl font-extrabold tracking-tight text-slate-950 sm:text-6xl sm:leading-[1.05]"
-          >
-            <span className="text-slate-400">Your next brief</span>
-            <br />
-            should not start{" "}
-            <motion.span
-              initial={{ color: "#334155" }}
-              whileInView={{ color: "#2563EB" }}
-              viewport={{ once: true, amount: 0.6 }}
-              transition={{ duration: 0.7, delay: 0.15 }}
-            >
-              vague.
-            </motion.span>
-          </motion.h2>
-          <p className="relative mx-auto mt-3 max-w-md text-xs text-slate-500 sm:text-sm">
-            Paste a request, inspect the exact quotes, and approve a clean client brief in seconds.
-          </p>
-          <div className="relative mt-6 flex flex-wrap justify-center gap-3">
-            <button
-              type="button"
-              onClick={onFocusInput}
-              className="inline-flex items-center gap-2 rounded-full bg-slate-950 px-6 py-2.5 text-xs font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-slate-800"
-            >
-              <span>Analyze a request</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={onOpenAuth}
-              className="rounded-full border border-slate-200 bg-white px-6 py-2.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50"
-            >
-              Sign in &amp; save history
-            </button>
-          </div>
-        </div>
-
-        <div className="mx-auto mt-14 grid max-w-6xl gap-6 border-t border-slate-200/70 px-4 py-8 text-xs text-slate-500 sm:grid-cols-4 sm:px-6">
+      {/* Footer (closing CTA section removed in U12) */}
+      <footer className="relative overflow-hidden border-t border-slate-200/70 bg-gradient-to-b from-transparent via-blue-50/40 to-white">
+        <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 text-xs text-slate-500 sm:grid-cols-4 sm:px-6">
           <div>
             <div className="font-extrabold text-slate-950">BriefReady</div>
             <p className="mt-1.5 leading-relaxed">

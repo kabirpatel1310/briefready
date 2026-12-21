@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring, useTransform } from "framer-motion";
 import { ArrowRight, Check, MoveHorizontal } from "lucide-react";
+import { scrollToComposer } from "../utils/scroll";
 
 const PERSONAS = [
   {
@@ -121,11 +122,11 @@ export default function PersonaAndComparison() {
   const shownPersona = manualPersona !== null ? manualPersona : activePersona;
 
   return (
-    <section id="teams" className="no-print overflow-hidden space-y-24 px-4 py-14 sm:px-6">
+    <section id="teams" className="no-print scroll-mt-[94px] overflow-hidden space-y-20 px-4 pb-14 pt-0 sm:px-6 md:pb-16 md:pt-0">
       {/* 2-Column split with cards gliding from left & right */}
       <div ref={splitRef} className="mx-auto max-w-6xl space-y-12">
         <div className="text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-semibold text-slate-600 shadow-2xs">
+          <span data-section-pill className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-semibold text-slate-600 shadow-2xs">
             <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
             Only on BriefReady
           </span>
@@ -153,11 +154,10 @@ export default function PersonaAndComparison() {
               </li>
             </ul>
             <a
-              href="#client-request-input"
+              href="#request-composer"
               onClick={(e) => {
                 e.preventDefault();
-                window.scrollTo({ top: 0, behavior: "smooth" });
-                setTimeout(() => document.getElementById("client-request-input")?.focus(), 400);
+                scrollToComposer();
               }}
               className="inline-flex items-center gap-2 rounded-full bg-slate-950 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800"
             >

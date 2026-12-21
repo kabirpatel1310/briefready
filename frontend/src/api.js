@@ -1,6 +1,6 @@
 import mockData from "./mock/exampleResponse.json";
 
-const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+const API_URL = String(import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/+$/, "");
 const USE_MOCK = String(import.meta.env.VITE_USE_MOCK || "false").toLowerCase() === "true";
 const REQUEST_TIMEOUT_MS = 45000;
 const TOKEN_STORAGE_KEY = "briefready_auth_token";
@@ -67,8 +67,9 @@ async function apiFetch(path, options = {}) {
       throw new Error("Request timed out after 25 seconds. Please check that the backend is running and retry.");
     }
     if (err instanceof TypeError) {
+      const target = API_URL || "the configured API origin";
       throw new Error(
-        `Unable to reach BriefReady API at ${API_URL}. Confirm the backend server is running and CORS allows this origin.`
+        `Unable to reach BriefReady API at ${target}. Confirm the backend server is running and CORS allows this origin.`
       );
     }
     throw err;

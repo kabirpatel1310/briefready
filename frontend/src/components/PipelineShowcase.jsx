@@ -88,7 +88,7 @@ export default function PipelineShowcase({ onQuickTry }) {
           <div className="flex items-center gap-2.5">
             <span className="text-sm font-extrabold text-slate-950">Evidence Board</span>
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-500">
-              Live schema preview
+              Sample preview
             </span>
           </div>
           <button

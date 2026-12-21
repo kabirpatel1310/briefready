@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { BookmarkPlus, History, User } from "lucide-react";
 import {
@@ -38,7 +38,15 @@ import {
   buildOpenTopicQuestions,
   MAX_COMBINED_CHARS,
 } from "./utils/clarifications";
-import { getScrollBehavior, scrollToAndFocusHeading, scrollToSectionAndFocus } from "./utils/scroll";
+import {
+  getScrollBehavior,
+  scrollToAndFocusHeading,
+  scrollToHeroTop,
+  scrollToSectionAndFocus,
+  smoothScrollToElement,
+} from "./utils/scroll";
+
+const SHOW_AUTH_ENTRY_POINTS = false;
 
 function buildEditableBrief(rawBrief) {
   return {
@@ -70,6 +78,7 @@ export default function App() {
   const [coversAllOpenTopics, setCoversAllOpenTopics] = useState(true);
 
   const [analysis, setAnalysis] = useState(null);
+  const [changes, setChanges] = useState([]);
   const [brief, setBrief] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [approved, setApproved] = useState(false);
@@ -79,7 +88,9 @@ export default function App() {
   const [chats, setChats] = useState([]);
   const [activeChatId, setActiveChatId] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [activeNav, setActiveNav] = useState("how-it-works-heading");
+  const [activeNav, setActiveNav] = useState("");
+  const [signInNoticeOpen, setSignInNoticeOpen] = useState(false);
+  const signInContainerRef = useRef(null);
 
   useEffect(() => {
     const onHashChange = () => setHash(window.location.hash || "");
@@ -112,6 +123,80 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  // Scroll spy: highlight menu item matching the section currently in view
+  useEffect(() => {
+    if (hash.startsWith("#/share/")) return;
+    if (typeof IntersectionObserver !== "function") return;
+
+    const sectionIds = ["features", "how-it-works-heading", "teams", "faq"];
+    const observedMap = new Map();
+    const visibleIds = new Set();
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const navId = observedMap.get(entry.target);
+          if (!navId) continue;
+          if (entry.isIntersecting) {
+            visibleIds.add(navId);
+          } else {
+            visibleIds.delete(navId);
+          }
+        }
+
+        if (visibleIds.size > 0) {
+          // Prefer the first visible section in page order
+          const match = sectionIds.find((id) => visibleIds.has(id));
+          if (match) setActiveNav(match);
+        } else if (window.scrollY < 200) {
+          setActiveNav("");
+        }
+      },
+      { rootMargin: "-40% 0px -55% 0px", threshold: 0 }
+    );
+
+    for (const id of sectionIds) {
+      const target = document.getElementById(id);
+      if (!target) continue;
+      // For HowItWorks, observe the outer tall section instead of only the h2 heading
+      const el = id === "how-it-works-heading" ? target.closest("section") || target : target;
+      observedMap.set(el, id);
+      observer.observe(el);
+    }
+
+    const onScrollTop = () => {
+      const featuresEl = document.getElementById("features");
+      if (featuresEl) {
+        const rect = featuresEl.getBoundingClientRect();
+        if (rect.top > window.innerHeight * 0.45) {
+          setActiveNav("");
+        }
+      }
+    };
+    window.addEventListener("scroll", onScrollTop, { passive: true });
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", onScrollTop);
+    };
+  }, [hash, flowStage]);
+
+  // Dismiss "Sign-in is not part of this demo yet." after 4s or on outside click
+  useEffect(() => {
+    if (!signInNoticeOpen) return undefined;
+    const timer = setTimeout(() => setSignInNoticeOpen(false), 4000);
+    const handleOutsideClick = (e) => {
+      if (signInContainerRef.current && !signInContainerRef.current.contains(e.target)) {
+        setSignInNoticeOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("mousedown", handleOutsideClick);
+    };
+  }, [signInNoticeOpen]);
 
   if (hash.startsWith("#/share/")) {
     return <ShareView hash={hash} />;
@@ -167,6 +252,7 @@ export default function App() {
     setSourceText("");
     setStepBError("");
     setAnalysis(null);
+    setChanges([]);
     setBrief(null);
     setQuestions([]);
     setApproved(false);
@@ -183,7 +269,7 @@ export default function App() {
     setRequestText(nextText);
     const hasExistingReview =
       flowStage !== "idle" || Boolean(initialAnalysis) || Boolean(analysis);
-    if (hasExistingReview && nextText !== originalTextAtAnalyze) {
+    if (hasExistingReview && nextText.trim() !== originalTextAtAnalyze.trim()) {
       resetReviewState({ keepRequestText: true, showChangedNotice: true });
     }
   }
@@ -207,6 +293,7 @@ export default function App() {
       setInitialAnalysis(data);
       setInitialQuestions(openQuestions);
       setCoversAllOpenTopics(allCovered);
+      setChanges(Array.isArray(data.changes) ? data.changes : []);
       setQuestionAnswers({});
       setOriginalTextAtAnalyze(textToRun);
       setApproved(false);
@@ -276,6 +363,7 @@ export default function App() {
       const nextBrief = buildEditableBrief(data.brief);
 
       setAnalysis(data);
+      setChanges(Array.isArray(data.changes) ? data.changes : []);
       setBrief(nextBrief);
       setQuestions(data.questions || []);
       setSourceText(combinedText);
@@ -301,6 +389,7 @@ export default function App() {
     const textUsed = originalTextAtAnalyze || requestText;
 
     setAnalysis(initialAnalysis);
+    setChanges(Array.isArray(initialAnalysis.changes) ? initialAnalysis.changes : []);
     setBrief(nextBrief);
     setQuestions(initialAnalysis.questions || []);
     setSourceText(textUsed);
@@ -323,6 +412,20 @@ export default function App() {
   // Apply updated analysis from "Add more to this brief" (or conflict resolution)
   async function handleApplyAddition({ data, sourceText: nextSourceText, wasApproved }) {
     const nextBrief = buildEditableBrief(data.brief);
+    setAnalysis(data);
+    setBrief(nextBrief);
+    setQuestions(data.questions || []);
+    setSourceText(nextSourceText);
+    setHasManualEdits(false);
+    setApproved(false);
+    setBriefUpdatedNotice(wasApproved ? "Brief updated. Review and approve again." : "");
+    await autoSaveChatIfSignedIn(data, nextBrief, nextSourceText);
+  }
+
+  // Apply updated analysis after resolving a conflict in the Analysis section
+  async function handleConflictResolved({ data, sourceText: nextSourceText }) {
+    const nextBrief = buildEditableBrief(data.brief);
+    const wasApproved = approved;
     setAnalysis(data);
     setBrief(nextBrief);
     setQuestions(data.questions || []);
@@ -432,6 +535,7 @@ export default function App() {
     setCoversAllOpenTopics(allCovered);
     setQuestionAnswers({});
     setAnalysis(stored);
+    setChanges(Array.isArray(stored.changes) ? stored.changes : []);
     setBrief(stored.brief || null);
     setQuestions(stored.questions || []);
     setHasManualEdits(false);
@@ -471,10 +575,11 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#FAFAFC] hero-mesh text-slate-900">
-      {/* Floating glassmorphic navbar */}
-      <header className="no-print sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
-          <a href="#top" className="flex items-center gap-2.5">
+      {/* Sticky header: desktop 3 zones (left logo, centred pill, right Sign in); mobile 2 rows */}
+      <header className="no-print sticky top-0 z-30 border-b border-slate-200/70 bg-white/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:gap-4">
+          {/* LEFT: Logo */}
+          <a href="#top" className="order-1 flex shrink-0 items-center gap-2.5 lg:justify-self-start">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-950 text-xs font-extrabold text-white shadow-xs">
               BR
             </span>
@@ -483,86 +588,81 @@ export default function App() {
             </span>
           </a>
 
-          <nav
-            aria-label="Primary navigation"
-            className="hidden items-center gap-1 rounded-full border border-slate-200/90 bg-slate-100/80 p-1 md:flex"
-          >
-            {[
-              { id: "features", label: "Features" },
-              { id: "how-it-works-heading", label: "How it works" },
-              { id: "teams", label: "Teams" },
-              { id: "faq", label: "FAQ" },
-              ...(showWorkspace ? [{ id: "review-heading", label: "Workspace" }] : []),
-            ].map((navItem) => {
-              const isSelected = activeNav === navItem.id;
-              return (
-                <a
-                  key={navItem.id}
-                  href={`#${navItem.id}`}
-                  onClick={() => setActiveNav(navItem.id)}
-                  className={`relative rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
-                    isSelected ? "text-white" : "text-slate-600 hover:text-slate-950"
-                  }`}
-                >
-                  {isSelected && (
-                    <motion.span
-                      layoutId="nav-pill"
-                      transition={{ type: "spring", stiffness: 360, damping: 28 }}
-                      className="absolute inset-0 rounded-full bg-slate-950 shadow-xs"
-                    />
-                  )}
-                  <span className="relative z-10">{navItem.label}</span>
-                </a>
-              );
-            })}
-          </nav>
+          {/* RIGHT: Sign in demo button (does not call /auth or open AccountDrawer) */}
+          <div ref={signInContainerRef} className="relative order-2 flex shrink-0 items-center gap-2 lg:order-3 lg:justify-self-end">
+            <button
+              type="button"
+              onClick={() => setSignInNoticeOpen((open) => !open)}
+              aria-expanded={signInNoticeOpen}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-800 shadow-2xs transition hover:border-blue-300 hover:bg-blue-50/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 lg:min-h-0"
+            >
+              <User className="h-4 w-4 text-slate-700" aria-hidden="true" />
+              <span>Sign in</span>
+            </button>
 
-          <div className="flex items-center gap-2">
-            {showWorkspace && user && (
+            {signInNoticeOpen && (
+              <div
+                role="status"
+                className="absolute right-0 top-full z-40 mt-2 w-56 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 shadow-lg"
+              >
+                Sign-in is not part of this demo yet.
+              </div>
+            )}
+          </div>
+
+          {/* CENTRE (desktop) / FULL-WIDTH ROW BELOW (mobile & tablet): Menu pill */}
+          <div className="order-3 w-full max-w-full overflow-x-auto lg:order-2 lg:w-auto lg:justify-self-center">
+            <nav
+              aria-label="Primary navigation"
+              className="inline-flex min-w-full items-center gap-1 rounded-full border border-slate-200/90 bg-slate-100/80 p-1 lg:min-w-0"
+            >
               <button
                 type="button"
-                onClick={handleSaveCurrentChat}
-                className="hidden items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 sm:inline-flex"
+                onClick={scrollToHeroTop}
+                className="inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
               >
-                <BookmarkPlus className="h-3.5 w-3.5" />
-                <span>{activeChatId ? "Saved" : "Save brief"}</span>
+                Analyze
               </button>
-            )}
 
-            <button
-              type="button"
-              onClick={() => {
-                resetReviewState({ keepRequestText: false, showChangedNotice: false });
-                window.scrollTo({ top: 0, behavior: getScrollBehavior() });
-              }}
-              className="rounded-full bg-slate-950 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-blue-600"
-            >
-              New brief
-            </button>
-
-            {/* Profile / History Icon Button */}
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              aria-label={user ? `Open profile for ${user.name}` : "Log in or view saved chats"}
-              title={user ? `${user.name} (${chats.length} saved chats)` : "Log in / Profile / History"}
-              className="relative flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-800 shadow-2xs transition hover:border-blue-300 hover:bg-blue-50/60 focus-visible:outline-2 focus-visible:outline-blue-600"
-            >
-              {user ? (
-                <>
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-[10px] font-extrabold text-white">
-                    {user.name.slice(0, 2).toUpperCase()}
-                  </span>
-                  <History className="h-3.5 w-3.5 text-slate-500" />
-                  <span className="text-[11px] text-slate-700">{chats.length}</span>
-                </>
-              ) : (
-                <>
-                  <User className="h-4 w-4 text-slate-700" />
-                  <span className="hidden sm:inline">Log in</span>
-                </>
-              )}
-            </button>
+              {[
+                { id: "features", label: "Features" },
+                { id: "how-it-works-heading", label: "How it works" },
+                { id: "teams", label: "Teams" },
+                { id: "faq", label: "FAQ" },
+                ...(showWorkspace ? [{ id: "review-heading", label: "Workspace" }] : []),
+              ].map((navItem) => {
+                const isSelected = activeNav === navItem.id;
+                return (
+                  <a
+                    key={navItem.id}
+                    href={`#${navItem.id}`}
+                    onClick={(e) => {
+                      const target = document.getElementById(navItem.id);
+                      if (!target) return;
+                      e.preventDefault();
+                      window.history.replaceState(null, "", `#${navItem.id}`);
+                      const scrollTarget =
+                        navItem.id === "how-it-works-heading"
+                          ? target.closest("section") || target
+                          : target;
+                      smoothScrollToElement(scrollTarget);
+                    }}
+                    className={`relative inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+                      isSelected ? "text-white" : "text-slate-600 hover:bg-slate-200/70 hover:text-slate-950"
+                    }`}
+                  >
+                    {isSelected && (
+                      <motion.span
+                        layoutId="nav-pill"
+                        transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                        className="absolute inset-0 rounded-full bg-slate-950 shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">{navItem.label}</span>
+                  </a>
+                );
+              })}
+            </nav>
           </div>
         </div>
       </header>
@@ -617,6 +717,8 @@ export default function App() {
             <ReviewPanel
               sourceText={sourceText || originalTextAtAnalyze || requestText}
               analysis={analysis}
+              changes={changes}
+              onConflictResolved={handleConflictResolved}
               canEditAnswers={initialQuestions.length > 0}
               onEditAnswers={handleEditAnswers}
               showTopicsCovered={coversAllOpenTopics}
@@ -646,19 +748,16 @@ export default function App() {
           </div>
         )}
 
-        {/* Showcase & marketing sections */}
+        {/* Showcase & marketing sections (order matches menu: Features, How it works, Teams, FAQ) */}
         {flowStage === "idle" && <PipelineShowcase onQuickTry={handleQuickTry} />}
         <PainPoints />
-        <HowItWorks />
         <FeatureBento />
+        <HowItWorks />
         <AutomationStack />
         <PersonaAndComparison />
         <FooterAndFaq
-          onFocusInput={() => {
-            window.scrollTo({ top: 0, behavior: getScrollBehavior() });
-            setTimeout(() => document.getElementById("client-request-input")?.focus(), 350);
-          }}
           onOpenAuth={() => setDrawerOpen(true)}
+          showAuthEntryPoints={SHOW_AUTH_ENTRY_POINTS}
         />
       </main>
 

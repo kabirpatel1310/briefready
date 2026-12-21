@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronUp, FileText, Pencil } from "lucide-react";
+import { analyze } from "../api";
 import AnalysisTabs from "./AnalysisTabs";
+import ChangeCard, { isIdenticalChange } from "./ChangeCard";
 import Legend from "./Legend";
+import { MAX_COMBINED_CHARS } from "../utils/clarifications";
 import { scrollToElement } from "../utils/scroll";
 
 const MARK_CLASSES = {
@@ -66,6 +69,8 @@ function getDefaultTab(confirmed, unclear, missing, excluded) {
 export default function ReviewPanel({
   sourceText,
   analysis,
+  changes = [],
+  onConflictResolved,
   canEditAnswers = false,
   onEditAnswers,
   showTopicsCovered = true,
@@ -87,17 +92,34 @@ export default function ReviewPanel({
   );
   const [showSource, setShowSource] = useState(false);
   const [focusedId, setFocusedId] = useState(null);
+  const [resolutions, setResolutions] = useState({});
+  const [resolvingKey, setResolvingKey] = useState(null);
+  const [editingKey, setEditingKey] = useState(null);
+  const [customValue, setCustomValue] = useState("");
+  const [conflictError, setConflictError] = useState("");
   const markRefs = useRef({});
   const cardRefs = useRef({});
   const pendingScrollRef = useRef(null);
+
+  const visibleChanges = useMemo(
+    () => (Array.isArray(changes) ? changes.filter((ch) => !isIdenticalChange(ch)) : []),
+    [changes]
+  );
 
   // Reset default tab and collapse source disclosure when analysis object changes
   useEffect(() => {
     setActiveTab(getDefaultTab(confirmed, unclear, missing, excluded));
     setShowSource(false);
     setFocusedId(null);
+    setEditingKey(null);
+    setCustomValue("");
+    setConflictError("");
     pendingScrollRef.current = null;
   }, [analysis, confirmed, unclear, missing, excluded]);
+
+  useEffect(() => {
+    setResolutions({});
+  }, [changes]);
 
   // Flush scroll after tab switch or disclosure expansion renders target element
   useEffect(() => {
@@ -124,9 +146,51 @@ export default function ReviewPanel({
     [sourceText, allSpans]
   );
 
-  const stated = analysis?.completeness?.stated ?? confirmed.length;
-  const total = analysis?.completeness?.total ?? 10;
-  const pct = total > 0 ? Math.min(100, Math.round((stated / total) * 100)) : 0;
+  const completeness = analysis?.completeness;
+  const hasCompleteness =
+    typeof completeness?.stated === "number" &&
+    typeof completeness?.total === "number";
+  const stated = hasCompleteness ? completeness.stated : null;
+  const total = hasCompleteness ? completeness.total : null;
+  const pct =
+    hasCompleteness && total > 0
+      ? Math.min(100, Math.round((stated / total) * 100))
+      : 0;
+
+  async function handleResolveConflict(changeKey, topic, choiceLabel, resolvedValue) {
+    const valueText = String(resolvedValue || "").trim();
+    if (!valueText) return;
+
+    const actionWord = choiceLabel === "Keep old" ? "keep" : "use";
+    const resolutionLine = `Resolved (${topic}): ${actionWord} ${valueText}`;
+    const newCombinedText = `${String(sourceText || "")}\n\n${resolutionLine}`;
+
+    if (newCombinedText.length > MAX_COMBINED_CHARS) {
+      setConflictError("Too long to add. Shorten the entries.");
+      return;
+    }
+
+    setResolvingKey(changeKey);
+    setConflictError("");
+    try {
+      const updatedResponse = await analyze(newCombinedText);
+      setResolutions((prev) => ({
+        ...prev,
+        [changeKey]: { choice: choiceLabel, value: valueText },
+      }));
+      setEditingKey(null);
+      if (typeof onConflictResolved === "function") {
+        await onConflictResolved({
+          data: updatedResponse,
+          sourceText: newCombinedText,
+        });
+      }
+    } catch (err) {
+      setConflictError(err?.message || "Failed to apply resolution.");
+    } finally {
+      setResolvingKey(null);
+    }
+  }
 
   function focusHighlightFromCard(claim) {
     setFocusedId(claim.id);
@@ -203,31 +267,33 @@ export default function ReviewPanel({
           </div>
 
           {/* Completeness bar */}
-          <div
-            title="Topics the request covers out of the topics a complete brief needs. Answering questions can increase this."
-            className="w-full max-w-xs rounded-xl border border-slate-200 bg-slate-50/70 p-3"
-          >
-            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-700">
-              <span>Request completeness</span>
-              {showTopicsCovered && (
-                <span className="text-blue-700">
-                  Topics covered: {stated} of {total}
-                </span>
-              )}
-            </div>
+          {hasCompleteness && (
             <div
-              className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200"
-              role="progressbar"
-              aria-valuenow={stated}
-              aria-valuemin={0}
-              aria-valuemax={total}
+              title="Topics the request covers out of the topics a complete brief needs. Answering questions can increase this."
+              className="w-full max-w-xs rounded-xl border border-slate-200 bg-slate-50/70 p-3"
             >
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-700">
+                <span>Request completeness</span>
+                {showTopicsCovered && (
+                  <span className="text-blue-700">
+                    Topics covered: {stated} of {total}
+                  </span>
+                )}
+              </div>
               <div
-                className="h-full rounded-full bg-gradient-to-r from-blue-600 to-sky-500 transition-all duration-500"
-                style={{ width: `${pct}%` }}
-              />
+                className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200"
+                role="progressbar"
+                aria-valuenow={stated}
+                aria-valuemin={0}
+                aria-valuemax={total}
+              >
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-blue-600 to-sky-500 transition-all duration-500"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         <div className="mt-4">
@@ -248,6 +314,51 @@ export default function ReviewPanel({
             onSelectClaimCard={focusHighlightFromCard}
           />
         </div>
+
+        {/* Conflicts found directly under the analysis tabs */}
+        {visibleChanges.length > 0 && (
+          <div
+            aria-labelledby="conflicts-found-heading"
+            aria-live="polite"
+            className="mt-6 border-t border-slate-100 pt-5"
+          >
+            <h3
+              id="conflicts-found-heading"
+              className="text-sm font-bold tracking-tight text-slate-950 sm:text-base"
+            >
+              Conflicts found
+            </h3>
+            {conflictError && (
+              <p role="alert" className="mt-2 text-xs font-semibold text-rose-700">
+                {conflictError}
+              </p>
+            )}
+            <div className="mt-3 space-y-3">
+              {visibleChanges.map((ch, idx) => {
+                const key = `analysis-${ch.topic}-${idx}`;
+                return (
+                  <ChangeCard
+                    key={key}
+                    change={ch}
+                    changeKey={key}
+                    chosen={resolutions[key]}
+                    disabled={Boolean(resolvingKey)}
+                    isResolvingThis={resolvingKey === key}
+                    isEditing={editingKey === key}
+                    customValue={customValue}
+                    onCustomValueChange={setCustomValue}
+                    onStartEdit={(k, val) => {
+                      setEditingKey(k);
+                      setCustomValue(val);
+                    }}
+                    onCancelEdit={() => setEditingKey(null)}
+                    onResolve={handleResolveConflict}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Collapsed disclosure for source text with evidence highlights */}
         <div className="mt-6 border-t border-slate-100 pt-5">
