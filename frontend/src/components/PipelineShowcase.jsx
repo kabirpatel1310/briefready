@@ -10,9 +10,9 @@ const COLUMNS = [
     enterX: -48,
     enterY: 0,
     cards: [
-      { title: "3-page website", sub: "Quote: '3-page website'", score: 95 },
-      { title: "Contact form", sub: "Quote: 'contact form'", score: 94 },
-      { title: "Budget ₹20,000", sub: "Quote: '₹20,000'", score: 96 },
+      { title: "3-page website", sub: "Quote: '3-page website'", score: "Exact" },
+      { title: "Contact form", sub: "Quote: 'contact form'", score: "Exact" },
+      { title: "Budget ₹20,000", sub: "Quote: '₹20,000'", score: "Exact" },
     ],
   },
   {
@@ -22,8 +22,8 @@ const COLUMNS = [
     enterX: 0,
     enterY: 36,
     cards: [
-      { title: "Modern look", sub: "Vague style term", score: 78 },
-      { title: "Maybe checkout", sub: "Hedged with 'Maybe'", score: 82 },
+      { title: "Modern look", sub: "Vague style term", score: "Vague" },
+      { title: "Maybe checkout", sub: "Hedged with 'Maybe'", score: "Hedged" },
     ],
   },
   {
@@ -33,7 +33,7 @@ const COLUMNS = [
     enterX: 0,
     enterY: -32,
     cards: [
-      { title: "Primary goal", sub: "Unblocks 4 decisions", score: "P1" },
+      { title: "Primary goal", sub: "To be confirmed", score: "P1" },
       { title: "Launch deadline", sub: "To be confirmed", score: "P2" },
     ],
   },
@@ -57,7 +57,7 @@ const MARQUEE_ROW_1 = [
 
 const MARQUEE_ROW_2 = [
   { icon: HelpCircle, color: "text-amber-600", tag: "Vague", text: "Style flagged: 'modern'" },
-  { icon: CheckCircle2, color: "text-teal-600", tag: "Ranked", text: "P1 Goal unblocks 4 decisions" },
+  { icon: CheckCircle2, color: "text-teal-600", tag: "Ranked", text: "P1 Goal prioritized first" },
   { icon: Ban, color: "text-rose-600", tag: "Conflict", text: "Contradiction: 15 Jan vs 1 Jan" },
   { icon: CheckCircle2, color: "text-teal-600", tag: "Confirmed", text: "Budget matched: '₹20,000'" },
   { icon: HelpCircle, color: "text-amber-600", tag: "Unclear", text: "Timeline flagged: 'quickly'" },

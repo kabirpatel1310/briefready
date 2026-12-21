@@ -42,11 +42,10 @@ export default function ReplyLoop({
         </span>
         <h2 id="reply-loop-heading" className="mt-2 flex items-center gap-2 text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">
           <MessageSquareReply className="h-5 w-5 text-blue-600" aria-hidden="true" />
-          <span>Client replied?</span>
+          <span>Client replied later?</span>
         </h2>
         <p className="mt-1 text-xs text-slate-500">
-          Paste the client&apos;s follow-up message to detect new answers, updates, or contradictions
-          against the earlier brief.
+          Paste the client&apos;s new reply to check for changes.
         </p>
       </div>
 

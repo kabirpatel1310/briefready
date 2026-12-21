@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, FileText, GitBranch, Search, ShieldCheck, Sparkles } from "lucide-react";
 
 const TYPE_PROMPTS = [
-  { q: "Which questions unblock budget?", a: "2 questions: Goal (P1) and Pages (P3) unlock cost & effort." },
+  { q: "Which questions unblock budget?", a: "Goal (P1) and Pages (P3) unlock cost & effort." },
   { q: "Why is Goal ranked P1?", a: "Goal decides pages, features, audience, and acceptance criteria." },
 ];
 

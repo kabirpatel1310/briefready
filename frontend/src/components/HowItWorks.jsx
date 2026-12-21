@@ -7,7 +7,7 @@ const STEPS = [
     num: "01",
     title: "Tell BriefReady what the client sent",
     desc: "Paste any email or chat thread. Every claim is matched character-for-character back to the original text.",
-    badge: "3 claims grounded",
+    badge: "Claims grounded",
     header: "Evidence extraction",
   },
   {
@@ -182,8 +182,8 @@ export default function HowItWorks() {
                     </div>
 
                     {[
-                      { name: "Deliverable ('website')", pct: 95, val: 95 },
-                      { name: "Page count ('3-page')", pct: 92, val: 92 },
+                      { name: "Deliverable ('website')", pct: 95, val: "Confirmed" },
+                      { name: "Page count ('3-page')", pct: 92, val: "Confirmed" },
                       { name: "Vague style ('modern')", pct: 68, val: "Unclear" },
                     ].map((bar, idx) => (
                       <div key={bar.name} className="space-y-1.5">

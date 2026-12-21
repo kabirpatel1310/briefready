@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { BookmarkPlus, History, User } from "lucide-react";
 import {
@@ -20,6 +20,7 @@ import {
 import AccountDrawer from "./components/AccountDrawer";
 import AutomationStack from "./components/AutomationStack";
 import BriefEditor from "./components/BriefEditor";
+import ClarificationQuestions from "./components/ClarificationQuestions";
 import ErrorBanner from "./components/ErrorBanner";
 import ExportBar from "./components/ExportBar";
 import FeatureBento from "./components/FeatureBento";
@@ -29,26 +30,49 @@ import InputPanel from "./components/InputPanel";
 import PainPoints from "./components/PainPoints";
 import PersonaAndComparison from "./components/PersonaAndComparison";
 import PipelineShowcase from "./components/PipelineShowcase";
-import QuestionList from "./components/QuestionList";
-import ReplyLoop from "./components/ReplyLoop";
 import ReviewPanel from "./components/ReviewPanel";
 import ShareView from "./components/ShareView";
 import mockData from "./mock/exampleResponse.json";
+import {
+  buildCombinedText,
+  buildOpenTopicQuestions,
+  MAX_COMBINED_CHARS,
+} from "./utils/clarifications";
+import { getScrollBehavior, scrollToAndFocusHeading, scrollToSectionAndFocus } from "./utils/scroll";
+
+function buildEditableBrief(rawBrief) {
+  return {
+    ...rawBrief,
+    checklist: (rawBrief?.checklist || []).map((c) => ({ ...c, checked: true })),
+  };
+}
 
 export default function App() {
   const [hash, setHash] = useState(() => window.location.hash || "");
   const [requestText, setRequestText] = useState("");
   const [examples, setExamples] = useState(mockData.examples);
   const [loading, setLoading] = useState(false);
-  const [replyLoading, setReplyLoading] = useState(false);
+  const [updatingAnalysis, setUpdatingAnalysis] = useState(false);
   const [error, setError] = useState("");
+
+  // Step A -> B -> C -> D flow state (in-memory only; never stored in localStorage)
+  const [flowStage, setFlowStage] = useState("idle"); // "idle" | "questions" | "analysis"
+  const [initialAnalysis, setInitialAnalysis] = useState(null);
+  const [initialQuestions, setInitialQuestions] = useState([]);
+  const [questionAnswers, setQuestionAnswers] = useState({});
+  const [originalTextAtAnalyze, setOriginalTextAtAnalyze] = useState("");
+  const [sourceText, setSourceText] = useState("");
+  const [stepBError, setStepBError] = useState("");
+  const [requestChangedNotice, setRequestChangedNotice] = useState(false);
+  const [hasManualEdits, setHasManualEdits] = useState(false);
+  const [briefUpdatedNotice, setBriefUpdatedNotice] = useState("");
+  const [addToBriefResetKey, setAddToBriefResetKey] = useState(0);
+  const [coversAllOpenTopics, setCoversAllOpenTopics] = useState(true);
+
   const [analysis, setAnalysis] = useState(null);
   const [brief, setBrief] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [approved, setApproved] = useState(false);
-  const [replyText, setReplyText] = useState("");
-  const [changes, setChanges] = useState([]);
-  const [resolutions, setResolutions] = useState({});
 
   // Auth & saved brief history state
   const [user, setUser] = useState(null);
@@ -89,19 +113,6 @@ export default function App() {
     };
   }, []);
 
-  const resolvedTopics = useMemo(() => {
-    const set = new Set();
-    for (const ch of changes) {
-      if (ch.type === "update" || ch.type === "new_info") {
-        set.add(ch.topic);
-      }
-    }
-    for (const res of Object.values(resolutions)) {
-      if (res?.topic) set.add(res.topic);
-    }
-    return set;
-  }, [changes, resolutions]);
-
   if (hash.startsWith("#/share/")) {
     return <ShareView hash={hash} />;
   }
@@ -116,41 +127,112 @@ export default function App() {
     }
   }
 
+  async function autoSaveChatIfSignedIn(rawResponse, nextBrief, textUsed) {
+    if (!user || !rawResponse || !nextBrief) return;
+    try {
+      const title = nextBrief.title || textUsed.slice(0, 48);
+      if (activeChatId) {
+        await updateChat(activeChatId, {
+          title,
+          request_text: textUsed,
+          reply_text: "",
+          analysis: { ...rawResponse, brief: nextBrief, questions: rawResponse.questions || [] },
+          approved: false,
+        });
+      } else {
+        const saved = await saveChat({
+          title,
+          request_text: textUsed,
+          reply_text: "",
+          analysis: { ...rawResponse, brief: nextBrief, questions: rawResponse.questions || [] },
+          approved: false,
+        });
+        setActiveChatId(saved.id);
+      }
+      await refreshChatsIfSignedIn();
+    } catch {
+      // non-blocking
+    }
+  }
+
+  function resetReviewState({ keepRequestText = false, showChangedNotice = false } = {}) {
+    if (!keepRequestText) {
+      setRequestText("");
+    }
+    setFlowStage("idle");
+    setInitialAnalysis(null);
+    setInitialQuestions([]);
+    setQuestionAnswers({});
+    setOriginalTextAtAnalyze("");
+    setSourceText("");
+    setStepBError("");
+    setAnalysis(null);
+    setBrief(null);
+    setQuestions([]);
+    setApproved(false);
+    setHasManualEdits(false);
+    setBriefUpdatedNotice("");
+    setAddToBriefResetKey((n) => n + 1);
+    setCoversAllOpenTopics(true);
+    setActiveChatId(null);
+    setError("");
+    setRequestChangedNotice(showChangedNotice);
+  }
+
+  function handleRequestTextChange(nextText) {
+    setRequestText(nextText);
+    const hasExistingReview =
+      flowStage !== "idle" || Boolean(initialAnalysis) || Boolean(analysis);
+    if (hasExistingReview && nextText !== originalTextAtAnalyze) {
+      resetReviewState({ keepRequestText: true, showChangedNotice: true });
+    }
+  }
+
+  // Step A — Analyze original client request
   async function runAnalyzeForText(textToRun) {
     if (!textToRun.trim()) return;
     setLoading(true);
     setError("");
+    setStepBError("");
+    setRequestChangedNotice(false);
     try {
+      // Call POST /analyze with { request_text } only
       const data = await analyze(textToRun);
-      const nextBrief = {
-        ...data.brief,
-        checklist: (data.brief?.checklist || []).map((c) => ({ ...c, checked: true })),
-      };
-      setAnalysis(data);
-      setBrief(nextBrief);
-      setQuestions(data.questions || []);
+      const {
+        questions: openQuestions,
+        coversAllOpenTopics: allCovered,
+      } = buildOpenTopicQuestions(data);
+
+      // Store RAW response exactly as received
+      setInitialAnalysis(data);
+      setInitialQuestions(openQuestions);
+      setCoversAllOpenTopics(allCovered);
+      setQuestionAnswers({});
+      setOriginalTextAtAnalyze(textToRun);
       setApproved(false);
-      setChanges([]);
-      setResolutions({});
-      setReplyText("");
+      setHasManualEdits(false);
+      setBriefUpdatedNotice("");
+      setAddToBriefResetKey((n) => n + 1);
       setActiveChatId(null);
 
-      // Auto-save to logged-in user's chat history
-      if (user) {
-        try {
-          const title = nextBrief.title || textToRun.slice(0, 48);
-          const saved = await saveChat({
-            title,
-            request_text: textToRun,
-            reply_text: "",
-            analysis: { ...data, brief: nextBrief, questions: data.questions || [] },
-            approved: false,
-          });
-          setActiveChatId(saved.id);
-          await refreshChatsIfSignedIn();
-        } catch {
-          // non-blocking
-        }
+      if (openQuestions.length > 0) {
+        // Do not show analysis or brief yet — go to Step B and scroll + focus heading
+        setAnalysis(null);
+        setBrief(null);
+        setQuestions(openQuestions);
+        setSourceText(textToRun);
+        setFlowStage("questions");
+        scrollToSectionAndFocus("clarification-questions-section", "clarification-questions-heading");
+      } else {
+        // No questions — skip directly to Step C
+        const nextBrief = buildEditableBrief(data.brief);
+        setAnalysis(data);
+        setBrief(nextBrief);
+        setQuestions([]);
+        setSourceText(textToRun);
+        setFlowStage("analysis");
+        scrollToSectionAndFocus("analysis-section", "review-heading");
+        await autoSaveChatIfSignedIn(data, nextBrief, textToRun);
       }
     } catch (err) {
       setError(err?.message || "Failed to analyze request.");
@@ -165,35 +247,96 @@ export default function App() {
 
   async function handleQuickTry(sampleText) {
     setRequestText(sampleText);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: getScrollBehavior() });
     await runAnalyzeForText(sampleText);
   }
 
-  async function handleRunReply() {
-    if (!replyText.trim() || !analysis) return;
-    setReplyLoading(true);
+  // Step B — Answer change
+  function handleChangeAnswer(questionKey, value) {
+    if (stepBError) setStepBError("");
+    setQuestionAnswers((prev) => ({ ...prev, [questionKey]: value }));
+  }
+
+  // Step B — Update analysis using combined text
+  async function handleUpdateAnalysis() {
+    const baseText = originalTextAtAnalyze || requestText;
+    const combinedText = buildCombinedText(baseText, initialQuestions, questionAnswers);
+
+    if (combinedText.length > MAX_COMBINED_CHARS) {
+      setStepBError("Too long to analyse. Shorten the answers or the original text.");
+      return;
+    }
+
+    setUpdatingAnalysis(true);
+    setStepBError("");
     setError("");
     try {
-      const data = await analyze(requestText, [replyText], analysis);
-      setChanges(data.changes || []);
-      setResolutions({});
-      if (user && activeChatId) {
-        updateChat(activeChatId, {
-          reply_text: replyText,
-          analysis: { ...analysis, brief, questions, changes: data.changes || [] },
-        })
-          .then(refreshChatsIfSignedIn)
-          .catch(() => {});
-      }
+      // Call POST /analyze with { request_text: combinedText } ONLY (no replies, no previous)
+      const data = await analyze(combinedText);
+      const nextBrief = buildEditableBrief(data.brief);
+
+      setAnalysis(data);
+      setBrief(nextBrief);
+      setQuestions(data.questions || []);
+      setSourceText(combinedText);
+      setApproved(false);
+      setHasManualEdits(false);
+      setBriefUpdatedNotice("");
+      setAddToBriefResetKey((n) => n + 1);
+      setFlowStage("analysis");
+      scrollToSectionAndFocus("analysis-section", "review-heading");
+      await autoSaveChatIfSignedIn(data, nextBrief, combinedText);
     } catch (err) {
-      setError(err?.message || "Failed to process client reply.");
+      setError(err?.message || "Failed to update analysis.");
     } finally {
-      setReplyLoading(false);
+      setUpdatingAnalysis(false);
     }
+  }
+
+  // Step B — Skip questions and continue using Step A's RAW response
+  async function handleSkipQuestions() {
+    if (!initialAnalysis) return;
+    setStepBError("");
+    const nextBrief = buildEditableBrief(initialAnalysis.brief);
+    const textUsed = originalTextAtAnalyze || requestText;
+
+    setAnalysis(initialAnalysis);
+    setBrief(nextBrief);
+    setQuestions(initialAnalysis.questions || []);
+    setSourceText(textUsed);
+    setApproved(false);
+    setHasManualEdits(false);
+    setBriefUpdatedNotice("");
+    setAddToBriefResetKey((n) => n + 1);
+    setFlowStage("analysis");
+    scrollToSectionAndFocus("analysis-section", "review-heading");
+    await autoSaveChatIfSignedIn(initialAnalysis, nextBrief, textUsed);
+  }
+
+  // Re-open clarification questions with current answers preserved
+  function handleEditAnswers() {
+    setStepBError("");
+    setFlowStage("questions");
+    scrollToSectionAndFocus("clarification-questions-section", "clarification-questions-heading");
+  }
+
+  // Apply updated analysis from "Add more to this brief" (or conflict resolution)
+  async function handleApplyAddition({ data, sourceText: nextSourceText, wasApproved }) {
+    const nextBrief = buildEditableBrief(data.brief);
+    setAnalysis(data);
+    setBrief(nextBrief);
+    setQuestions(data.questions || []);
+    setSourceText(nextSourceText);
+    setHasManualEdits(false);
+    setApproved(false);
+    setBriefUpdatedNotice(wasApproved ? "Brief updated. Review and approve again." : "");
+    await autoSaveChatIfSignedIn(data, nextBrief, nextSourceText);
   }
 
   function handleUpdateField(index, newValue) {
     setApproved(false);
+    setHasManualEdits(true);
+    setBriefUpdatedNotice("");
     setBrief((prev) => {
       if (!prev) return prev;
       const updatedFields = prev.fields.map((f, idx) =>
@@ -203,97 +346,16 @@ export default function App() {
     });
   }
 
-  function handleToggleChecklist(index) {
-    setApproved(false);
-    setBrief((prev) => {
-      if (!prev) return prev;
-      const updated = prev.checklist.map((item, idx) =>
-        idx === index ? { ...item, checked: !(item.checked ?? true) } : item
-      );
-      return { ...prev, checklist: updated };
-    });
-  }
-
-  function handleUpdateQuestion(index, text) {
-    setApproved(false);
-    setQuestions((prev) => prev.map((q, idx) => (idx === index ? { ...q, text } : q)));
-  }
-
-  function handleDeleteQuestion(index) {
-    setApproved(false);
-    setQuestions((prev) => prev.filter((_, idx) => idx !== index));
-  }
-
-  function handleMoveQuestion(index, delta) {
-    setApproved(false);
-    setQuestions((prev) => {
-      const target = index + delta;
-      if (target < 0 || target >= prev.length) return prev;
-      const copy = [...prev];
-      const [moved] = copy.splice(index, 1);
-      copy.splice(target, 0, moved);
-      return copy.map((q, i) => ({ ...q, priority: i + 1 }));
-    });
-  }
-
-  function handleAddQuestion(text) {
-    setApproved(false);
-    setQuestions((prev) => [
-      ...prev,
-      {
-        id: `custom-${Date.now()}`,
-        topic: "features",
-        text,
-        priority: prev.length + 1,
-        why: "Added during review",
-        blocks: [],
-        scope_impact: "",
-      },
-    ]);
-  }
-
-  function handleResolveChange(key, topic, choice, value) {
-    setApproved(false);
-    setResolutions((prev) => ({
-      ...prev,
-      [key]: { topic, choice, value },
-    }));
-    setBrief((prev) => {
-      if (!prev) return prev;
-      const targetStatus =
-        choice === "Keep old" && String(value).toLowerCase().includes("no ")
-          ? "excluded"
-          : "confirmed";
-      let matched = false;
-      const updatedFields = prev.fields.map((f) => {
-        if (f.name.toLowerCase().replace(/\s+/g, "_") === topic) {
-          matched = true;
-          return { ...f, value, status: targetStatus };
-        }
-        return f;
-      });
-      if (!matched) {
-        const displayName = topic
-          .replace(/_/g, " ")
-          .replace(/\b\w/g, (ch) => ch.toUpperCase());
-        updatedFields.push({
-          name: displayName,
-          value,
-          status: targetStatus,
-          quote: null,
-        });
-      }
-      return { ...prev, fields: updatedFields };
-    });
-  }
-
   async function handleToggleApprove() {
     const next = !approved;
     setApproved(next);
+    if (next) {
+      setBriefUpdatedNotice("");
+    }
     if (user && activeChatId) {
       updateChat(activeChatId, {
         approved: next,
-        analysis: { ...analysis, brief, questions, changes },
+        analysis: { ...analysis, brief, questions },
       })
         .then(refreshChatsIfSignedIn)
         .catch(() => {});
@@ -335,20 +397,21 @@ export default function App() {
 
   async function handleSaveCurrentChat() {
     if (!user || !analysis || !brief) return;
-    const title = brief.title || requestText.slice(0, 48);
+    const textUsed = sourceText || originalTextAtAnalyze || requestText;
+    const title = brief.title || textUsed.slice(0, 48);
     if (activeChatId) {
       await updateChat(activeChatId, {
         title,
-        reply_text: replyText,
-        analysis: { ...analysis, brief, questions, changes },
+        reply_text: "",
+        analysis: { ...analysis, brief, questions },
         approved,
       });
     } else {
       const saved = await saveChat({
         title,
-        request_text: requestText,
-        reply_text: replyText,
-        analysis: { ...analysis, brief, questions, changes },
+        request_text: textUsed,
+        reply_text: "",
+        analysis: { ...analysis, brief, questions },
         approved,
       });
       setActiveChatId(saved.id);
@@ -358,17 +421,29 @@ export default function App() {
 
   function handleLoadChat(chat) {
     const stored = chat.analysis || {};
-    setRequestText(chat.request_text || "");
-    setReplyText(chat.reply_text || "");
+    const loadedText = chat.request_text || "";
+    setRequestText(loadedText);
+    setOriginalTextAtAnalyze(loadedText);
+    setSourceText(loadedText);
+    const { questions: openQuestions, coversAllOpenTopics: allCovered } =
+      buildOpenTopicQuestions(stored);
+    setInitialAnalysis(stored);
+    setInitialQuestions(openQuestions);
+    setCoversAllOpenTopics(allCovered);
+    setQuestionAnswers({});
     setAnalysis(stored);
     setBrief(stored.brief || null);
     setQuestions(stored.questions || []);
-    setChanges(stored.changes || []);
-    setResolutions({});
+    setHasManualEdits(false);
+    setBriefUpdatedNotice("");
+    setAddToBriefResetKey((n) => n + 1);
     setApproved(Boolean(chat.approved));
     setActiveChatId(chat.id);
     setError("");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setStepBError("");
+    setRequestChangedNotice(false);
+    setFlowStage(stored.brief ? "analysis" : "idle");
+    window.scrollTo({ top: 0, behavior: getScrollBehavior() });
   }
 
   async function handleDeleteChat(chatId) {
@@ -392,9 +467,11 @@ export default function App() {
     return lines.join("\n");
   }
 
+  const showWorkspace = flowStage === "analysis" && Boolean(analysis && brief);
+
   return (
     <div className="min-h-screen bg-[#FAFAFC] hero-mesh text-slate-900">
-      {/* Floating glassmorphic navbar matching the reference video */}
+      {/* Floating glassmorphic navbar */}
       <header className="no-print sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
           <a href="#top" className="flex items-center gap-2.5">
@@ -415,7 +492,7 @@ export default function App() {
               { id: "how-it-works-heading", label: "How it works" },
               { id: "teams", label: "Teams" },
               { id: "faq", label: "FAQ" },
-              ...(analysis ? [{ id: "review-heading", label: "Workspace" }] : []),
+              ...(showWorkspace ? [{ id: "review-heading", label: "Workspace" }] : []),
             ].map((navItem) => {
               const isSelected = activeNav === navItem.id;
               return (
@@ -441,7 +518,7 @@ export default function App() {
           </nav>
 
           <div className="flex items-center gap-2">
-            {analysis && user && (
+            {showWorkspace && user && (
               <button
                 type="button"
                 onClick={handleSaveCurrentChat}
@@ -455,24 +532,15 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                setRequestText("");
-                setAnalysis(null);
-                setBrief(null);
-                setQuestions([]);
-                setApproved(false);
-                setChanges([]);
-                setResolutions({});
-                setReplyText("");
-                setActiveChatId(null);
-                setError("");
-                window.scrollTo({ top: 0, behavior: "smooth" });
+                resetReviewState({ keepRequestText: false, showChangedNotice: false });
+                window.scrollTo({ top: 0, behavior: getScrollBehavior() });
               }}
               className="rounded-full bg-slate-950 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-blue-600"
             >
               New brief
             </button>
 
-            {/* Small Profile / History Icon Button */}
+            {/* Profile / History Icon Button */}
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -503,24 +571,56 @@ export default function App() {
         <div className="mx-auto max-w-4xl px-4 pt-4 sm:px-6">
           <ErrorBanner
             message={error}
-            onRetry={requestText.trim() ? handleAnalyze : undefined}
+            onRetry={
+              flowStage === "questions"
+                ? handleUpdateAnalysis
+                : requestText.trim()
+                  ? handleAnalyze
+                  : undefined
+            }
             onDismiss={() => setError("")}
           />
         </div>
 
+        {/* Step A — Analyze */}
         <InputPanel
           requestText={requestText}
-          onChangeText={setRequestText}
+          onChangeText={handleRequestTextChange}
           examples={examples}
           loading={loading}
           onAnalyze={handleAnalyze}
-          hasResult={Boolean(analysis)}
+          hasResult={flowStage !== "idle"}
+          noticeMessage={
+            requestChangedNotice
+              ? "Request changed. Analyse again to update the review."
+              : ""
+          }
         />
 
-        {/* Active Live Workspace when analysis is run */}
-        {analysis && brief && (
+        {/* Step B — Clarification questions */}
+        {flowStage === "questions" && initialQuestions.length > 0 && (
+          <ClarificationQuestions
+            originalText={originalTextAtAnalyze || requestText}
+            questions={initialQuestions}
+            answers={questionAnswers}
+            loading={updatingAnalysis}
+            error={stepBError}
+            onChangeAnswer={handleChangeAnswer}
+            onUpdateAnalysis={handleUpdateAnalysis}
+            onSkip={handleSkipQuestions}
+          />
+        )}
+
+        {/* Steps C, D, E — Analysis (tabs) -> Project brief -> Export -> Client replied later? */}
+        {showWorkspace && (
           <div className="space-y-6 pb-10">
-            <ReviewPanel requestText={requestText} analysis={analysis} />
+            <ReviewPanel
+              sourceText={sourceText || originalTextAtAnalyze || requestText}
+              analysis={analysis}
+              canEditAnswers={initialQuestions.length > 0}
+              onEditAnswers={handleEditAnswers}
+              showTopicsCovered={coversAllOpenTopics}
+            />
 
             <div className="mx-auto max-w-6xl space-y-6 px-4 sm:px-6">
               <BriefEditor
@@ -528,28 +628,17 @@ export default function App() {
                 approved={approved}
                 onToggleApprove={handleToggleApprove}
                 onUpdateField={handleUpdateField}
-                onToggleChecklist={handleToggleChecklist}
+                onExport={() => scrollToAndFocusHeading("export-heading")}
                 formatBriefText={formatBriefText}
-              />
-
-              <QuestionList
-                questions={questions}
-                approved={approved}
-                resolvedTopics={resolvedTopics}
-                onUpdateQuestion={handleUpdateQuestion}
-                onDeleteQuestion={handleDeleteQuestion}
-                onMoveQuestion={handleMoveQuestion}
-                onAddQuestion={handleAddQuestion}
-              />
-
-              <ReplyLoop
-                replyText={replyText}
-                onChangeReplyText={setReplyText}
-                onRunReply={handleRunReply}
-                loading={replyLoading}
-                changes={changes}
-                resolutions={resolutions}
-                onResolveChange={handleResolveChange}
+                addToBriefProps={{
+                  baseText: sourceText || originalTextAtAnalyze || requestText,
+                  currentRaw: analysis,
+                  approved,
+                  hasManualEdits,
+                  resetKey: addToBriefResetKey,
+                  onApplied: handleApplyAddition,
+                  externalNotice: briefUpdatedNotice,
+                }}
               />
 
               <ExportBar brief={brief} questions={questions} approved={approved} />
@@ -557,8 +646,8 @@ export default function App() {
           </div>
         )}
 
-        {/* Video-inspired interactive showcase sections */}
-        {!analysis && <PipelineShowcase onQuickTry={handleQuickTry} />}
+        {/* Showcase & marketing sections */}
+        {flowStage === "idle" && <PipelineShowcase onQuickTry={handleQuickTry} />}
         <PainPoints />
         <HowItWorks />
         <FeatureBento />
@@ -566,7 +655,7 @@ export default function App() {
         <PersonaAndComparison />
         <FooterAndFaq
           onFocusInput={() => {
-            window.scrollTo({ top: 0, behavior: "smooth" });
+            window.scrollTo({ top: 0, behavior: getScrollBehavior() });
             setTimeout(() => document.getElementById("client-request-input")?.focus(), 350);
           }}
           onOpenAuth={() => setDrawerOpen(true)}
@@ -578,7 +667,7 @@ export default function App() {
         onClose={() => setDrawerOpen(false)}
         user={user}
         chats={chats}
-        canSaveCurrent={Boolean(analysis && brief)}
+        canSaveCurrent={showWorkspace}
         onLogin={handleLogin}
         onSignup={handleSignup}
         onLogout={handleLogout}

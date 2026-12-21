@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { motion, useScroll, useTransform } from "framer-motion";
+import { useState } from "react";
+import { motion } from "framer-motion";
 import {
   ArrowRight,
   BarChart3,
@@ -19,17 +19,9 @@ export default function InputPanel({
   loading,
   onAnalyze,
   hasResult,
+  noticeMessage = "",
 }) {
   const [inlineError, setInlineError] = useState("");
-  const heroRef = useRef(null);
-  const { scrollYProgress } = useScroll({
-    target: heroRef,
-    offset: ["start start", "end start"],
-  });
-  const leftCardY = useTransform(scrollYProgress, [0, 1], [0, -55]);
-  const leftCardX = useTransform(scrollYProgress, [0, 1], [0, -24]);
-  const rightCardY = useTransform(scrollYProgress, [0, 1], [0, -45]);
-  const rightCardX = useTransform(scrollYProgress, [0, 1], [0, 24]);
 
   const charCount = requestText.length;
   const atLimit = charCount >= MAX_CHARS;
@@ -50,59 +42,24 @@ export default function InputPanel({
     onChangeText(text);
   }
 
+  function handleTextareaKeyDown(e) {
+    if (e.key !== "Enter") return;
+    if (e.shiftKey) return;
+    if (e.nativeEvent?.isComposing) return;
+    if (
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(pointer: coarse)").matches
+    ) {
+      return;
+    }
+    e.preventDefault();
+    if (loading || isEmpty) return;
+    onAnalyze();
+  }
+
   return (
-    <section ref={heroRef} className="no-print relative overflow-hidden pb-10 pt-8 sm:pt-14">
-      {/* Sleek parallax side cards matching video 00:01-00:02 */}
-      {!hasResult && (
-        <>
-          <motion.div
-            aria-hidden="true"
-            style={{ y: leftCardY, x: leftCardX }}
-            initial={{ opacity: 0, x: -32, y: 12 }}
-            animate={{ opacity: 1, x: 0, y: 0 }}
-            transition={{ duration: 0.65, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
-            className="pointer-events-none absolute left-5 top-28 hidden w-44 rounded-2xl border border-slate-200/90 bg-white/95 p-3.5 shadow-[0_14px_34px_rgba(15,23,42,0.07)] backdrop-blur-sm xl:block"
-          >
-            <div className="animate-float-slow">
-              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wide text-slate-400">
-                <span>Quote match</span>
-                <span className="rounded-full bg-teal-50 px-1.5 py-0.5 text-[10px] font-bold text-teal-700">
-                  Exact
-                </span>
-              </div>
-              <div className="mt-1 text-2xl font-extrabold tracking-tight text-slate-950">95</div>
-              <div className="text-[11px] text-slate-500">Span in source</div>
-              <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
-                <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
-                3-page website
-              </div>
-            </div>
-          </motion.div>
-
-          <motion.div
-            aria-hidden="true"
-            style={{ y: rightCardY, x: rightCardX }}
-            initial={{ opacity: 0, x: 32, y: 12 }}
-            animate={{ opacity: 1, x: 0, y: 0 }}
-            transition={{ duration: 0.65, delay: 0.32, ease: [0.22, 1, 0.36, 1] }}
-            className="pointer-events-none absolute right-5 top-32 hidden w-48 rounded-2xl border border-slate-200/90 bg-white/95 p-3.5 shadow-[0_14px_34px_rgba(15,23,42,0.07)] backdrop-blur-sm xl:block"
-          >
-            <div className="animate-float-delayed">
-              <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
-                Ranked questions
-              </div>
-              <div className="mt-1.5 flex items-center justify-between gap-2">
-                <span className="text-2xl font-extrabold tracking-tight text-slate-950">24</span>
-                <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-800">
-                  Brief ready
-                </span>
-              </div>
-              <div className="mt-1 text-[11px] text-slate-500">Goal unblocks 4 topics</div>
-            </div>
-          </motion.div>
-        </>
-      )}
-
+    <section className="no-print relative overflow-hidden pb-10 pt-8 sm:pt-14">
       <div className="mx-auto max-w-4xl px-4 sm:px-6">
         <div className="text-center">
           <motion.div
@@ -238,13 +195,27 @@ export default function InputPanel({
               if (inlineError) setInlineError("");
               onChangeText(e.target.value);
             }}
+            onKeyDown={handleTextareaKeyDown}
             placeholder="Paste a client email, WhatsApp message, or brief (e.g. 'Build a modern 3-page website quickly. Maybe add a checkout. No blog.')"
             className="w-full resize-y rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10 sm:text-base"
           />
 
+          <p className="mt-1.5 hidden text-[11px] font-medium text-slate-500 [@media(pointer:fine)]:block">
+            Enter to analyse, Shift+Enter for a new line.
+          </p>
+
           {inlineError && (
             <p role="alert" className="mt-2 text-xs font-semibold text-rose-600">
               {inlineError}
+            </p>
+          )}
+
+          {noticeMessage && !inlineError && (
+            <p
+              role="status"
+              className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900"
+            >
+              {noticeMessage}
             </p>
           )}
 

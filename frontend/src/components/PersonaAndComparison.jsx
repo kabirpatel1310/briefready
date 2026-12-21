@@ -38,9 +38,9 @@ const PERSONAS = [
 ];
 
 const COMPARISON_ROWS = [
-  { topic: "Finding scope", withApp: "Quote-backed list in 3s", withoutApp: "Hours of manual reading" },
+  { topic: "Finding scope", withApp: "Quote-backed list", withoutApp: "Hours of manual reading" },
   { topic: "Hedged wording", withApp: "'Maybe' marked Unclear", withoutApp: "Treated as confirmed scope" },
-  { topic: "Client follow-up", withApp: "Top 6 ranked questions", withoutApp: "20 scattered messages" },
+  { topic: "Client follow-up", withApp: "Prioritized questions", withoutApp: "Scattered messages" },
   { topic: "Reply tracking", withApp: "Side-by-side conflicts", withoutApp: "Buried in WhatsApp threads" },
   { topic: "Brief handoff", withApp: "Markdown, PDF & share link", withoutApp: "Manual copy-paste docs" },
 ];
@@ -171,14 +171,14 @@ export default function PersonaAndComparison() {
               <div className="flex items-center justify-between text-xs">
                 <span className="font-bold text-slate-900">Claims verified</span>
                 <span className="rounded-full bg-blue-50 px-2.5 py-0.5 font-bold text-blue-700">
-                  3 grounded
+                  Grounded
                 </span>
               </div>
               <div className="mt-3 space-y-2 text-xs">
                 {[
-                  { label: "3-page website", score: "95" },
-                  { label: "Contact form", score: "94" },
-                  { label: "Budget ₹20,000", score: "96" },
+                  { label: "3-page website", score: "Exact" },
+                  { label: "Contact form", score: "Exact" },
+                  { label: "Budget ₹20,000", score: "Exact" },
                 ].map((r) => (
                   <div
                     key={r.label}

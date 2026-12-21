@@ -18,11 +18,11 @@ const LAYERS = [
     num: "02",
     tag: "Clarify",
     title: "Dependency-aware ranking",
-    desc: "Instead of dumping 20 random questions, BriefReady ranks the top 6 questions by how many downstream scope, budget, and deadline items they unblock.",
+    desc: "Instead of dumping random questions, BriefReady prioritizes questions by how downstream scope, budget, and deadline items depend on them.",
     items: [
-      { label: "P1: Project goal", badge: "Blocks 4 topics", cls: "bg-blue-100 text-blue-800" },
-      { label: "P2: Core features", badge: "Blocks 4 topics", cls: "bg-blue-100 text-blue-800" },
-      { label: "P3: Page count", badge: "Blocks 3 topics", cls: "bg-slate-200 text-slate-800" },
+      { label: "P1: Project goal", badge: "Unblocks scope", cls: "bg-blue-100 text-blue-800" },
+      { label: "P2: Core features", badge: "Unblocks scope", cls: "bg-blue-100 text-blue-800" },
+      { label: "P3: Page count", badge: "Unblocks effort", cls: "bg-slate-200 text-slate-800" },
     ],
   },
   {
