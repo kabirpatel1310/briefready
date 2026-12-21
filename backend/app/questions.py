@@ -21,7 +21,7 @@ def build_questions(
     claims: list[Claim],
     missing: list[MissingItem],
     *,
-    limit: int = 6,
+    limit: int = 10,
 ) -> list[Question]:
     """Generate top-N client questions sorted by dependency impact score."""
     open_topics: list[TopicType] = []

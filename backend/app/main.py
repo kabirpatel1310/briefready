@@ -38,6 +38,12 @@ from app.auth import (
 )
 from app.brief import build_brief
 from app.cache import ResponseCache
+from app.clarifications import (
+    merge_clarifications,
+    parse_clarification_claims,
+    remap_claims_to_clean_text,
+    strip_clarification_lines_with_map,
+)
 from app.contradictions import detect_changes
 from app.fallback_extractor import extract_rules_claims
 from app.llm_client import (
@@ -249,15 +255,30 @@ def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse | JSON
         if cached_after_wait is not None:
             return cached_after_wait
 
-        mode, claims, excluded, warnings = _extract_and_validate(clean_text)
+        clar_claims, clar_excluded = parse_clarification_claims(clean_text)
+        base_text, orig_indices = strip_clarification_lines_with_map(clean_text)
+
+        if base_text.strip():
+            mode, base_claims, base_excluded, warnings = _extract_and_validate(base_text)
+            base_claims = remap_claims_to_clean_text(base_claims, clean_text, orig_indices)
+            base_excluded = remap_claims_to_clean_text(base_excluded, clean_text, orig_indices)
+        else:
+            mode = "llm"
+            base_claims = []
+            base_excluded = []
+            warnings = []
+
         vague_terms = scan_vague_terms(clean_text)
+        claims, excluded, vague_terms, clar_changes = merge_clarifications(
+            base_claims, base_excluded, clar_claims, clar_excluded, vague_terms
+        )
         request_type = detect_request_type(clean_text, claims)
         missing = find_missing_topics(request_type, claims, excluded)
         completeness = compute_completeness(request_type, claims)
         brief = build_brief(request_type, claims, excluded)
         questions = build_questions(claims, missing)
 
-        changes: list[Change] = []
+        changes: list[Change] = list(clar_changes)
         if clean_replies:
             reply_combined = "\n".join(clean_replies)
             _r_mode, reply_claims, reply_excluded, reply_warnings = _extract_and_validate(reply_combined)
@@ -266,9 +287,9 @@ def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse | JSON
                 "excluded": [e.model_dump() for e in excluded],
                 "missing": [m.model_dump() for m in missing],
             }
-            changes = detect_changes(baseline, reply_claims, reply_excluded)
             if _r_mode == "rules_only" and mode != "rules_only":
                 warnings.extend(reply_warnings)
+            changes.extend(detect_changes(baseline, reply_claims, reply_excluded))
 
         response = AnalyzeResponse(
             mode=mode,

@@ -14,12 +14,12 @@ def test_goal_ranks_above_style_on_vague_website() -> None:
     ]
     missing = find_missing_topics("website", claims, [])
     questions = build_questions(claims, missing)
-    assert len(questions) == 6
+    assert len(questions) == 9
     topics = [q.topic for q in questions]
     assert topics[0] == "goal"
     assert score_topic_priority("goal") > score_topic_priority("style")
     if "style" in topics:
         assert topics.index("goal") < topics.index("style")
-    assert [q.priority for q in questions] == [1, 2, 3, 4, 5, 6]
+    assert [q.priority for q in questions] == list(range(1, len(questions) + 1))
     assert questions[0].blocks
     assert questions[0].scope_impact
