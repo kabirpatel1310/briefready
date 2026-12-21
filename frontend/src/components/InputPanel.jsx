@@ -10,6 +10,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { scrollToComposer } from "../utils/scroll";
+import AnimatedBlueBg from "./AnimatedBlueBg";
 
 const MAX_CHARS = 5000;
 
@@ -60,8 +61,9 @@ export default function InputPanel({
   }
 
   return (
-    <section className="no-print relative overflow-hidden pb-10 pt-8 sm:pt-14">
-      <div className="mx-auto max-w-4xl px-4 sm:px-6">
+    <section id="hero-section" className="no-print relative overflow-hidden pb-10 pt-8 sm:pt-14">
+      <AnimatedBlueBg />
+      <div className="relative z-10 mx-auto max-w-4xl px-4 sm:px-6">
         <div className="text-center">
           <motion.div
             id="hero-pill"
@@ -78,24 +80,24 @@ export default function InputPanel({
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-            className="mx-auto mt-5 max-w-3xl text-4xl font-extrabold tracking-tight text-slate-950 sm:text-6xl sm:leading-[1.06]"
+            className="mx-auto mt-5 max-w-3xl text-4xl font-extrabold tracking-tight text-[#FFFFFF] sm:text-6xl sm:leading-[1.06]"
           >
             The brief tool that{" "}
             <span className="inline-flex items-center gap-2">
               finds facts
               <BarChart3
-                className="inline-block h-8 w-8 text-blue-600 sm:h-11 sm:w-11"
+                className="inline-block h-8 w-8 text-[#0A0A0A] sm:h-11 sm:w-11"
                 aria-hidden="true"
               />
             </span>{" "}
-            and <span className="text-blue-600">closes the gaps.</span>
+            and <span className="text-[#0A0A0A]">closes the gaps.</span>
           </motion.h1>
 
           <motion.p
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base"
+            className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-[#FFFFFF] sm:text-base"
           >
             BriefReady separates quote-backed facts from vague wording, catches exclusions, and
             ranks the client questions that unblock scope. You stay in control before anything is
