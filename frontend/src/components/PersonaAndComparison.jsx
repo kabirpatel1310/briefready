@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring, useTransform } from "framer-motion";
 import { ArrowRight, Check, MoveHorizontal } from "lucide-react";
-import { scrollToComposer } from "../utils/scroll";
 
 const PERSONAS = [
   {
@@ -39,7 +38,7 @@ const PERSONAS = [
 ];
 
 const COMPARISON_ROWS = [
-  { topic: "Finding scope", withApp: "Quote-backed list", withoutApp: "Hours of manual reading" },
+  { topic: "Finding scope", withApp: "Quote-backed list in 3s", withoutApp: "Hours of manual reading" },
   { topic: "Hedged wording", withApp: "'Maybe' marked Unclear", withoutApp: "Treated as confirmed scope" },
   { topic: "Client follow-up", withApp: "Prioritized questions", withoutApp: "Scattered messages" },
   { topic: "Reply tracking", withApp: "Side-by-side conflicts", withoutApp: "Buried in WhatsApp threads" },
@@ -48,7 +47,6 @@ const COMPARISON_ROWS = [
 
 export default function PersonaAndComparison() {
   const [activePersona, setActivePersona] = useState(0);
-  const [manualPersona, setManualPersona] = useState(null);
   const [sliderPos, setSliderPos] = useState(55);
   const [dragging, setDragging] = useState(false);
   const [replyResolved, setReplyResolved] = useState(false);
@@ -56,7 +54,6 @@ export default function PersonaAndComparison() {
 
   const splitRef = useRef(null);
   const timelineRef = useRef(null);
-  const personaRef = useRef(null);
   const sliderBoxRef = useRef(null);
 
   const { scrollYProgress: splitProgress } = useScroll({
@@ -72,28 +69,20 @@ export default function PersonaAndComparison() {
 
   const { scrollYProgress: timelineProgress } = useScroll({
     target: timelineRef,
-    offset: ["start 90%", "end 25%"],
+    offset: ["start 95%", "end -15%"],
   });
-  const smoothTimeline = useSpring(timelineProgress, { stiffness: 75, damping: 24 });
-  const lineWidth = useTransform(smoothTimeline, [0.1, 0.92], ["0%", "100%"]);
+  const smoothTimeline = useSpring(timelineProgress, {
+    stiffness: 20,
+    damping: 18,
+    mass: 2.0,
+  });
+  const lineWidth = useTransform(smoothTimeline, [0.08, 0.94], ["0%", "100%"]);
 
   useMotionValueEvent(smoothTimeline, "change", (v) => {
-    if (v < 0.32) setActiveStep(0);
-    else if (v < 0.56) setActiveStep(1);
+    if (v < 0.28) setActiveStep(0);
+    else if (v < 0.54) setActiveStep(1);
     else if (v < 0.8) setActiveStep(2);
     else setActiveStep(3);
-  });
-
-  const { scrollYProgress: personaProgress } = useScroll({
-    target: personaRef,
-    offset: ["start end", "end start"],
-  });
-  useMotionValueEvent(personaProgress, "change", (v) => {
-    if (manualPersona !== null) return;
-    if (v < 0.45) setActivePersona(0);
-    else if (v < 0.6) setActivePersona(1);
-    else if (v < 0.74) setActivePersona(2);
-    else setActivePersona(3);
   });
 
   function updateSliderFromClientX(clientX) {
@@ -119,82 +108,84 @@ export default function PersonaAndComparison() {
     };
   }, [dragging]);
 
-  const shownPersona = manualPersona !== null ? manualPersona : activePersona;
-
   return (
-    <section id="teams" className="no-print scroll-mt-[94px] overflow-hidden space-y-20 px-4 pb-14 pt-0 sm:px-6 md:pb-16 md:pt-0">
+    <section id="teams" className="no-print overflow-hidden space-y-24 px-4 py-14 sm:px-6">
       {/* 2-Column split with cards gliding from left & right */}
       <div ref={splitRef} className="mx-auto max-w-6xl space-y-12">
         <div className="text-center">
-          <span data-section-pill className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-semibold text-slate-600 shadow-2xs">
-            <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white px-3.5 py-1 text-xs font-semibold text-[#6d727e] shadow-2xs">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#0876ed]" />
             Only on BriefReady
           </span>
-          <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-slate-950 sm:text-5xl">
+          <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#0a0a0a] sm:text-5xl">
             Describe the request.
             <br />
-            <span className="text-blue-600">Wake up to clarity.</span>
+            <span className="text-[#0876ed]">Wake up to clarity.</span>
           </h2>
         </div>
 
         <div className="grid items-center gap-8 md:grid-cols-12">
           <motion.div style={{ x: cardLeftX }} className="space-y-4 md:col-span-5">
-            <ul className="space-y-2.5 text-sm text-slate-700">
+            <ul className="space-y-2.5 text-sm text-[#0a0a0a]">
               <li className="flex items-start gap-2.5">
-                <Check className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#0876ed]" />
                 <span>Every confirmed item carries a verbatim source quote</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <Check className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#0876ed]" />
                 <span>Hedges stay Unclear; exclusions stay Excluded</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <Check className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#0876ed]" />
                 <span>Client replies diff automatically against earlier promises</span>
               </li>
             </ul>
             <a
-              href="#request-composer"
+              href="#client-request-input"
               onClick={(e) => {
                 e.preventDefault();
-                scrollToComposer();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+                setTimeout(() => document.getElementById("client-request-input")?.focus(), 400);
               }}
-              className="inline-flex items-center gap-2 rounded-full bg-slate-950 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+              className="instantly-liquid-btn inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold shadow-sm"
             >
-              <span>Try BriefReady now</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              <span className="button-fill" aria-hidden="true" />
+              <span className="btn-label inline-flex items-center gap-2">
+                <span>Try BriefReady now</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </span>
             </a>
           </motion.div>
 
           <motion.div style={{ x: cardRightX }} className="space-y-4 md:col-span-7">
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-[0_14px_38px_rgba(15,23,42,0.07)]">
+            <div className="instantly-shadow rounded-2xl border border-[#0f0f0f]/8 bg-white p-4">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-900">Claims verified</span>
-                <span className="rounded-full bg-blue-50 px-2.5 py-0.5 font-bold text-blue-700">
-                  Grounded
+                <span className="font-bold text-[#0a0a0a]">Claims verified</span>
+                <span className="rounded-full bg-[#e6f3ff] px-2.5 py-0.5 font-bold text-[#0876ed]">
+                  Confirmed
                 </span>
               </div>
               <div className="mt-3 space-y-2 text-xs">
                 {[
-                  { label: "3-page website", score: "Exact" },
-                  { label: "Contact form", score: "Exact" },
-                  { label: "Budget ₹20,000", score: "Exact" },
+                  { label: "3-page website", score: "Confirmed" },
+                  { label: "Contact form", score: "Confirmed" },
+                  { label: "Budget ₹20,000", score: "Confirmed" },
                 ].map((r) => (
                   <div
                     key={r.label}
-                    className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2"
+                    className="flex items-center justify-between rounded-xl bg-[#fbfbfc] px-3 py-2"
                   >
-                    <span className="font-semibold text-slate-800">{r.label}</span>
-                    <span className="font-extrabold text-blue-600">{r.score}</span>
+                    <span className="font-semibold text-[#0a0a0a]">{r.label}</span>
+                    <span className="font-extrabold text-[#0876ed]">{r.score}</span>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-[0_14px_38px_rgba(15,23,42,0.07)]">
+            <div className="instantly-shadow rounded-2xl border border-[#0f0f0f]/8 bg-white p-4">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-900">Reply received</span>
-                <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-700">
+                <span className="font-bold text-[#0a0a0a]">Reply received</span>
+                <span className="rounded-full bg-[#e6f3ff] px-2.5 py-0.5 text-[11px] font-bold text-[#0876ed]">
                   Contradiction check
                 </span>
               </div>
@@ -208,10 +199,10 @@ export default function PersonaAndComparison() {
                       exit={{ opacity: 0 }}
                       className="flex items-center gap-1.5 py-2"
                     >
-                      <span className="h-2 w-2 rounded-full bg-blue-600 animate-bounce" />
-                      <span className="h-2 w-2 rounded-full bg-blue-400 animate-bounce [animation-delay:120ms]" />
+                      <span className="h-2 w-2 rounded-full bg-[#0876ed] animate-bounce" />
+                      <span className="h-2 w-2 rounded-full bg-[#4580f7] animate-bounce [animation-delay:120ms]" />
                       <span className="h-2 w-2 rounded-full bg-slate-300 animate-bounce [animation-delay:240ms]" />
-                      <span className="ml-2 text-xs text-slate-400">Checking client reply...</span>
+                      <span className="ml-2 text-xs text-[#6d727e]">Checking client reply...</span>
                     </motion.div>
                   ) : (
                     <motion.div
@@ -220,7 +211,7 @@ export default function PersonaAndComparison() {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -6 }}
                     >
-                      <div className="text-sm font-bold text-slate-950">
+                      <div className="text-sm font-bold text-[#0a0a0a]">
                         &ldquo;Actually we need it by 1 Jan.&rdquo;
                       </div>
                       <div className="mt-0.5 text-xs font-medium text-rose-700">
@@ -237,13 +228,13 @@ export default function PersonaAndComparison() {
 
       {/* 4-step animated timeline */}
       <div ref={timelineRef} className="mx-auto max-w-5xl text-center">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-semibold text-slate-600 shadow-2xs">
-          <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white px-3.5 py-1 text-xs font-semibold text-[#6d727e] shadow-2xs">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#0876ed]" />
           The part that saves scope
         </span>
-        <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-slate-950 sm:text-5xl">
+        <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#0a0a0a] sm:text-5xl">
           Follow up with precision,{" "}
-          <span className="text-blue-600">every time.</span>
+          <span className="text-[#0876ed]">every time.</span>
         </h2>
 
         <div className="relative mt-10 grid gap-6 text-left sm:grid-cols-4">
@@ -253,7 +244,7 @@ export default function PersonaAndComparison() {
           >
             <motion.div
               style={{ width: lineWidth }}
-              className="h-full bg-gradient-to-r from-blue-600 to-teal-500"
+              className="h-full bg-gradient-to-r from-[#0876ed] to-[#32c5f9]"
             />
           </div>
           {[
@@ -270,56 +261,56 @@ export default function PersonaAndComparison() {
                 className="relative flex flex-col items-start sm:items-center sm:text-center"
               >
                 <motion.div
-                  animate={{ scale: isCurrent ? 1.18 : 1 }}
-                  transition={{ type: "spring", stiffness: 280, damping: 20 }}
-                  className={`relative z-10 flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-bold transition-colors ${
+                  animate={{ scale: isCurrent ? 1.14 : 1 }}
+                  transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+                  className={`relative z-10 flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-bold transition-colors duration-700 ${
                     isCurrent
-                      ? "border-blue-600 bg-blue-600 text-white shadow-[0_0_0_6px_rgba(37,99,235,0.2)]"
+                      ? "border-[#0876ed] bg-[#0876ed] text-white shadow-[0_0_0_6px_rgba(8,118,237,0.2)]"
                       : isDone
-                        ? "border-blue-600 bg-blue-50 text-blue-700"
-                        : "border-slate-300 bg-white text-slate-500"
+                        ? "border-[#0876ed] bg-[#e6f3ff] text-[#0876ed]"
+                        : "border-slate-300 bg-white text-[#6d727e]"
                   }`}
                 >
                   {idx + 1}
                 </motion.div>
-                <div className="mt-3 text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                <div className="mt-3 text-[11px] font-bold uppercase tracking-wide text-[#6d727e]/80">
                   {item.step}
                 </div>
                 <div
-                  className={`mt-0.5 text-sm font-extrabold transition-colors ${
-                    isCurrent ? "text-blue-600" : "text-slate-900"
+                  className={`mt-0.5 text-sm font-extrabold transition-colors duration-700 ${
+                    isCurrent ? "text-[#0876ed]" : "text-[#0a0a0a]"
                   }`}
                 >
                   {item.title}
                 </div>
-                <div className="mt-0.5 text-xs text-slate-500">{item.desc}</div>
+                <div className="mt-0.5 text-xs text-[#6d727e]">{item.desc}</div>
               </div>
             );
           })}
         </div>
       </div>
 
-      {/* Scroll-driven Persona Carousel */}
-      <div ref={personaRef} className="mx-auto max-w-6xl">
+      {/* Persona Selector — Solo freelancers pre-selected by default until user clicks */}
+      <div className="mx-auto max-w-6xl">
         <div className="text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-semibold text-slate-600 shadow-2xs">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white px-3.5 py-1 text-xs font-semibold text-[#6d727e] shadow-2xs">
             Built for the people who deliver
           </span>
-          <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-slate-950 sm:text-5xl">
+          <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#0a0a0a] sm:text-5xl">
             One brief tool.{" "}
-            <span className="text-blue-600">Every freelance team.</span>
+            <span className="text-[#0876ed]">Every freelance team.</span>
           </h2>
 
-          <div className="mt-6 inline-flex flex-wrap justify-center gap-1.5 rounded-full border border-slate-200 bg-white p-1.5 shadow-2xs">
+          <div className="mt-6 inline-flex flex-wrap justify-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white p-1.5 shadow-2xs">
             {PERSONAS.map((p, idx) => (
               <button
                 key={p.key}
                 type="button"
-                onClick={() => setManualPersona(idx)}
+                onClick={() => setActivePersona(idx)}
                 className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
-                  shownPersona === idx
+                  activePersona === idx
                     ? "bg-slate-950 text-white shadow-sm"
-                    : "text-slate-600 hover:text-slate-950"
+                    : "text-[#6d727e] hover:text-[#0a0a0a]"
                 }`}
               >
                 {p.label}
@@ -330,12 +321,12 @@ export default function PersonaAndComparison() {
 
         <div className="mt-10 grid gap-4 md:grid-cols-4">
           {PERSONAS.map((p, idx) => {
-            const isSelected = idx === shownPersona;
+            const isSelected = idx === activePersona;
             return (
               <motion.button
                 key={p.key}
                 type="button"
-                onClick={() => setManualPersona(idx)}
+                onClick={() => setActivePersona(idx)}
                 initial={{ opacity: 0, x: p.enterX }}
                 whileInView={{ opacity: 1, x: 0 }}
                 viewport={{ once: true, amount: 0.2 }}
@@ -343,16 +334,16 @@ export default function PersonaAndComparison() {
                   scale: isSelected ? 1.05 : 0.97,
                   y: isSelected ? -8 : 0,
                 }}
-                transition={{ type: "spring", stiffness: 250, damping: 22 }}
+                transition={{ type: "spring", stiffness: 220, damping: 22 }}
                 className={`flex flex-col justify-between rounded-3xl p-5 text-left transition-colors ${
                   isSelected
-                    ? "bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-[0_28px_65px_rgba(37,99,235,0.38)]"
-                    : "border border-slate-200/90 bg-white text-slate-900 opacity-75 hover:opacity-100"
+                    ? "bg-gradient-to-br from-[#0876ed] via-[#1179fc] to-[#2a88e2] text-white shadow-[0_28px_65px_rgba(8,118,237,0.36)]"
+                    : "instantly-shadow border border-[#0f0f0f]/8 bg-white text-[#0a0a0a] opacity-80 hover:opacity-100"
                 }`}
               >
                 <div>
                   <div className="text-lg font-extrabold">{p.label}</div>
-                  <p className={`mt-1 text-xs leading-relaxed ${isSelected ? "text-blue-100" : "text-slate-500"}`}>
+                  <p className={`mt-1 text-xs leading-relaxed ${isSelected ? "text-white/85" : "text-[#6d727e]"}`}>
                     {p.tagline}
                   </p>
                   <ul className="mt-4 space-y-2 text-xs">
@@ -360,16 +351,16 @@ export default function PersonaAndComparison() {
                       <li
                         key={b}
                         className={`flex items-center gap-2 rounded-xl px-2.5 py-2 font-semibold ${
-                          isSelected ? "bg-white/15 text-white" : "bg-slate-50 text-slate-700"
+                          isSelected ? "bg-white/15 text-white" : "bg-[#fbfbfc] text-[#0a0a0a]"
                         }`}
                       >
-                        <Check className={`h-3.5 w-3.5 shrink-0 ${isSelected ? "text-white" : "text-blue-600"}`} />
+                        <Check className={`h-3.5 w-3.5 shrink-0 ${isSelected ? "text-white" : "text-[#0876ed]"}`} />
                         <span>{b}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
-                <div className={`mt-4 border-t pt-3 text-[11px] font-medium ${isSelected ? "border-white/20 text-blue-100" : "border-slate-100 text-slate-400"}`}>
+                <div className={`mt-4 border-t pt-3 text-[11px] font-medium ${isSelected ? "border-white/20 text-white/80" : "border-[#0f0f0f]/8 text-[#6d727e]"}`}>
                   {p.foot}
                 </div>
               </motion.button>
@@ -381,20 +372,20 @@ export default function PersonaAndComparison() {
       {/* Crystal-Clear Non-Merging Before / After Wipe Slider (0% to 100%) */}
       <div className="mx-auto max-w-5xl">
         <div className="text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-semibold text-slate-600 shadow-2xs">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white px-3.5 py-1 text-xs font-semibold text-[#6d727e] shadow-2xs">
             Before and after
           </span>
-          <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-slate-950 sm:text-5xl">
+          <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#0a0a0a] sm:text-5xl">
             Less guessing.{" "}
-            <span className="text-blue-600">More shipping.</span>
+            <span className="text-[#0876ed]">More shipping.</span>
           </h2>
 
-          <div className="mt-5 inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1 text-xs font-bold shadow-2xs">
+          <div className="mt-5 inline-flex items-center gap-1 rounded-full border border-[#0f0f0f]/10 bg-white p-1 text-xs font-bold shadow-2xs">
             <button
               type="button"
               onClick={() => setSliderPos(100)}
               className={`rounded-full px-3.5 py-1 transition ${
-                sliderPos >= 80 ? "bg-blue-600 text-white" : "text-slate-600 hover:text-slate-950"
+                sliderPos >= 80 ? "bg-[#0876ed] text-white" : "text-[#6d727e] hover:text-[#0a0a0a]"
               }`}
             >
               With BriefReady
@@ -405,7 +396,7 @@ export default function PersonaAndComparison() {
               className={`rounded-full px-3.5 py-1 transition ${
                 sliderPos > 20 && sliderPos < 80
                   ? "bg-slate-950 text-white"
-                  : "text-slate-600 hover:text-slate-950"
+                  : "text-[#6d727e] hover:text-[#0a0a0a]"
               }`}
             >
               Split compare
@@ -414,7 +405,7 @@ export default function PersonaAndComparison() {
               type="button"
               onClick={() => setSliderPos(0)}
               className={`rounded-full px-3.5 py-1 transition ${
-                sliderPos <= 20 ? "bg-slate-700 text-white" : "text-slate-600 hover:text-slate-950"
+                sliderPos <= 20 ? "bg-slate-700 text-white" : "text-[#6d727e] hover:text-[#0a0a0a]"
               }`}
             >
               Without BriefReady
@@ -429,7 +420,7 @@ export default function PersonaAndComparison() {
             setDragging(true);
             updateSliderFromClientX(e.clientX);
           }}
-          className="relative mt-6 hidden cursor-ew-resize select-none overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-[0_22px_55px_rgba(15,23,42,0.09)] touch-none md:block"
+          className="instantly-shadow relative mt-6 hidden cursor-ew-resize select-none overflow-hidden rounded-3xl border border-[#0f0f0f]/10 bg-white touch-none md:block"
         >
           {/* RIGHT LAYER: Without BriefReady (strictly visible from sliderPos% to 100%) */}
           <div
@@ -461,25 +452,25 @@ export default function PersonaAndComparison() {
 
           {/* LEFT LAYER: With BriefReady (strictly visible from 0% to sliderPos%) */}
           <div
-            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white via-blue-50/40 to-white p-7"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white via-[#e6f3ff]/45 to-white p-7"
             style={{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}
           >
-            <div className="flex h-10 items-center justify-between border-b border-blue-100 pb-3">
-              <span className="rounded-full bg-blue-600 px-3 py-0.5 text-xs font-extrabold text-white">
+            <div className="flex h-10 items-center justify-between border-b border-[#4580f7]/20 pb-3">
+              <span className="rounded-full bg-[#0876ed] px-3 py-0.5 text-xs font-extrabold text-white">
                 With BriefReady (After)
               </span>
-              <span className="text-xs font-bold uppercase tracking-wider text-blue-600">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#0876ed]">
                 Evidence-backed
               </span>
             </div>
-            <div className="divide-y divide-blue-100/70">
+            <div className="divide-y divide-[#4580f7]/15">
               {COMPARISON_ROWS.map((r) => (
                 <div
                   key={`after-${r.topic}`}
                   className="grid h-14 grid-cols-12 items-center gap-4 text-sm"
                 >
-                  <span className="col-span-3 font-bold text-slate-950">{r.topic}</span>
-                  <span className="col-span-5 font-bold text-blue-700">{r.withApp}</span>
+                  <span className="col-span-3 font-bold text-[#0a0a0a]">{r.topic}</span>
+                  <span className="col-span-5 font-bold text-[#0876ed]">{r.withApp}</span>
                 </div>
               ))}
             </div>
@@ -488,10 +479,10 @@ export default function PersonaAndComparison() {
           {/* Vertical Drag Divider */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute bottom-0 top-0 z-10 w-0.5 bg-blue-600 shadow-[0_0_20px_rgba(37,99,235,0.85)]"
+            className="pointer-events-none absolute bottom-0 top-0 z-10 w-0.5 bg-[#0876ed] shadow-[0_0_20px_rgba(8,118,237,0.85)]"
             style={{ left: `${sliderPos}%` }}
           >
-            <div className="absolute left-1/2 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-blue-600 text-white shadow-xl ring-4 ring-white">
+            <div className="absolute left-1/2 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#0876ed] text-white shadow-xl ring-4 ring-white">
               <MoveHorizontal className="h-4 w-4" />
             </div>
           </div>
@@ -502,18 +493,18 @@ export default function PersonaAndComparison() {
           {COMPARISON_ROWS.map((r) => (
             <div
               key={`mob-${r.topic}`}
-              className="rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-2xs"
+              className="rounded-2xl border border-[#0f0f0f]/10 bg-white p-4 text-xs shadow-2xs"
             >
-              <div className="font-bold text-slate-950">{r.topic}</div>
+              <div className="font-bold text-[#0a0a0a]">{r.topic}</div>
               <div className="mt-2 flex items-center justify-between gap-2">
-                <span className="font-bold text-blue-700">With: {r.withApp}</span>
-                <span className="text-slate-400">Without: {r.withoutApp}</span>
+                <span className="font-bold text-[#0876ed]">With: {r.withApp}</span>
+                <span className="text-[#6d727e]">Without: {r.withoutApp}</span>
               </div>
             </div>
           ))}
         </div>
 
-        <p className="mt-2.5 hidden text-center text-xs text-slate-400 md:block">
+        <p className="mt-2.5 hidden text-center text-xs text-[#6d727e] md:block">
           Drag the blue handle freely from left to right (0%–100%) or use the buttons above.
         </p>
       </div>
