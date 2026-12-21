@@ -88,7 +88,7 @@ export default function App() {
   const [chats, setChats] = useState([]);
   const [activeChatId, setActiveChatId] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [activeNav, setActiveNav] = useState("");
+  const [activeNav, setActiveNav] = useState("analyze");
   const [signInNoticeOpen, setSignInNoticeOpen] = useState(false);
   const signInContainerRef = useRef(null);
 
@@ -129,7 +129,8 @@ export default function App() {
     if (hash.startsWith("#/share/")) return;
     if (typeof IntersectionObserver !== "function") return;
 
-    const sectionIds = ["features", "how-it-works-heading", "teams", "faq"];
+    const sectionIds = ["hero-section", "features", "how-it-works-heading", "teams", "faq"];
+    const navKeyFor = (id) => (id === "hero-section" ? "analyze" : id);
     const observedMap = new Map();
     const visibleIds = new Set();
 
@@ -148,9 +149,9 @@ export default function App() {
         if (visibleIds.size > 0) {
           // Prefer the first visible section in page order
           const match = sectionIds.find((id) => visibleIds.has(id));
-          if (match) setActiveNav(match);
+          if (match) setActiveNav(navKeyFor(match));
         } else if (window.scrollY < 200) {
-          setActiveNav("");
+          setActiveNav("analyze");
         }
       },
       { rootMargin: "-40% 0px -55% 0px", threshold: 0 }
@@ -170,7 +171,7 @@ export default function App() {
       if (featuresEl) {
         const rect = featuresEl.getBoundingClientRect();
         if (rect.top > window.innerHeight * 0.45) {
-          setActiveNav("");
+          setActiveNav("analyze");
         }
       }
     };
@@ -616,13 +617,32 @@ export default function App() {
               aria-label="Primary navigation"
               className="inline-flex min-w-full items-center gap-1 rounded-full border border-slate-200/90 bg-slate-100/80 p-1 lg:min-w-0"
             >
-              <button
-                type="button"
-                onClick={scrollToHeroTop}
-                className="inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-              >
-                Analyze
-              </button>
+              {(() => {
+                const isAnalyzeSelected = activeNav === "analyze";
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveNav("analyze");
+                      scrollToHeroTop();
+                    }}
+                    className={`relative inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+                      isAnalyzeSelected
+                        ? "text-white"
+                        : "text-slate-600 hover:bg-slate-200/70 hover:text-slate-950"
+                    }`}
+                  >
+                    {isAnalyzeSelected && (
+                      <motion.span
+                        layoutId="nav-pill"
+                        transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                        className="absolute inset-0 rounded-full bg-slate-950 shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">Analyze</span>
+                  </button>
+                );
+              })()}
 
               {[
                 { id: "features", label: "Features" },
@@ -640,6 +660,7 @@ export default function App() {
                       const target = document.getElementById(navItem.id);
                       if (!target) return;
                       e.preventDefault();
+                      setActiveNav(navItem.id);
                       window.history.replaceState(null, "", `#${navItem.id}`);
                       const scrollTarget =
                         navItem.id === "how-it-works-heading"
