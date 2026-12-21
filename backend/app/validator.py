@@ -10,8 +10,11 @@ from rapidfuzz import fuzz
 from app.models import Claim, ClaimLabelType, TopicType
 from app.rules import (
     VAGUE_TERMS,
+    find_hedge_match_spans,
     find_hedge_matches,
+    find_negation_match_spans,
     find_negation_matches,
+    is_non_rejecting_budget_phrase,
     is_only_vague_term,
 )
 from app.topics import ALL_TOPICS
@@ -184,27 +187,60 @@ def _extract_clause_and_offset(text: str, start: int, end: int) -> tuple[str, in
     return clause, start - last_end, end - last_end
 
 
-def _negation_applies_to_span(clause: str, rel_start: int, rel_end: int) -> bool:
+def _negation_applies_to_span(
+    clause: str, rel_start: int, rel_end: int, *, topic: Optional[str] = None
+) -> bool:
     """Return True if a negation phrase in the clause scopes over the quote span."""
-    # Remove "not sure" (hedge, not negation) before checking negation spans.
-    cleaned = re.sub(r"(?<!\w)not\s+sure(?!\w)", "        ", clause, flags=re.IGNORECASE)
-    quote_slice = cleaned[max(0, rel_start) : min(len(cleaned), rel_end)]
-    if find_negation_matches(quote_slice):
-        return True
+    # 'no budget constraints' describes budget rather than rejecting a feature.
+    if topic == "budget" and is_non_rejecting_budget_phrase(clause):
+        return False
 
-    # Check negation patterns in the clause:
-    # - "out of scope" applies anywhere in the clause
-    # - prefix negations ("no X", "without X", "don't need X", "skip X", "not X")
-    #   apply if the negation starts before or right inside the quote span.
-    for match_text in find_negation_matches(cleaned):
-        idx = cleaned.lower().find(match_text.lower())
-        if idx == -1:
-            continue
+    spans = find_negation_match_spans(clause)
+    for m_s, m_e, match_text in spans:
         if "out of scope" in match_text.lower():
             return True
-        if idx <= rel_end:
+        if m_s <= rel_end and (m_s < rel_end or m_e >= rel_start):
             return True
     return False
+
+
+def _extend_span_left_for_modifier(
+    original_text: str,
+    start: int,
+    end: int,
+    clause: str,
+    rel_s: int,
+    rel_e: int,
+    final_label: ClaimLabelType,
+    topic: str,
+) -> tuple[int, int, str]:
+    """Extend span left within the enclosing clause/sentence to include hedge or negation word."""
+    clause_start = start - rel_s
+    if final_label == "unclear":
+        hedge_spans = [
+            (m_s, m_e)
+            for m_s, m_e, _txt in find_hedge_match_spans(clause)
+            if m_s < rel_s
+        ]
+        if hedge_spans:
+            closest_s, _ = max(hedge_spans, key=lambda item: item[0])
+            new_start = clause_start + closest_s
+            if 0 <= new_start < start < end <= len(original_text):
+                return new_start, end, original_text[new_start:end]
+    elif final_label == "excluded":
+        neg_spans = [
+            (m_s, m_e)
+            for m_s, m_e, _txt in find_negation_match_spans(clause)
+            if m_s < rel_s
+        ]
+        if topic == "budget" and is_non_rejecting_budget_phrase(clause):
+            return start, end, original_text[start:end]
+        if neg_spans:
+            closest_s, _ = max(neg_spans, key=lambda item: item[0])
+            new_start = clause_start + closest_s
+            if 0 <= new_start < start < end <= len(original_text):
+                return new_start, end, original_text[new_start:end]
+    return start, end, original_text[start:end]
 
 
 def _hedge_applies_to_span(clause: str, rel_start: int, rel_end: int) -> bool:
@@ -277,17 +313,27 @@ def validate_claims(
         clause, rel_s, rel_e = _extract_clause_and_offset(original_text, start, end)
         final_label: ClaimLabelType = label_raw  # type: ignore[assignment]
 
-        if _negation_applies_to_span(clause, rel_s, rel_e):
+        if _negation_applies_to_span(clause, rel_s, rel_e, topic=topic):
             if final_label != "excluded":
                 reason = f"Negation detected in clause; marked excluded ({reason})"
             final_label = "excluded"
-        elif final_label == "confirmed":
-            if _hedge_applies_to_span(clause, rel_s, rel_e):
+        else:
+            if topic == "budget" and final_label == "excluded" and is_non_rejecting_budget_phrase(clause):
                 final_label = "unclear"
-                reason = f"Hedge wording detected; downgraded to unclear ({reason})"
-            elif _is_vague_only_phrase(exact_quote):
-                final_label = "unclear"
-                reason = f"Vague or undefined wording; downgraded to unclear ({reason})"
+                reason = f"Budget limit described as open/unconstrained ({reason})"
+            if final_label == "confirmed":
+                if _hedge_applies_to_span(clause, rel_s, rel_e):
+                    final_label = "unclear"
+                    reason = f"Hedge wording detected; downgraded to unclear ({reason})"
+                elif _is_vague_only_phrase(exact_quote):
+                    final_label = "unclear"
+                    reason = f"Vague or undefined wording; downgraded to unclear ({reason})"
+
+        # Extend span left to include the triggering hedge or negation word (never across sentence boundary)
+        if final_label in ("unclear", "excluded"):
+            start, end, exact_quote = _extend_span_left_for_modifier(
+                original_text, start, end, clause, rel_s, rel_e, final_label, topic
+            )
 
         validated.append(
             {

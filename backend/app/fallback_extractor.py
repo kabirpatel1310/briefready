@@ -3,7 +3,12 @@
 import re
 from typing import Any
 
-from app.rules import VAGUE_TERMS, find_hedge_matches, find_negation_matches
+from app.rules import (
+    VAGUE_TERMS,
+    find_hedge_matches,
+    find_negation_matches,
+    is_non_rejecting_budget_phrase,
+)
 from app.validator import _CLAUSE_SPLIT_RE
 
 _DELIVERABLE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -59,7 +64,7 @@ _CONTENT_RE = re.compile(
     re.IGNORECASE,
 )
 _FEATURES_RE = re.compile(
-    r"\b(?:contact\s+form|hero\s+section|dark\s+mode|blog|search|filters?|booking\s+system|booking|calendar|live\s+chat|newsletter|analytics|admin\s+panel|notifications?|tracking\s+expenses|cart|wishlist|reviews?)\b",
+    r"\b(?:contact\s+form|hero\s+section|dark\s+mode|blog|search|filters?|booking\s+system|booking|calendar|live\s+chat|newsletter|analytics|admin\s+panel|notifications?|tracking\s+expenses|cart|wishlist|reviews?|photo\s+gallery|gallery|testimonials?)\b",
     re.IGNORECASE,
 )
 _GOAL_RE = re.compile(
@@ -156,6 +161,17 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "quote": m_budget.group(0),
                     "reason": "Detected budget amount (rules mode)",
                     "confidence": 0.82,
+                }
+            )
+        elif is_non_rejecting_budget_phrase(clause):
+            candidates.append(
+                {
+                    "topic": "budget",
+                    "label": "unclear",
+                    "text": "No fixed budget constraints stated",
+                    "quote": clause,
+                    "reason": "Budget limit is open/unconstrained (rules mode)",
+                    "confidence": 0.78,
                 }
             )
         elif "budget" in clause.lower() and ("flexible" in clause.lower() or hedged):

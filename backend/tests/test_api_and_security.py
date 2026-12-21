@@ -194,3 +194,26 @@ def test_singleflight_and_rich_rules_fallback(monkeypatch) -> None:
     assert data["mode"] == "rules_only"
     confirmed_topics = {c["topic"] for c in data["claims"] if c["label"] == "confirmed"}
     assert {"deliverable", "pages", "audience", "goal", "hosting", "budget", "deadline", "definition_of_done", "maintenance"}.issubset(confirmed_topics)
+
+
+def test_task_a_rules_only_endpoint_evidence_quotes(monkeypatch) -> None:
+    _clear_state(monkeypatch)
+    monkeypatch.setattr(main, "call_json", lambda *_a, **_kw: (_ for _ in ()).throw(LLMUnavailable("down")))
+
+    text = "No blog, but add a contact form and a gallery."
+    res = client.post("/analyze", json={"request_text": text})
+    assert res.status_code == 200
+    data = res.json()
+    assert [e["quote"] for e in data["excluded"]] == ["No blog"]
+    conf_quotes = [c["quote"] for c in data["claims"] if c["label"] == "confirmed"]
+    assert "contact form" in conf_quotes
+    assert "gallery" in conf_quotes
+    assert all("No" not in q for q in conf_quotes)
+    for item in data["claims"] + data["excluded"]:
+        assert text[item["start"] : item["end"]] == item["quote"]
+
+    budget_text = "Build a website. No budget constraints."
+    b_res = client.post("/analyze", json={"request_text": budget_text}).json()
+    assert b_res["excluded"] == []
+    budget_claims = [c for c in b_res["claims"] if c["topic"] == "budget"]
+    assert budget_claims and budget_claims[0]["label"] != "excluded"

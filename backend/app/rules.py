@@ -163,34 +163,77 @@ QUESTION_TEMPLATES: dict[TopicType, dict[str, str]] = {
 }
 
 
-def find_hedge_matches(text: str) -> list[str]:
-    """Return all matched hedge phrases in text (excluding polite 'could you' openers)."""
-    matches: list[str] = []
+_NON_REJECTING_BUDGET_RE = re.compile(
+    r"\bno\s+(?:strict\s+|fixed\s+)?budget\s+(?:constraints?|limits?|caps?|restrictions?|issues?)\b",
+    re.IGNORECASE,
+)
+
+_VAGUE_TOPIC_OVERRIDES: dict[str, TopicType] = {
+    "quickly": "deadline",
+    "asap": "deadline",
+    "soon": "deadline",
+    "fast": "deadline",
+    "flexible": "budget",
+}
+
+
+def get_vague_term_topic(term: str) -> TopicType:
+    """Map a vague term lexicon entry to its canonical topic."""
+    return _VAGUE_TOPIC_OVERRIDES.get(term.strip().lower(), "style")
+
+
+def is_non_rejecting_budget_phrase(text: str) -> bool:
+    """Return True for phrases like 'no budget constraints' that describe budget rather than excluding a feature."""
+    return bool(_NON_REJECTING_BUDGET_RE.search(text))
+
+
+def find_hedge_match_spans(text: str) -> list[tuple[int, int, str]]:
+    """Return sorted (start, end, matched_text) spans for hedge phrases in text."""
+    spans: list[tuple[int, int, str]] = []
     for pattern in _HEDGE_WORD_PATTERNS:
         for hit in pattern.finditer(text):
-            matches.append(hit.group(0))
-    return matches
+            spans.append((hit.start(), hit.end(), hit.group(0)))
+    spans.sort(key=lambda item: (item[0], item[1]))
+    return spans
+
+
+def find_hedge_matches(text: str) -> list[str]:
+    """Return all matched hedge phrases in text (excluding polite 'could you' openers)."""
+    return [txt for _s, _e, txt in find_hedge_match_spans(text)]
 
 
 def has_hedge(text: str) -> bool:
     """Return True if text contains hedge wording."""
-    return bool(find_hedge_matches(text))
+    return bool(find_hedge_match_spans(text))
+
+
+def find_negation_match_spans(text: str) -> list[tuple[int, int, str]]:
+    """Return sorted (start, end, matched_text) spans for negation patterns in text.
+
+    Masks 'not sure' with equal-length spaces so returned offsets match text directly.
+    """
+    cleaned = re.sub(
+        r"(?<!\w)not\s+sure(?!\w)",
+        lambda m: " " * len(m.group(0)),
+        text,
+        flags=re.IGNORECASE,
+    )
+    spans: list[tuple[int, int, str]] = []
+    for pattern in NEGATION_PATTERNS:
+        for hit in pattern.finditer(cleaned):
+            spans.append((hit.start(), hit.end(), text[hit.start() : hit.end()]))
+    spans.sort(key=lambda item: (item[0], item[1]))
+    return spans
 
 
 def find_negation_matches(text: str) -> list[str]:
     """Return matched negation spans in text."""
-    matches: list[str] = []
-    for pattern in NEGATION_PATTERNS:
-        for hit in pattern.finditer(text):
-            matches.append(hit.group(0))
-    return matches
+    return [txt for _s, _e, txt in find_negation_match_spans(text)]
 
 
 def has_negation(text: str) -> bool:
     """Return True if text contains an exclusion/negation pattern."""
-    # Avoid false positive on "not sure" (which is a hedge, not an exclusion).
-    cleaned = re.sub(r"(?<!\w)not\s+sure(?!\w)", "", text, flags=re.IGNORECASE)
-    return bool(find_negation_matches(cleaned))
+    return bool(find_negation_match_spans(text))
 
 
 def is_only_vague_term(quote: str) -> bool:
