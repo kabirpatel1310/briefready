@@ -1,0 +1,503 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BriefReady — Clarify before you build.</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#070B18',
+        'on-surface': '#F5F7FF',
+        'on-surface-variant': '#A5B3C8',
+        'surface-container': '#101A2D',
+        'on-surface-container': '#F5F7FF',
+        'surface-container-high': '#17243A',
+        'on-surface-container-high': '#F5F7FF',
+        'outline': '#263550',
+        'outline-variant': '#1A2740',
+        'primary': '#25E6C1',
+        'on-primary': '#070B18',
+        'secondary': '#895CFF',
+        'on-secondary': '#070B18',
+        'tertiary': '#478CFF',
+        'on-tertiary': '#070B18',
+        'acid-lime': '#D4FF68',
+        'on-acid-lime': '#070B18',
+        'confirmed': '#25E6C1',
+        'on-confirmed': '#070B18',
+        'confirmed-container': '#0B292B',
+        'on-confirmed-container': '#25E6C1',
+        'unclear': '#FFBE69',
+        'on-unclear': '#070B18',
+        'unclear-container': '#2B2214',
+        'on-unclear-container': '#FFBE69',
+        'missing': '#FF647C',
+        'on-missing': '#070B18',
+        'missing-container': '#2D1522',
+        'on-missing-container': '#FF647C',
+        'excluded': '#91A3BA',
+        'on-excluded': '#070B18',
+        'excluded-container': '#162033',
+        'on-excluded-container': '#91A3BA',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '56px',
+        'page-margin': '40px',
+      },
+      fontFamily: {
+        'display': ['"Space Grotesk"', 'sans-serif'],
+        'headline': ['"Space Grotesk"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Space Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '68px', letterSpacing: '-1.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['17px', { lineHeight: '27px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '23px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.5px', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'evidence-focus': '180ms',
+        'surface-enter': '320ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'evidence-focus': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'evidence-focus': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+
+    /* Cinematic midnight radial atmosphere & subtle blueprint grid */
+    .ambient-backdrop {
+      background-image:
+        radial-gradient(ellipse 65% 50% at 78% 18%, rgba(71, 140, 255, 0.14), transparent 70%),
+        radial-gradient(ellipse 55% 45% at 18% 10%, rgba(137, 92, 255, 0.12), transparent 65%),
+        radial-gradient(ellipse 40% 35% at 50% 60%, rgba(37, 230, 193, 0.06), transparent 70%);
+    }
+    .blueprint-grid {
+      background-image:
+        linear-gradient(to right, rgba(38, 53, 80, 0.22) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(38, 53, 80, 0.22) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+    @keyframes revealUp {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .reveal-1 { animation: revealUp 320ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+    .reveal-2 { animation: revealUp 320ms cubic-bezier(0.16, 1, 0.3, 1) 70ms both; }
+    .reveal-3 { animation: revealUp 320ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both; }
+    @media (prefers-reduced-motion: reduce) {
+      .reveal-1, .reveal-2, .reveal-3 { animation: none; }
+      * { transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary overflow-x-hidden">
+
+  <div class="min-h-[1024px] ambient-backdrop flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- HEADER (Shared App Shell) -->
+    <header class="sticky top-0 z-30 border-b border-outline bg-surface/90 backdrop-blur-md">
+      <div class="max-w-[1360px] mx-auto px-gutter-md md:px-page-margin h-20 flex items-center justify-between gap-gutter-md">
+        <!-- Brand Mark & Wordmark -->
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <a href="LandingComposer.html" class="flex items-center gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+            <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true" class="shrink-0">
+              <rect x="1" y="1" width="30" height="30" rx="6" fill="#101A2D" stroke="#263550" stroke-width="1.5"></rect>
+              <path d="M8 10H18M8 16H14M8 22H20" stroke="#A5B3C8" stroke-width="2" stroke-linecap="round"></path>
+              <path d="M21 9L24 12L21 15" stroke="#25E6C1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+              <circle cx="23" cy="22" r="2.5" fill="#895CFF"></circle>
+            </svg>
+            <div class="flex flex-col">
+              <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface tracking-tight">BriefReady</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant hidden sm:inline">Clarify before you build.</span>
+            </div>
+          </a>
+        </div>
+
+        <!-- Minimal Navigation -->
+        <nav aria-label="Primary" class="hidden md:flex items-center gap-gutter-lg">
+          <a href="LandingComposer.html" aria-current="page" class="font-label text-label-lg text-primary border-b-2 border-primary py-1">
+            <span data-design-text-token="label-lg">Request Input</span>
+          </a>
+          <a href="../analysis-workspace/AnalysisWorkspace.html" class="font-label text-label-lg text-on-surface-variant hover:text-on-surface py-1 transition duration-state-change ease-state-change">
+            <span data-design-text-token="label-lg">Analysis Workspace</span>
+          </a>
+          <a href="#three-stages" class="font-label text-label-lg text-on-surface-variant hover:text-on-surface py-1 transition duration-state-change ease-state-change">
+            <span data-design-text-token="label-lg">How It Works</span>
+          </a>
+        </nav>
+
+        <!-- Privacy Indicator & Primary Action -->
+        <div class="flex items-center gap-gutter-md shrink-0">
+          <div class="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-surface-container border border-outline text-on-surface-variant">
+            <span class="material-symbols-outlined text-[15px] text-confirmed" aria-hidden="true">shield_lock</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Session-only · Not stored</span>
+          </div>
+          <!-- COMPONENT: button-primary -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="document.getElementById(&#39;request-input&#39;).focus(); document.getElementById(&#39;composer-section&#39;).scrollIntoView({ behavior: &#39;smooth&#39;, block: &#39;center&#39; });" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-primary text-on-primary font-label text-label-lg transition duration-state-change ease-state-change hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
+            <span data-design-text-token="label-lg">Start Clarifying</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1">
+      <!-- HERO SECTION -->
+      <section class="relative border-b border-outline-variant blueprint-grid">
+        <div class="max-w-[1360px] mx-auto px-gutter-md md:px-page-margin py-12 md:py-16 grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+
+          <!-- Left: Editorial Typography -->
+          <div class="lg:col-span-7 flex flex-col gap-gutter-lg reveal-1">
+            <div class="inline-flex items-center gap-2 self-start px-3 py-1 rounded-sm bg-surface-container border border-outline">
+              <span class="w-2 h-2 rounded-full bg-confirmed" aria-hidden="true"></span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant uppercase">Evidence-Backed Clarification</span>
+            </div>
+
+            <h1 data-design-text-token="display-lg" class="font-headline text-display-lg-mobile md:text-display-lg text-on-surface text-balance">
+              Turn vague requests into <span class="text-primary underline decoration-secondary decoration-2 underline-offset-8">build-ready briefs.</span>
+            </h1>
+
+            <p data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface-variant max-w-prose text-pretty">
+              Stop guessing what your client means. Extract what is clear, expose what is missing, and build with confidence.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-gutter-md pt-2">
+              <a href="../analysis-workspace/AnalysisWorkspace.html" class="inline-flex items-center gap-2 font-label text-label-lg text-on-surface hover:text-primary transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm py-1">
+                <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">play_arrow</span>
+                <span data-design-text-token="label-lg">Inspect Sample Analysis (&#34;Build a modern website quickly.&#34;)</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Right: Abstract Architectural Blueprint Transformation Visual -->
+          <div class="lg:col-span-5 reveal-2" aria-hidden="true">
+            <div class="relative bg-surface-container border border-outline rounded-md p-6 overflow-hidden">
+              <!-- Subtle top specular border accent -->
+              <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/60 to-transparent"></div>
+
+              <div class="flex items-center justify-between mb-4 pb-3 border-b border-outline-variant">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">SIGNAL → BLUEPRINT</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-confirmed">LIVE PARSER</span>
+              </div>
+
+              <!-- Custom SVG Architectural Diagram: Scattered Words -> Luminous Prism -> Structured Blueprint -->
+              <svg viewBox="0 0 420 230" class="w-full h-auto" fill="none">
+                <defs>
+                  <linearGradient id="beamGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+                    <stop offset="0%" stop-color="#895CFF" stop-opacity="0.7"></stop>
+                    <stop offset="50%" stop-color="#478CFF" stop-opacity="0.9"></stop>
+                    <stop offset="100%" stop-color="#25E6C1" stop-opacity="1"></stop>
+                  </linearGradient>
+                </defs>
+
+                <!-- Left: Scattered vague fragments -->
+                <g>
+                  <rect x="8" y="24" width="112" height="32" rx="4" fill="#17243A" stroke="#FFBE69" stroke-opacity="0.6"></rect>
+                  <text x="20" y="44" fill="#FFBE69" font-family="Space Mono, monospace" font-size="11">&#34;modern&#34;</text>
+
+                  <rect x="24" y="88" width="112" height="32" rx="4" fill="#17243A" stroke="#25E6C1" stroke-opacity="0.7"></rect>
+                  <text x="36" y="108" fill="#25E6C1" font-family="Space Mono, monospace" font-size="11">&#34;website&#34;</text>
+
+                  <rect x="6" y="152" width="112" height="32" rx="4" fill="#17243A" stroke="#FFBE69" stroke-opacity="0.6"></rect>
+                  <text x="18" y="172" fill="#FFBE69" font-family="Space Mono, monospace" font-size="11">&#34;quickly&#34;</text>
+                </g>
+
+                <!-- Center: Converging transformation lines & vertical prism -->
+                <path d="M120 40 C165 40, 175 115, 205 115" stroke="url(#beamGrad)" stroke-width="1.5" stroke-dasharray="4 3"></path>
+                <path d="M136 104 L205 115" stroke="#25E6C1" stroke-width="1.75"></path>
+                <path d="M118 168 C165 168, 175 115, 205 115" stroke="url(#beamGrad)" stroke-width="1.5" stroke-dasharray="4 3"></path>
+
+                <rect x="201" y="22" width="8" height="186" rx="4" fill="#17243A" stroke="#478CFF" stroke-width="1.5"></rect>
+                <circle cx="205" cy="115" r="5" fill="#25E6C1"></circle>
+
+                <!-- Right: Organized 4-row Blueprint -->
+                <path d="M209 115 C232 115, 232 38, 254 38" stroke="#25E6C1" stroke-width="1.25"></path>
+                <path d="M209 115 C232 115, 232 88, 254 88" stroke="#FFBE69" stroke-width="1.25"></path>
+                <path d="M209 115 C232 115, 232 138, 254 138" stroke="#FF647C" stroke-width="1.25"></path>
+                <path d="M209 115 C232 115, 232 188, 254 188" stroke="#91A3BA" stroke-width="1.25"></path>
+
+                <g>
+                  <rect x="254" y="20" width="158" height="36" rx="6" fill="#0B292B" stroke="#25E6C1" stroke-opacity="0.5"></rect>
+                  <circle cx="270" cy="38" r="4" fill="#25E6C1"></circle>
+                  <text x="282" y="42" fill="#F5F7FF" font-family="Inter, sans-serif" font-size="11" font-weight="600">CONFIRMED SCOPE</text>
+
+                  <rect x="254" y="70" width="158" height="36" rx="6" fill="#2B2214" stroke="#FFBE69" stroke-opacity="0.5"></rect>
+                  <circle cx="270" cy="88" r="4" fill="#FFBE69"></circle>
+                  <text x="282" y="92" fill="#F5F7FF" font-family="Inter, sans-serif" font-size="11" font-weight="600">UNCLEAR CLAIMS</text>
+
+                  <rect x="254" y="120" width="158" height="36" rx="6" fill="#2D1522" stroke="#FF647C" stroke-opacity="0.5"></rect>
+                  <circle cx="270" cy="138" r="4" fill="#FF647C"></circle>
+                  <text x="282" y="142" fill="#F5F7FF" font-family="Inter, sans-serif" font-size="11" font-weight="600">MISSING DECISIONS</text>
+
+                  <rect x="254" y="170" width="158" height="36" rx="6" fill="#162033" stroke="#91A3BA" stroke-opacity="0.5"></rect>
+                  <circle cx="270" cy="188" r="4" fill="#91A3BA"></circle>
+                  <text x="282" y="192" fill="#F5F7FF" font-family="Inter, sans-serif" font-size="11" font-weight="600">EXPLICIT EXCLUSIONS</text>
+                </g>
+              </svg>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- REQUEST COMPOSER SECTION -->
+      <section id="composer-section" class="max-w-[1360px] mx-auto px-gutter-md md:px-page-margin py-12 md:py-16 reveal-3">
+        <div class="bg-surface-container border border-outline rounded-md p-6 md:p-8 flex flex-col gap-gutter-lg relative overflow-hidden">
+          <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-secondary/50 via-tertiary/60 to-primary/60"></div>
+
+          <!-- Composer Header -->
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md">
+            <div class="flex flex-col gap-1">
+              <label for="request-input" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface-container">
+                Client project request
+              </label>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">
+                Paste raw emails, chat messages, or discovery notes. BriefReady classifies every claim with source evidence.
+              </p>
+            </div>
+            <div class="flex items-center gap-gutter-sm self-start sm:self-auto">
+              <span data-design-text-token="mono-md" id="char-counter" class="font-mono text-mono-md text-on-surface-variant tabular-nums">0 / 5000</span>
+            </div>
+          </div>
+
+          <!-- Textarea -->
+          <div class="relative">
+            <textarea id="request-input" rows="5" maxlength="5000" placeholder="Paste your client&#39;s project request here..." class="w-full rounded bg-surface-container-high border border-outline p-4 md:p-5 font-body text-body-lg text-on-surface-container-high placeholder:text-on-surface-variant/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/40 resize-y min-h-[148px]"></textarea>
+          </div>
+
+          <!-- Example Selectors -->
+          <div class="flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-md">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant uppercase">Load an example request</span>
+              <button type="button" id="clear-btn" onclick="clearComposer()" class="font-label text-label-md text-on-surface-variant hover:text-on-surface transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+                <span data-design-text-token="label-md">Clear</span>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md items-stretch">
+              <!-- Example 1 -->
+              <!-- COMPONENT: card-interactive-2 -->
+              <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" onclick="loadExample(&#39;Build a modern website quickly.&#39;, this)" onkeydown="if(event.key===&#39;Enter&#39;||event.key===&#39; &#39;){event.preventDefault();loadExample(&#39;Build a modern website quickly.&#39;, this);}" class="example-card bg-surface-container-high border border-outline rounded p-4 flex flex-col gap-1.5 text-left cursor-pointer transition duration-state-change ease-state-change hover:border-primary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary h-full">
+                <header class="flex items-center justify-between gap-2">
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface-container-high">Vague website request</h3>
+                  <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">north_east</span>
+                </header>
+                <div>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">&#34;Build a modern website quickly.&#34;</p>
+                </div>
+              </div>
+
+              <!-- Example 2 -->
+              <!-- COMPONENT: card-interactive-2 -->
+              <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" onclick="loadExample(&#39;We probably need an e-commerce store, maybe with a blog if budget allows, ideally by next month.&#39;, this)" onkeydown="if(event.key===&#39;Enter&#39;||event.key===&#39; &#39;){event.preventDefault();loadExample(&#39;We probably need an e-commerce store, maybe with a blog if budget allows, ideally by next month.&#39;, this);}" class="example-card bg-surface-container-high border border-outline rounded p-4 flex flex-col gap-1.5 text-left cursor-pointer transition duration-state-change ease-state-change hover:border-primary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary h-full">
+                <header class="flex items-center justify-between gap-2">
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface-container-high">Hedged requirement</h3>
+                  <span class="material-symbols-outlined text-[18px] text-unclear" aria-hidden="true">north_east</span>
+                </header>
+                <div>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">&#34;We probably need an e-commerce store, maybe with a blog if budget allows...&#34;</p>
+                </div>
+              </div>
+
+              <!-- Example 3 -->
+              <!-- COMPONENT: card-interactive-2 -->
+              <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" onclick="loadExample(&#39;Create a B2B product landing page for our analytics tool. Do not include user login, pricing tables, or a chatbot.&#39;, this)" onkeydown="if(event.key===&#39;Enter&#39;||event.key===&#39; &#39;){event.preventDefault();loadExample(&#39;Create a B2B product landing page for our analytics tool. Do not include user login, pricing tables, or a chatbot.&#39;, this);}" class="example-card bg-surface-container-high border border-outline rounded p-4 flex flex-col gap-1.5 text-left cursor-pointer transition duration-state-change ease-state-change hover:border-primary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary h-full">
+                <header class="flex items-center justify-between gap-2">
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface-container-high">Explicit exclusion</h3>
+                  <span class="material-symbols-outlined text-[18px] text-excluded" aria-hidden="true">north_east</span>
+                </header>
+                <div>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">&#34;Create a B2B landing page. Do not include user login, pricing tables, or a chatbot.&#34;</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Loading State Panel (Designed for when analysis begins) -->
+          <div id="loading-panel" hidden class="bg-surface-container-high border border-primary/40 rounded p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-4">
+              <div class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-[20px] text-primary animate-spin" aria-hidden="true">progress_activity</span>
+                <span data-design-text-token="title-md" id="loading-stage-text" class="font-title text-title-md text-on-surface">01 — Parsing request wording...</span>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums" id="loading-pct">35%</span>
+            </div>
+            <div class="w-full h-1.5 bg-surface rounded-full overflow-hidden">
+              <div id="loading-bar" class="h-full bg-gradient-to-r from-secondary via-tertiary to-primary transition-all duration-300" style="width: 35%;"></div>
+            </div>
+            <div id="loading-ready-link" hidden class="pt-1 flex justify-end">
+              <a href="../analysis-workspace/AnalysisWorkspace.html" class="inline-flex items-center gap-1.5 font-label text-label-md text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+                <span data-design-text-token="label-md">Open Analysis Workspace</span>
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Action Row & Privacy Notice -->
+          <div class="pt-4 border-t border-outline-variant flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
+            <div class="flex items-start md:items-center gap-2 text-on-surface-variant">
+              <span class="material-symbols-outlined text-[18px] text-confirmed shrink-0 mt-0.5 md:mt-0" aria-hidden="true">lock</span>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">
+                Do not paste confidential client data. Text is processed for this session and not stored.
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-gutter-md">
+              <a href="../analysis-workspace/AnalysisWorkspace.html" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-surface-container-high text-on-surface-container-high border border-outline font-label text-label-lg transition duration-state-change ease-state-change hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span data-design-text-token="label-lg">Open Sample Workspace</span>
+              </a>
+              <!-- COMPONENT: button-with-icon -->
+              <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" id="generate-btn" onclick="startAnalysis()" class="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded bg-primary text-on-primary font-label text-label-lg transition duration-state-change ease-state-change hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">auto_awesome</span>
+                <span data-design-text-token="label-lg">Generate Brief</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- THREE STAGES EXPLANATION -->
+      <section id="three-stages" class="max-w-[1360px] mx-auto px-gutter-md md:px-page-margin pb-16">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+          <div class="border-t border-outline pt-5 flex flex-col gap-2">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">01 — UNDERSTAND THE REQUEST</span>
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Isolate concrete scope from guesswork</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant text-pretty">
+              Every phrase is evaluated against what is explicitly stated, separating confirmed deliverables from subjective adjectives.
+            </p>
+          </div>
+          <div class="border-t border-outline pt-5 flex flex-col gap-2">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-unclear">02 — VERIFY THE EVIDENCE</span>
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Trace every claim to exact wording</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant text-pretty">
+              Click any highlighted phrase in the original request to inspect its exact source quote, status classification, and reasoning.
+            </p>
+          </div>
+          <div class="border-t border-outline pt-5 flex flex-col gap-2">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-tertiary">03 — BUILD THE BRIEF</span>
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Resolve gaps before writing code</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant text-pretty">
+              Edit confirmed brief fields, review missing items marked To be confirmed, and send prioritized P1/P2 questions to your client.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+  </div>
+
+  <script>
+    const textarea = document.getElementById('request-input');
+    const counter = document.getElementById('char-counter');
+    const loadingPanel = document.getElementById('loading-panel');
+    const loadingStageText = document.getElementById('loading-stage-text');
+    const loadingPct = document.getElementById('loading-pct');
+    const loadingBar = document.getElementById('loading-bar');
+
+    function updateCounter() {
+      const len = textarea.value.length;
+      counter.textContent = `${len} / 5000`;
+    }
+
+    textarea.addEventListener('input', updateCounter);
+
+    function loadExample(text, cardEl) {
+      textarea.value = text;
+      updateCounter();
+      document.querySelectorAll('.example-card').forEach(el => {
+        el.classList.remove('border-primary', 'ring-1', 'ring-primary/50');
+      });
+      if (cardEl) {
+        cardEl.classList.add('border-primary', 'ring-1', 'ring-primary/50');
+      }
+      textarea.focus();
+    }
+
+    function clearComposer() {
+      textarea.value = '';
+      updateCounter();
+      document.querySelectorAll('.example-card').forEach(el => {
+        el.classList.remove('border-primary', 'ring-1', 'ring-primary/50');
+      });
+      loadingPanel.hidden = true;
+    }
+
+    function startAnalysis() {
+      if (!textarea.value.trim()) {
+        loadExample('Build a modern website quickly.', document.querySelector('.example-card'));
+      }
+      loadingPanel.hidden = false;
+      loadingStageText.textContent = '01 — Parsing request wording...';
+      loadingPct.textContent = '35%';
+      loadingBar.style.width = '35%';
+
+      setTimeout(() => {
+        loadingStageText.textContent = '02 — Verifying evidence & missing decisions...';
+        loadingPct.textContent = '72%';
+        loadingBar.style.width = '72%';
+      }, 450);
+
+      setTimeout(() => {
+        loadingStageText.textContent = '03 — Brief ready for review.';
+        loadingPct.textContent = '100%';
+        loadingBar.style.width = '100%';
+        const readyLink = document.getElementById('loading-ready-link');
+        if (readyLink) readyLink.hidden = false;
+      }, 900);
+    }
+  </script>
+
+
+</body></html>

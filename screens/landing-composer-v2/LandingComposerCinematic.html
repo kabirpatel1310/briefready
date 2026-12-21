@@ -1,0 +1,508 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BriefReady — Cinematic Freelancer Workspace</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'surface': '#080B18',
+            'on-surface': '#F5F7FF',
+            'on-surface-variant': '#A5B3C8',
+            'surface-container': '#10162B',
+            'on-surface-container': '#F5F7FF',
+            'surface-container-high': '#17203B',
+            'on-surface-container-high': '#F5F7FF',
+            'outline': '#263354',
+            'outline-variant': '#1A2440',
+            'primary': '#22E6C1',
+            'on-primary': '#080B18',
+            'secondary': '#865CFF',
+            'on-secondary': '#F5F7FF',
+            'tertiary': '#478CFF',
+            'on-tertiary': '#080B18',
+            'confirmed': '#22E6C1',
+            'on-confirmed': '#080B18',
+            'confirmed-container': '#0B282C',
+            'on-confirmed-container': '#22E6C1',
+            'unclear': '#FFBC66',
+            'on-unclear': '#080B18',
+            'unclear-container': '#2B2114',
+            'on-unclear-container': '#FFBC66',
+            'missing': '#FF647C',
+            'on-missing': '#080B18',
+            'missing-container': '#2E1422',
+            'on-missing-container': '#FF647C',
+            'excluded': '#91A3BA',
+            'on-excluded': '#080B18',
+            'excluded-container': '#161F34',
+            'on-excluded-container': '#91A3BA',
+          },
+          borderRadius: {
+            'sm': '4px',
+            'DEFAULT': '8px',
+            'md': '12px',
+            'lg': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '16px',
+            'gutter-lg': '24px',
+            'gutter-xl': '32px',
+            'section': '56px',
+            'page-margin': '40px',
+          },
+          fontFamily: {
+            'display': ['"Space Grotesk"', 'sans-serif'],
+            'headline': ['"Space Grotesk"', 'sans-serif'],
+            'title': ['"Inter"', 'sans-serif'],
+            'body': ['"Inter"', 'sans-serif'],
+            'label': ['"Inter"', 'sans-serif'],
+            'mono': ['"Space Mono"', 'monospace'],
+          },
+          fontSize: {
+            'display-xl': ['68px', { lineHeight: '72px', letterSpacing: '-1.75px', fontWeight: '700' }],
+            'display-xl-mobile': ['34px', { lineHeight: '40px', letterSpacing: '-0.8px', fontWeight: '700' }],
+            'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+            'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '600' }],
+            'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+            'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-lg': ['17px', { lineHeight: '27px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-md': ['15px', { lineHeight: '23px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+            'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.5px', fontWeight: '600' }],
+            'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.5px', fontWeight: '700' }],
+          },
+          transitionDuration: {
+            'state-change': '140ms',
+            'surface-enter': '320ms',
+          },
+          transitionTimingFunction: {
+            'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+            'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+
+    /* Immersive midnight-indigo atmospheric radial lighting */
+    .cinematic-atmosphere {
+      background-image:
+        radial-gradient(ellipse 60% 45% at 75% 18%, rgba(134, 92, 255, 0.16), transparent 70%),
+        radial-gradient(ellipse 50% 40% at 22% 12%, rgba(34, 230, 193, 0.11), transparent 68%),
+        radial-gradient(ellipse 45% 35% at 50% 72%, rgba(34, 230, 193, 0.05), transparent 72%);
+    }
+
+    /* Subtle dimensional glass highlight */
+    .glass-panel {
+      background: linear-gradient(160deg, rgba(23, 32, 59, 0.72) 0%, rgba(16, 22, 43, 0.86) 100%);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: 0 24px 60px -18px rgba(4, 6, 14, 0.75), inset 0 1px 0 0 rgba(245, 247, 255, 0.08);
+    }
+
+    /* Restrained prism bloom */
+    .prism-bloom {
+      filter: drop-shadow(0 0 18px rgba(34, 230, 193, 0.28)) drop-shadow(0 0 36px rgba(134, 92, 255, 0.22));
+    }
+
+    @keyframes revealUp {
+      from { opacity: 1; transform: translateY(0); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .reveal-1, .reveal-2, .reveal-3 { opacity: 1; }
+    @media (prefers-reduced-motion: reduce) {
+      .reveal-1, .reveal-2, .reveal-3 { animation: none; }
+      * { transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary overflow-x-hidden">
+
+  <!-- Fine SVG Film Grain Overlay -->
+  <svg class="pointer-events-none fixed inset-0 w-full h-full opacity-[0.035] z-50" aria-hidden="true">
+    <filter id="briefready-grain">
+      <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch"></feTurbulence>
+    </filter>
+    <rect width="100%" height="100%" filter="url(#briefready-grain)"></rect>
+  </svg>
+
+  <div class="min-h-[1024px] cinematic-atmosphere flex flex-col relative" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- COMPACT NAVIGATION BAR -->
+    <header class="sticky top-0 z-30 border-b border-outline/80 bg-surface/80 backdrop-blur-xl">
+      <div class="max-w-[1360px] mx-auto px-gutter-md md:px-page-margin h-16 flex items-center justify-between gap-gutter-md">
+        <!-- Brand -->
+        <a href="LandingComposerCinematic.html" class="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm shrink-0">
+          <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <rect x="1" y="1" width="30" height="30" rx="7" fill="#10162B" stroke="#263354" stroke-width="1.5"></rect>
+            <path d="M8 11H16M8 16H13M8 21H17" stroke="#A5B3C8" stroke-width="2" stroke-linecap="round"></path>
+            <path d="M20 9L24 16L20 23" stroke="#22E6C1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+            <circle cx="24" cy="16" r="2" fill="#865CFF"></circle>
+          </svg>
+          <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface tracking-tight">BriefReady</span>
+        </a>
+
+        <!-- Compact Links -->
+        <nav aria-label="Primary" class="hidden md:flex items-center gap-gutter-xl">
+          <a href="LandingComposerCinematic.html" aria-current="page" class="font-label text-label-lg text-primary py-1 border-b-2 border-primary">
+            <span data-design-text-token="label-lg">Request Input</span>
+          </a>
+          <a href="../analysis-workspace/AnalysisWorkspace.html" class="font-label text-label-lg text-on-surface-variant hover:text-on-surface py-1 transition duration-state-change ease-state-change">
+            <span data-design-text-token="label-lg">Analysis Workspace</span>
+          </a>
+          <a href="#how-it-works" class="font-label text-label-lg text-on-surface-variant hover:text-on-surface py-1 transition duration-state-change ease-state-change">
+            <span data-design-text-token="label-lg">How It Works</span>
+          </a>
+        </nav>
+
+        <!-- Compact Action -->
+        <div class="flex items-center gap-gutter-md shrink-0">
+          <button type="button" onclick="document.getElementById(&#39;request-input&#39;).focus(); document.getElementById(&#39;composer-section&#39;).scrollIntoView({ behavior: &#39;smooth&#39;, block: &#39;center&#39; });" class="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded bg-surface-container-high text-on-surface border border-outline hover:border-primary/70 font-label text-label-lg transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span data-design-text-token="label-lg">Start Brief</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1">
+      <!-- HERO SECTION -->
+      <section class="relative border-b border-outline-variant/80">
+        <div class="max-w-[1360px] mx-auto px-gutter-md md:px-page-margin py-12 md:py-16 grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+
+          <!-- Left: Oversized Editorial Typography -->
+          <div class="lg:col-span-6 flex flex-col gap-gutter-lg reveal-1">
+            <div class="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-surface-container border border-outline/90">
+              <span class="w-1.5 h-1.5 rounded-full bg-primary" aria-hidden="true"></span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase">Freelancer Clarification Engine</span>
+            </div>
+
+            <h1 data-design-text-token="display-xl" class="font-headline text-display-xl-mobile md:text-display-xl text-on-surface text-balance">
+              Turn vague requests into <span class="bg-gradient-to-r from-primary via-tertiary to-secondary bg-clip-text text-transparent">build-ready briefs.</span>
+            </h1>
+
+            <p data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface-variant max-w-prose text-pretty">
+              Paste messy client messages. BriefReady separates confirmed scope from ambiguity, surfaces missing decisions, and prepares your kickoff brief in seconds.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-gutter-lg pt-1">
+              <button type="button" onclick="document.getElementById(&#39;request-input&#39;).focus(); document.getElementById(&#39;composer-section&#39;).scrollIntoView({ behavior: &#39;smooth&#39;, block: &#39;center&#39; });" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded bg-primary text-on-primary font-label text-label-lg transition duration-state-change ease-state-change hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">auto_awesome</span>
+                <span data-design-text-token="label-lg">Paste Client Request</span>
+              </button>
+
+              <a href="../analysis-workspace/AnalysisWorkspace.html" class="inline-flex items-center gap-1.5 font-label text-label-lg text-on-surface-variant hover:text-primary transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm py-1">
+                <span data-design-text-token="label-lg">View Sample Analysis</span>
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Right: Dimensional Prism Visualization -->
+          <div class="lg:col-span-6 reveal-2" aria-hidden="true">
+            <div class="glass-panel border border-outline rounded-lg p-6 md:p-7 relative overflow-hidden">
+              <!-- Thin illuminated top edge -->
+              <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/70 to-secondary/60"></div>
+
+              <!-- Subtle ambient radial bloom behind prism -->
+              <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-56 h-56 rounded-full bg-gradient-to-tr from-primary/15 via-secondary/20 to-transparent blur-2xl pointer-events-none"></div>
+
+              <div class="relative flex items-center justify-between mb-4 pb-3 border-b border-outline-variant">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">CLIENT WIRING → STRUCTURED BRIEF</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">4-CHANNEL EXTRACTION</span>
+              </div>
+
+              <!-- Dimensional SVG: Floating Fragments -> Curved Light Trails -> Central Prism -> 4 Labeled Outputs -->
+              <svg viewBox="0 0 540 310" class="w-full h-auto relative z-10" fill="none">
+                <defs>
+                  <linearGradient id="trailCyan" x1="0%" y1="50%" x2="100%" y2="50%">
+                    <stop offset="0%" stop-color="#865CFF" stop-opacity="0.3"></stop>
+                    <stop offset="55%" stop-color="#22E6C1" stop-opacity="0.9"></stop>
+                    <stop offset="100%" stop-color="#22E6C1" stop-opacity="1"></stop>
+                  </linearGradient>
+                  <linearGradient id="trailViolet" x1="0%" y1="50%" x2="100%" y2="50%">
+                    <stop offset="0%" stop-color="#22E6C1" stop-opacity="0.3"></stop>
+                    <stop offset="60%" stop-color="#865CFF" stop-opacity="0.9"></stop>
+                    <stop offset="100%" stop-color="#FFBC66" stop-opacity="0.95"></stop>
+                  </linearGradient>
+                  <linearGradient id="trailMissing" x1="0%" y1="50%" x2="100%" y2="50%">
+                    <stop offset="0%" stop-color="#865CFF" stop-opacity="0.7"></stop>
+                    <stop offset="100%" stop-color="#FF647C" stop-opacity="0.95"></stop>
+                  </linearGradient>
+                  <linearGradient id="trailExcluded" x1="0%" y1="50%" x2="100%" y2="50%">
+                    <stop offset="0%" stop-color="#865CFF" stop-opacity="0.5"></stop>
+                    <stop offset="100%" stop-color="#91A3BA" stop-opacity="0.85"></stop>
+                  </linearGradient>
+                  <linearGradient id="prismGlass" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#22E6C1" stop-opacity="0.35"></stop>
+                    <stop offset="50%" stop-color="#17203B" stop-opacity="0.85"></stop>
+                    <stop offset="100%" stop-color="#865CFF" stop-opacity="0.45"></stop>
+                  </linearGradient>
+                </defs>
+
+                <!-- Left: Floating Client Text Fragments (Layered Depth) -->
+                <g>
+                  <rect x="8" y="34" width="128" height="34" rx="6" fill="#17203B" fill-opacity="0.85" stroke="#FFBC66" stroke-opacity="0.55"></rect>
+                  <text x="20" y="55" fill="#FFBC66" font-family="Space Mono, monospace" font-size="11">&#34;modern look&#34;</text>
+
+                  <rect x="26" y="102" width="128" height="34" rx="6" fill="#17203B" fill-opacity="0.95" stroke="#22E6C1" stroke-opacity="0.75"></rect>
+                  <text x="38" y="123" fill="#22E6C1" font-family="Space Mono, monospace" font-size="11">&#34;web app MVP&#34;</text>
+
+                  <rect x="12" y="170" width="128" height="34" rx="6" fill="#17203B" fill-opacity="0.85" stroke="#FFBC66" stroke-opacity="0.55"></rect>
+                  <text x="24" y="191" fill="#FFBC66" font-family="Space Mono, monospace" font-size="11">&#34;ship quickly&#34;</text>
+
+                  <rect x="28" y="238" width="128" height="34" rx="6" fill="#17203B" fill-opacity="0.8" stroke="#91A3BA" stroke-opacity="0.55"></rect>
+                  <text x="40" y="259" fill="#91A3BA" font-family="Space Mono, monospace" font-size="11">&#34;no login flow&#34;</text>
+                </g>
+
+                <!-- Incoming Curved Light Trails into Central Prism -->
+                <path d="M136 51 C195 51, 205 145, 250 150" stroke="url(#trailViolet)" stroke-width="1.5" stroke-dasharray="4 3"></path>
+                <path d="M154 119 C198 119, 212 148, 250 153" stroke="url(#trailCyan)" stroke-width="1.75"></path>
+                <path d="M140 187 C195 187, 205 158, 250 156" stroke="url(#trailViolet)" stroke-width="1.5" stroke-dasharray="4 3"></path>
+                <path d="M156 255 C205 255, 215 165, 250 160" stroke="url(#trailExcluded)" stroke-width="1.25"></path>
+
+                <!-- Luminous Central Prism (Dimensional Diamond/Hex) -->
+                <g class="prism-bloom">
+                  <polygon points="274,78 304,155 274,232 244,155" fill="url(#prismGlass)" stroke="#22E6C1" stroke-width="1.5"></polygon>
+                  <polygon points="274,78 304,155 274,155" fill="#22E6C1" fill-opacity="0.14"></polygon>
+                  <polygon points="274,232 304,155 274,155" fill="#865CFF" fill-opacity="0.18"></polygon>
+                  <line x1="274" y1="78" x2="274" y2="232" stroke="#F5F7FF" stroke-opacity="0.45" stroke-width="1"></line>
+                  <circle cx="274" cy="155" r="5" fill="#22E6C1"></circle>
+                </g>
+
+                <!-- Outgoing Refracted Light Trails to 4 Labeled Outputs -->
+                <path d="M304 155 C332 155, 338 46, 368 46" stroke="url(#trailCyan)" stroke-width="1.75"></path>
+                <path d="M304 155 C334 155, 340 118, 368 118" stroke="url(#trailViolet)" stroke-width="1.5"></path>
+                <path d="M304 155 C334 155, 340 190, 368 190" stroke="url(#trailMissing)" stroke-width="1.5"></path>
+                <path d="M304 155 C332 155, 338 262, 368 262" stroke="url(#trailExcluded)" stroke-width="1.5"></path>
+
+                <!-- Right: Four Labeled Outputs -->
+                <g>
+                  <!-- 1. Confirmed -->
+                  <rect x="368" y="22" width="164" height="48" rx="8" fill="#0B282C" fill-opacity="0.92" stroke="#22E6C1" stroke-opacity="0.65"></rect>
+                  <circle cx="386" cy="46" r="4.5" fill="#22E6C1"></circle>
+                  <text x="400" y="42" fill="#22E6C1" font-family="Inter, sans-serif" font-size="11" font-weight="700">CONFIRMED</text>
+                  <text x="400" y="57" fill="#A5B3C8" font-family="Inter, sans-serif" font-size="10">Verified scope items</text>
+
+                  <!-- 2. Unclear -->
+                  <rect x="368" y="94" width="164" height="48" rx="8" fill="#2B2114" fill-opacity="0.92" stroke="#FFBC66" stroke-opacity="0.65"></rect>
+                  <circle cx="386" cy="118" r="4.5" fill="#FFBC66"></circle>
+                  <text x="400" y="114" fill="#FFBC66" font-family="Inter, sans-serif" font-size="11" font-weight="700">UNCLEAR</text>
+                  <text x="400" y="129" fill="#A5B3C8" font-family="Inter, sans-serif" font-size="10">Needs client definition</text>
+
+                  <!-- 3. Missing -->
+                  <rect x="368" y="166" width="164" height="48" rx="8" fill="#2E1422" fill-opacity="0.92" stroke="#FF647C" stroke-opacity="0.65"></rect>
+                  <circle cx="386" cy="190" r="4.5" fill="#FF647C"></circle>
+                  <text x="400" y="186" fill="#FF647C" font-family="Inter, sans-serif" font-size="11" font-weight="700">MISSING</text>
+                  <text x="400" y="201" fill="#A5B3C8" font-family="Inter, sans-serif" font-size="10">Marked To be confirmed</text>
+
+                  <!-- 4. Excluded -->
+                  <rect x="368" y="238" width="164" height="48" rx="8" fill="#161F34" fill-opacity="0.92" stroke="#91A3BA" stroke-opacity="0.65"></rect>
+                  <circle cx="386" cy="262" r="4.5" fill="#91A3BA"></circle>
+                  <text x="400" y="258" fill="#91A3BA" font-family="Inter, sans-serif" font-size="11" font-weight="700">EXCLUDED</text>
+                  <text x="400" y="273" fill="#A5B3C8" font-family="Inter, sans-serif" font-size="10">Explicitly out of scope</text>
+                </g>
+              </svg>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- REQUEST COMPOSER SECTION -->
+      <section id="composer-section" class="max-w-[1360px] mx-auto px-gutter-md md:px-page-margin py-12 md:py-16 reveal-3">
+        <div class="glass-panel border border-outline rounded-lg p-6 md:p-8 flex flex-col gap-gutter-lg relative overflow-hidden">
+          <!-- Thin illuminated top gradient border -->
+          <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-secondary/60 via-primary/70 to-tertiary/60"></div>
+
+          <!-- Header + Live Character Count -->
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md">
+            <div class="flex flex-col gap-1">
+              <label for="request-input" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">
+                Client request composer
+              </label>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">
+                Paste an email, Slack message, or discovery note to extract evidence-backed scope.
+              </p>
+            </div>
+            <span data-design-text-token="mono-md" id="char-counter" class="font-mono text-mono-md text-on-surface-variant tabular-nums self-start sm:self-auto">0 / 5000</span>
+          </div>
+
+          <!-- Spacious Textarea -->
+          <div>
+            <textarea id="request-input" rows="5" maxlength="5000" placeholder="Paste your client&#39;s project request here..." class="w-full rounded bg-surface/80 border border-outline p-4 md:p-5 font-body text-body-lg text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/40 resize-y min-h-[160px]"></textarea>
+          </div>
+
+          <!-- Example Request Chips -->
+          <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase mr-1">Examples:</span>
+
+              <button type="button" onclick="loadExample(&#39;Build a modern website quickly.&#39;, this)" class="example-chip inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high border border-outline text-on-surface hover:border-primary/70 font-label text-label-md transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span class="w-1.5 h-1.5 rounded-full bg-primary" aria-hidden="true"></span>
+                <span data-design-text-token="label-md">Vague website request</span>
+              </button>
+
+              <button type="button" onclick="loadExample(&#39;We probably need an e-commerce store, maybe with a blog if budget allows, ideally by next month.&#39;, this)" class="example-chip inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high border border-outline text-on-surface hover:border-unclear/70 font-label text-label-md transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-unclear">
+                <span class="w-1.5 h-1.5 rounded-full bg-unclear" aria-hidden="true"></span>
+                <span data-design-text-token="label-md">Hedged requirement</span>
+              </button>
+
+              <button type="button" onclick="loadExample(&#39;Create a B2B product landing page for our analytics tool. Do not include user login, pricing tables, or a chatbot.&#39;, this)" class="example-chip inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high border border-outline text-on-surface hover:border-excluded/70 font-label text-label-md transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-excluded">
+                <span class="w-1.5 h-1.5 rounded-full bg-excluded" aria-hidden="true"></span>
+                <span data-design-text-token="label-md">Explicit exclusion</span>
+              </button>
+            </div>
+
+            <button type="button" onclick="clearComposer()" class="font-label text-label-md text-on-surface-variant hover:text-on-surface transition duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+              <span data-design-text-token="label-md">Clear</span>
+            </button>
+          </div>
+
+          <!-- Loading State Panel -->
+          <div id="loading-panel" hidden class="bg-surface-container-high/90 border border-primary/40 rounded p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-4">
+              <div class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-[20px] text-primary animate-spin" aria-hidden="true">progress_activity</span>
+                <span data-design-text-token="title-md" id="loading-stage-text" class="font-title text-title-md text-on-surface">01 — Parsing request wording...</span>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums" id="loading-pct">35%</span>
+            </div>
+            <div class="w-full h-1.5 bg-surface rounded-full overflow-hidden">
+              <div id="loading-bar" class="h-full bg-gradient-to-r from-secondary via-tertiary to-primary transition-all duration-300" style="width: 35%;"></div>
+            </div>
+            <div id="loading-ready-link" hidden class="pt-1 flex justify-end">
+              <a href="../analysis-workspace/AnalysisWorkspace.html" class="inline-flex items-center gap-1.5 font-label text-label-md text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+                <span data-design-text-token="label-md">Open Analysis Workspace</span>
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Privacy Note & Prominent Generate Brief CTA -->
+          <div class="pt-4 border-t border-outline-variant flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
+            <div class="flex items-start md:items-center gap-2 text-on-surface-variant">
+              <span class="material-symbols-outlined text-[18px] text-primary shrink-0 mt-0.5 md:mt-0" aria-hidden="true">shield_lock</span>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">
+                Do not paste confidential client data. Text is processed for this session and not stored.
+              </p>
+            </div>
+
+            <button type="button" id="generate-btn" onclick="startAnalysis()" class="inline-flex items-center justify-center gap-2 px-7 py-3 rounded bg-gradient-to-r from-primary to-tertiary text-on-primary font-label text-label-lg transition duration-state-change ease-state-change hover:opacity-95 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface shrink-0">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">auto_awesome</span>
+              <span data-design-text-token="label-lg">Generate brief</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- HOW IT WORKS (Restrained 3-Step Strip) -->
+      <section id="how-it-works" class="max-w-[1360px] mx-auto px-gutter-md md:px-page-margin pb-16">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-xl">
+          <div class="border-t border-outline pt-5 flex flex-col gap-2">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">01 · UNDERSTAND</span>
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Separate fact from adjectives</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant text-pretty">
+              Extracts concrete deliverables while flagging subjective words like &#34;modern&#34; or &#34;quickly&#34; for clarification.
+            </p>
+          </div>
+          <div class="border-t border-outline pt-5 flex flex-col gap-2">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-unclear">02 · VERIFY</span>
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Link every claim to a quote</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant text-pretty">
+              Click any highlighted phrase in the client&#39;s original wording to inspect its classification and reasoning.
+            </p>
+          </div>
+          <div class="border-t border-outline pt-5 flex flex-col gap-2">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary">03 · ALIGN</span>
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Send prioritized P1/P2 questions</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant text-pretty">
+              Lock in agreed scope, keep missing fields marked To be confirmed, and resolve blockers before quoting.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+  </div>
+
+  <script>
+    const textarea = document.getElementById('request-input');
+    const counter = document.getElementById('char-counter');
+    const loadingPanel = document.getElementById('loading-panel');
+    const loadingStageText = document.getElementById('loading-stage-text');
+    const loadingPct = document.getElementById('loading-pct');
+    const loadingBar = document.getElementById('loading-bar');
+
+    function updateCounter() {
+      counter.textContent = `${textarea.value.length} / 5000`;
+    }
+    textarea.addEventListener('input', updateCounter);
+
+    function loadExample(text, chipEl) {
+      textarea.value = text;
+      updateCounter();
+      document.querySelectorAll('.example-chip').forEach(el => {
+        el.classList.remove('border-primary', 'ring-1', 'ring-primary/50');
+      });
+      if (chipEl) {
+        chipEl.classList.add('border-primary', 'ring-1', 'ring-primary/50');
+      }
+      textarea.focus();
+    }
+
+    function clearComposer() {
+      textarea.value = '';
+      updateCounter();
+      document.querySelectorAll('.example-chip').forEach(el => {
+        el.classList.remove('border-primary', 'ring-1', 'ring-primary/50');
+      });
+      loadingPanel.hidden = true;
+    }
+
+    function startAnalysis() {
+      if (!textarea.value.trim()) {
+        loadExample('Build a modern website quickly.', document.querySelector('.example-chip'));
+      }
+      loadingPanel.hidden = false;
+      loadingStageText.textContent = '01 — Parsing request wording...';
+      loadingPct.textContent = '35%';
+      loadingBar.style.width = '35%';
+
+      setTimeout(() => {
+        loadingStageText.textContent = '02 — Verifying evidence & missing decisions...';
+        loadingPct.textContent = '72%';
+        loadingBar.style.width = '72%';
+      }, 450);
+
+      setTimeout(() => {
+        loadingStageText.textContent = '03 — Brief ready for review.';
+        loadingPct.textContent = '100%';
+        loadingBar.style.width = '100%';
+        const readyLink = document.getElementById('loading-ready-link');
+        if (readyLink) readyLink.hidden = false;
+      }, 900);
+    }
+  </script>
+
+
+</body></html>
