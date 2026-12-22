@@ -361,8 +361,8 @@ export default function App() {
         {/* Interactive showcase sections */}
         {!analysis && <PipelineShowcase onQuickTry={handleQuickTry} />}
         <PainPoints />
-        <HowItWorks />
         <FeatureBento />
+        <HowItWorks />
         <AutomationStack />
         <PersonaAndComparison />
         <FooterAndFaq
