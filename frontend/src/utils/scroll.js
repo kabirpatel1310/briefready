@@ -163,7 +163,7 @@ export function scrollToComposer() {
 }
 
 export function scrollToHeroTop() {
-  const pill = document.getElementById("hero-pill");
+  const heroBox = document.getElementById("hero-box");
   const input = document.getElementById("client-request-input");
   const focusInput = () => {
     if (input && typeof input.focus === "function") {
@@ -171,7 +171,7 @@ export function scrollToHeroTop() {
     }
   };
 
-  if (!pill || typeof window === "undefined") {
+  if (!heroBox || typeof window === "undefined") {
     window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" });
     focusInput();
     return;
@@ -185,8 +185,8 @@ export function scrollToHeroTop() {
   const getHeroTargetY = () => {
     const header = document.querySelector("header");
     const headerHeight = header ? header.getBoundingClientRect().height : 0;
-    const pillTop = pill.getBoundingClientRect().top + window.scrollY;
-    return Math.max(0, pillTop - headerHeight - 32);
+    const boxTop = heroBox.getBoundingClientRect().top + window.scrollY;
+    return Math.max(0, boxTop - headerHeight - 24);
   };
 
   const finalTop = getHeroTargetY();

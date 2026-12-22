@@ -62,7 +62,10 @@ export default function InputPanel({
 
   return (
     <section id="hero-section" className="no-print relative mx-auto max-w-[1380px] px-3 pb-10 pt-4 sm:px-6 sm:pt-6">
-      <div className="instantly-hero-gradient relative overflow-hidden rounded-[24px] px-4 pb-10 pt-10 shadow-[0_24px_65px_rgba(8,118,237,0.2)] sm:px-8 sm:pt-14">
+      <div
+        id="hero-box"
+        className="instantly-hero-gradient relative scroll-mt-[94px] overflow-hidden rounded-[24px] px-4 pb-10 pt-10 shadow-[0_24px_65px_rgba(8,118,237,0.2)] sm:px-8 sm:pt-14"
+      >
         <AnimatedBlueBg />
 
         <div className="relative z-10 mx-auto max-w-4xl">
@@ -87,9 +90,7 @@ export default function InputPanel({
               The brief tool that{" "}
               <span className="inline-flex items-center gap-2">
                 finds facts
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#0A0A0A] shadow-md sm:h-12 sm:w-12">
-                  <BarChart3 className="h-5 w-5 sm:h-7 sm:w-7" aria-hidden="true" />
-                </span>
+                <BarChart3 className="h-5 w-5 shrink-0 text-[#0A0A0A] sm:h-7 sm:w-7" aria-hidden="true" />
               </span>{" "}
               and <span className="text-[#0A0A0A]">closes the gaps.</span>
             </motion.h1>
