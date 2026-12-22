@@ -89,14 +89,19 @@ export default function InputPanel({
               className="mx-auto mt-5 max-w-3xl text-4xl font-extrabold tracking-tight text-[#FFFFFF] sm:text-6xl sm:leading-[1.06]"
             >
               The brief tool that{" "}
-              <span className="inline-flex items-center gap-2.5 sm:gap-3">
-                finds facts
-                <BarChart3
-                  className="-mt-[0.06em] h-[0.72em] w-[0.72em] shrink-0 text-[#0A0A0A]"
-                  strokeWidth={2.5}
-                  aria-hidden="true"
-                />
-              </span>{" "}
+              finds facts
+              <BarChart3
+                className="inline text-[#0A0A0A]"
+                style={{
+                  width: "0.78em",
+                  height: "0.78em",
+                  verticalAlign: "-0.08em",
+                  marginLeft: "0.18em",
+                  marginRight: "0.18em",
+                }}
+                strokeWidth={2.5}
+                aria-hidden="true"
+              />
               and <span className="text-[#0A0A0A]">closes the gaps.</span>
             </motion.h1>
 
