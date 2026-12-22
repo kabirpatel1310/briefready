@@ -63,7 +63,7 @@ export default function AnalysisTabs({
 
   if (totalItems === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-5 text-center text-sm text-slate-600">
+      <div className="rounded-[20px] border border-dashed border-[#C3C6D7] bg-[#F7F9FC] p-6 text-center text-sm text-[#434655]">
         No items in the analysis yet.
       </div>
     );
@@ -73,13 +73,13 @@ export default function AnalysisTabs({
   const activeMeta = TAB_CONFIG.find((t) => t.id === activeTab) || TAB_CONFIG[0];
 
   return (
-    <div className="space-y-4">
-      {/* Dark strip ensures the 3px white selected outline + offset is visible on all 4 tabs, including black Excluded */}
-      <div className="overflow-x-auto rounded-2xl bg-slate-900 p-2.5 sm:p-3">
+    <div className="space-y-5">
+      {/* Category-coloured pill tab bar */}
+      <div className="overflow-x-auto rounded-[18px] border border-[#E2E8F0] bg-[#F8FAFC] p-2">
         <div
           role="tablist"
           aria-label="Analysis categories"
-          className="inline-flex min-w-full items-center gap-2.5 sm:flex sm:flex-wrap"
+          className="inline-flex min-w-full items-center gap-2 sm:flex sm:flex-wrap"
         >
           {TAB_CONFIG.map((tab, idx) => {
             const count = itemsByTab[tab.id].length;
@@ -102,20 +102,21 @@ export default function AnalysisTabs({
                 onClick={() => onSelectTab(tab.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
                 style={{
-                  backgroundColor: style.bg,
-                  color: style.text,
-                  border: style.border,
-                  outline: isSelected ? "3px solid #FFFFFF" : "none",
-                  outlineOffset: isSelected ? "2px" : "0px",
+                  backgroundColor: isSelected ? style.bgVar : "#FFFFFF",
+                  color: isSelected ? style.inkVar : style.bgVar,
+                  border: `1.5px solid ${style.bgVar}`,
                 }}
-                className="relative inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-bold transition-transform hover:brightness-105 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white"
+                className={`inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
+                  isSelected ? "shadow-sm" : "hover:opacity-90"
+                }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{tab.label}</span>
                 <span
                   style={{
-                    backgroundColor: style.chipBg,
-                    color: style.chipText,
+                    backgroundColor: isSelected ? style.chipBg : "#FFFFFF",
+                    color: isSelected ? style.inkVar : style.bgVar,
+                    border: isSelected ? "none" : `1.5px solid ${style.bgVar}`,
                   }}
                   className="rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums"
                 >
@@ -136,11 +137,11 @@ export default function AnalysisTabs({
         className="focus:outline-none"
       >
         {activeItems.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 p-4 text-sm text-slate-600">
+          <p className="rounded-[20px] border border-dashed border-[#C3C6D7] bg-[#F7F9FC] p-5 text-sm text-[#434655]">
             No {activeMeta.label.toLowerCase()} items in this analysis.
           </p>
         ) : activeTab === "missing" ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {missing.map((m, idx) => (
               <ClaimCard
                 key={`${m.topic}-${idx}`}
@@ -157,7 +158,7 @@ export default function AnalysisTabs({
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {activeItems.map((item) => (
               <ClaimCard
                 key={item.id}

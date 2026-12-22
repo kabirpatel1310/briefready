@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { User } from "lucide-react";
 import { analyze, getExamples } from "./api";
 import AutomationStack from "./components/AutomationStack";
+import BrandLogo from "./components/BrandLogo";
 import BriefEditor from "./components/BriefEditor";
 import ClarificationQuestions from "./components/ClarificationQuestions";
 import ErrorBanner from "./components/ErrorBanner";
@@ -383,15 +384,8 @@ export default function App() {
       {/* Sticky header: left logo, centred menu pill, right Sign in */}
       <header className="no-print sticky top-0 z-30 border-b border-[#0f0f0f]/8 bg-[#fbfbfc]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:gap-4">
-          <a href="#top" className="order-1 flex shrink-0 items-center gap-2.5 lg:justify-self-start">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0281ff] text-xs font-extrabold text-white shadow-[0_6px_18px_rgba(2,129,255,0.28)]">
-              <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current" aria-hidden="true">
-                <path d="M13 2L4.5 13.5h6L9 22l9.5-11.5h-6L13 2z" />
-              </svg>
-            </span>
-            <span className="text-sm font-extrabold tracking-tight text-[#0a0a0a]">
-              BriefReady
-            </span>
+          <a href="#top" className="order-1 flex shrink-0 items-center lg:justify-self-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed] rounded-lg">
+            <BrandLogo size="md" />
           </a>
 
           <div ref={signInContainerRef} className="relative order-2 flex shrink-0 items-center gap-2 lg:order-3 lg:justify-self-end">

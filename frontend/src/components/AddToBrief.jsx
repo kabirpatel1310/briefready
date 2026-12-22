@@ -251,33 +251,34 @@ export default function AddToBrief({
       id={panelId}
       hidden={!isOpen}
       onKeyDown={handleKeyDown}
-      className="no-print mt-6 border-t border-slate-200 pt-6"
+      className="no-print mt-6"
     >
-      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
-        <h3 className="text-base font-bold tracking-tight text-slate-950 sm:text-lg">
+      {/* Single white card: 1px #E2E8F0 border, 20px radius, 24px padding */}
+      <div className="rounded-[20px] border border-[#E2E8F0] bg-white p-6">
+        <h3 className="text-base font-semibold tracking-tight text-[#191B23] sm:text-lg">
           Add more to this brief
         </h3>
-        <p className="mt-1 text-xs text-slate-600">
+        <p className="mt-1 text-xs text-[#64748B]">
           Add a feature, exclude something, or change an answer. The brief updates.
         </p>
 
-        {/* Quick-fill buttons */}
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        {/* Quick-fill chips in one row */}
+        <div className="mt-3 flex flex-wrap gap-2">
           {QUICK_FILLS.map((qf) => (
             <button
               key={qf.label}
               type="button"
               disabled={loading || Boolean(resolvingKey)}
               onClick={() => applyQuickFill(qf)}
-              className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:border-blue-300 hover:text-blue-700 disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+              className="cursor-pointer rounded-full border border-[#E2E8F0] bg-white px-3 py-1 text-xs font-medium text-[#191B23] transition hover:border-[#2563EB]/50 hover:text-[#2563EB] disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
             >
               {qf.label}
             </button>
           ))}
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-          {/* Dynamic entry rows (up to 5) */}
+        <form onSubmit={handleSubmit} className="mt-4">
+          {/* Entry rows: light #F8FAFC strips, 12px radius, 12px gap, no borders between rows */}
           <div className="space-y-3">
             {rows.map((row, idx) => {
               const kindId = `add-more-kind-${row.id}`;
@@ -286,12 +287,12 @@ export default function AddToBrief({
               return (
                 <div
                   key={row.id}
-                  className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white/80 p-3 md:flex-row md:items-end"
+                  className="flex flex-col gap-3 rounded-[12px] bg-[#F8FAFC] p-3 md:flex-row md:items-end"
                 >
                   <div className="md:w-64 md:shrink-0">
                     <label
                       htmlFor={kindId}
-                      className="mb-1 block text-xs font-semibold text-slate-700"
+                      className="mb-1 block text-xs font-semibold text-[#191B23]"
                     >
                       What do you want to add?
                     </label>
@@ -301,7 +302,7 @@ export default function AddToBrief({
                       value={row.kind}
                       onChange={(e) => updateRow(row.id, { kind: e.target.value })}
                       disabled={loading || Boolean(resolvingKey)}
-                      className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                      className="min-h-[44px] w-full rounded-[10px] border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#191B23] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15"
                     >
                       {KIND_OPTIONS.map((opt) => (
                         <option key={opt.id} value={opt.id}>
@@ -315,16 +316,18 @@ export default function AddToBrief({
                     <div className="mb-1 flex items-center justify-between gap-2">
                       <label
                         htmlFor={detailsId}
-                        className="text-xs font-semibold text-slate-700"
+                        className="text-xs font-semibold text-[#191B23]"
                       >
                         Details
                       </label>
                       <span
-                        className={`text-[11px] font-medium tabular-nums ${
-                          row.details.length >= MAX_DETAILS_CHARS
-                            ? "text-rose-600"
-                            : "text-slate-400"
-                        }`}
+                        style={{
+                          color:
+                            row.details.length >= MAX_DETAILS_CHARS
+                              ? "var(--cat-missing)"
+                              : "#64748B",
+                        }}
+                        className="font-mono text-[11px] font-medium tabular-nums"
                       >
                         {row.details.length} / {MAX_DETAILS_CHARS}
                       </span>
@@ -337,7 +340,7 @@ export default function AddToBrief({
                       onChange={(e) => updateRow(row.id, { details: e.target.value })}
                       disabled={loading || Boolean(resolvingKey)}
                       placeholder="e.g. online payments, product search, deadline 1 Jan"
-                      className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                      className="min-h-[44px] w-full rounded-[10px] border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm text-[#191B23] placeholder:text-[#64748B]/70 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15"
                     />
                   </div>
 
@@ -347,7 +350,7 @@ export default function AddToBrief({
                       onClick={() => removeRow(row.id)}
                       disabled={loading || Boolean(resolvingKey)}
                       aria-label="Remove this addition"
-                      className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-slate-600 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 md:w-[44px] md:shrink-0"
+                      className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-[10px] bg-white px-3 text-[#64748B] transition hover:text-[#111827] disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] md:w-[44px] md:shrink-0"
                     >
                       <X className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -357,30 +360,33 @@ export default function AddToBrief({
             })}
           </div>
 
-          {/* + Add another row control */}
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={addRow}
-              disabled={atMaxRows || loading || Boolean(resolvingKey)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-800 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Add another</span>
-            </button>
-            {atMaxRows && (
-              <span className="text-xs font-medium text-slate-600">
-                Up to 5 additions at a time.
-              </span>
-            )}
-          </div>
+          {/* Actions row: LEFT = "+ Add another" ghost button, RIGHT = "Update brief" solid black button */}
+          <div className="mt-4 flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={addRow}
+                disabled={atMaxRows || loading || Boolean(resolvingKey)}
+                className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full bg-transparent px-3 py-1.5 text-xs font-semibold text-[#191B23] transition hover:bg-[#F8FAFC] hover:text-[#2563EB] disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Add another</span>
+              </button>
+              {atMaxRows && (
+                <span className="text-xs font-medium text-[#64748B]">
+                  Up to 5 additions at a time.
+                </span>
+              )}
+            </div>
 
-          {/* Footer row: LEFT = "Add to brief" button, RIGHT = status / error */}
-          <div className="flex flex-col gap-2 border-t border-slate-200/80 pt-3 md:flex-row md:items-center md:justify-between">
             <button
               type="submit"
               disabled={!canSubmit}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-slate-950 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 md:shrink-0"
+              style={{
+                backgroundColor: "var(--cat-excluded)",
+                color: "var(--cat-excluded-ink)",
+              }}
+              className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-2 text-xs font-semibold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] md:w-auto md:shrink-0"
             >
               {loading ? (
                 <>
@@ -388,25 +394,27 @@ export default function AddToBrief({
                   <span>Updating...</span>
                 </>
               ) : (
-                <>
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Add to brief</span>
-                </>
+                <span>Update brief</span>
               )}
             </button>
+          </div>
 
-            <div className="min-h-[1.25rem] md:text-right">
-              {error && (
-                <p role="alert" className="text-xs font-semibold text-rose-700">
-                  {error}
-                </p>
-              )}
-              {!error && displayedStatus && (
-                <p aria-live="polite" className="text-xs font-semibold text-blue-800">
-                  {displayedStatus}
-                </p>
-              )}
-            </div>
+          {/* Status line directly below the actions row, left-aligned */}
+          <div className="mt-2 min-h-[1.25rem] text-left">
+            {error && (
+              <p
+                role="alert"
+                style={{ color: "var(--cat-missing)" }}
+                className="text-xs font-semibold"
+              >
+                {error}
+              </p>
+            )}
+            {!error && displayedStatus && (
+              <p aria-live="polite" className="text-xs font-medium text-[#64748B]">
+                {displayedStatus}
+              </p>
+            )}
           </div>
         </form>
 
@@ -414,23 +422,31 @@ export default function AddToBrief({
         {confirmReplaceOpen && (
           <div
             role="alert"
-            className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950"
+            style={{
+              backgroundColor: "var(--cat-unclear)",
+              color: "var(--cat-unclear-ink)",
+            }}
+            className="mt-4 rounded-[12px] p-4 text-xs"
           >
             <p className="font-semibold">
               Adding will replace your manual edits to the brief fields. Continue?
             </p>
-            <div className="mt-2.5 flex flex-wrap gap-2">
+            <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={executeAdd}
-                className="min-h-[36px] rounded-full bg-slate-950 px-4 py-1.5 font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-blue-600"
+                style={{
+                  backgroundColor: "var(--cat-excluded)",
+                  color: "var(--cat-excluded-ink)",
+                }}
+                className="min-h-[36px] cursor-pointer rounded-full px-4 py-1.5 font-semibold hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[#2563EB]"
               >
                 Replace my edits
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmReplaceOpen(false)}
-                className="min-h-[36px] rounded-full border border-slate-300 bg-white px-4 py-1.5 font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-600"
+                className="min-h-[36px] cursor-pointer rounded-full border border-[#111827]/20 bg-white px-4 py-1.5 font-semibold text-[#111827] hover:bg-[#F8FAFC] focus-visible:outline-2 focus-visible:outline-[#2563EB]"
               >
                 Cancel
               </button>
@@ -438,11 +454,11 @@ export default function AddToBrief({
           </div>
         )}
 
-        {/* Detected change cards (plain text, identical-value conflicts filtered out, zero animation) */}
+        {/* Detected change cards */}
         <div aria-live="polite">
           {changes.length > 0 && (
-            <div className="mt-5 space-y-3 border-t border-slate-200 pt-4">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+            <div className="mt-5 space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
                 Detected changes ({changes.length})
               </h4>
 

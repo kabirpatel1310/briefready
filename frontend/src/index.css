@@ -1,5 +1,16 @@
 @import "tailwindcss";
 
+:root {
+  --cat-confirmed: #15803D;      /* green */
+  --cat-confirmed-ink: #FFFFFF;
+  --cat-unclear: #FACC15;        /* yellow */
+  --cat-unclear-ink: #111827;
+  --cat-missing: #B91C1C;        /* red */
+  --cat-missing-ink: #FFFFFF;
+  --cat-excluded: #0A0A0A;       /* black */
+  --cat-excluded-ink: #FFFFFF;
+}
+
 @font-face {
   font-family: "Averta";
   src: url("https://assets.21st.dev/42nd/studio/863188238c0ed3cbf29c473c9fc36ea884b37c87f700bf944405b36af425557b/assets/regular.woff") format("woff");
@@ -205,6 +216,84 @@
 .instantly-liquid-btn:hover:not(:disabled) .button-fill,
 .instantly-liquid-btn:focus-visible:not(:disabled) .button-fill {
   height: 165%;
+}
+
+/* Stitch redesign ambient gradient banner & luminous orbs */
+@layer components {
+  .stitch-blue-banner {
+    position: relative;
+    overflow: hidden;
+    background-color: #075985;
+    background-image: linear-gradient(135deg, #04395e 0%, #075985 48%, #2563eb 100%);
+  }
+}
+
+@keyframes stitchOrbFloatA {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.4;
+  }
+  50% {
+    transform: translate3d(14px, -10px, 0) scale(1.06);
+    opacity: 0.52;
+  }
+}
+
+@keyframes stitchOrbFloatB {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(-12px, 12px, 0) scale(1.08);
+    opacity: 0.46;
+  }
+}
+
+.stitch-orb-a {
+  animation: stitchOrbFloatA 12s ease-in-out infinite;
+}
+
+.stitch-orb-b {
+  animation: stitchOrbFloatB 15s ease-in-out infinite;
+}
+
+@keyframes compareHandlePulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+}
+
+.compare-after-layer {
+  clip-path: inset(0 calc(100% - var(--split, 50%)) 0 0);
+}
+
+.compare-after-layer.is-animating,
+.compare-divider.is-animating {
+  transition:
+    clip-path 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.compare-handle-ring {
+  animation: compareHandlePulse 2.6s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stitch-orb-a,
+  .stitch-orb-b,
+  .compare-handle-ring {
+    animation: none;
+  }
+  .compare-after-layer.is-animating,
+  .compare-divider.is-animating {
+    transition: none;
+  }
 }
 
 /* Print CSS (K9): hide all chrome except approved brief & questions */

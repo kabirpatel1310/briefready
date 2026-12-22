@@ -85,12 +85,17 @@ export default function InputPanel({
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+              style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 800 }}
               className="mx-auto mt-5 max-w-3xl text-4xl font-extrabold tracking-tight text-[#FFFFFF] sm:text-6xl sm:leading-[1.06]"
             >
               The brief tool that{" "}
-              <span className="inline-flex items-center gap-2">
+              <span className="inline-flex items-center gap-2.5 sm:gap-3">
                 finds facts
-                <BarChart3 className="h-5 w-5 shrink-0 text-[#0A0A0A] sm:h-7 sm:w-7" aria-hidden="true" />
+                <BarChart3
+                  className="-mt-[0.06em] h-[0.72em] w-[0.72em] shrink-0 text-[#0A0A0A]"
+                  strokeWidth={2.5}
+                  aria-hidden="true"
+                />
               </span>{" "}
               and <span className="text-[#0A0A0A]">closes the gaps.</span>
             </motion.h1>

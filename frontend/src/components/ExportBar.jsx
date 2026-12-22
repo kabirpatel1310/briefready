@@ -115,36 +115,51 @@ export default function ExportBar({ brief, questions, approved }) {
   return (
     <section
       aria-labelledby="export-heading"
-      className={`instantly-teal-panel no-print animate-fade-slide-up rounded-2xl border p-5 text-white sm:p-7 ${
-        approved
-          ? "border-white/20 shadow-[0_14px_40px_rgba(13,75,94,0.28)]"
-          : "border-white/15"
-      }`}
+      className="stitch-blue-banner no-print animate-fade-slide-up rounded-[24px] p-6 text-white shadow-[0_16px_42px_rgba(4,57,94,0.2)] sm:p-8"
     >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+      <div
+        aria-hidden="true"
+        className="stitch-orb-a pointer-events-none absolute -right-12 -top-16 h-60 w-60 rounded-full bg-[#60A5FA]/40 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="stitch-orb-b pointer-events-none absolute -bottom-16 left-12 h-52 w-52 rounded-full bg-[#3B82F6]/35 blur-3xl"
+      />
+
+      <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+        <div className="max-w-lg">
           <span
-            className={`rounded-full px-3 py-0.5 text-xs font-semibold ${
-              approved ? "bg-white/15 text-blue-50" : "bg-amber-100 text-amber-900"
+            className={`inline-flex rounded-full px-3 py-0.5 text-xs font-semibold ${
+              approved
+                ? "border border-white/30 bg-white/15 text-white backdrop-blur-xs"
+                : "border border-[#FCD34D] bg-[#FFFBEB] text-[#92400E]"
             }`}
           >
             {approved ? "Export & Share" : "DRAFT - approve brief to enable export"}
           </span>
-          <h2 id="export-heading" tabIndex={-1} className="mt-2 text-xl font-bold tracking-tight focus:outline-none sm:text-2xl">
+          <h2
+            id="export-heading"
+            tabIndex={-1}
+            className="mt-3 text-2xl font-extrabold leading-tight tracking-tight text-white focus:outline-none sm:text-3xl"
+          >
             {approved
               ? "Brief approved. Ready to export or share."
               : "Export stays locked until the brief is approved."}
           </h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5 lg:max-w-md lg:justify-start">
           <button
             type="button"
             disabled={!approved}
             onClick={handleCopyMd}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-slate-900 shadow-sm transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-white"
+            className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#191B23] shadow-sm transition hover:bg-[#EFF6FF] disabled:cursor-not-allowed disabled:bg-white/80 disabled:text-[#475063] disabled:opacity-65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
-            {copiedMd ? <Check className="h-3.5 w-3.5 text-teal-600" /> : <ClipboardCopy className="h-3.5 w-3.5" />}
+            {copiedMd ? (
+              <Check className="h-3.5 w-3.5 text-[#059669]" aria-hidden="true" />
+            ) : (
+              <ClipboardCopy className="h-3.5 w-3.5 text-[#2563EB]" aria-hidden="true" />
+            )}
             <span>{copiedMd ? "Copied .md" : "Copy Markdown"}</span>
           </button>
 
@@ -152,13 +167,9 @@ export default function ExportBar({ brief, questions, approved }) {
             type="button"
             disabled={!approved}
             onClick={handleDownloadMd}
-            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 ${
-              approved
-                ? "bg-white/15 text-white backdrop-blur-xs hover:bg-white/25 focus-visible:outline-white"
-                : "border border-slate-300 bg-white text-slate-700 focus-visible:outline-blue-600"
-            }`}
+            className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#191B23] shadow-sm transition hover:bg-[#EFF6FF] disabled:cursor-not-allowed disabled:bg-white/80 disabled:text-[#475063] disabled:opacity-65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <Download className="h-3.5 w-3.5 text-[#2563EB]" aria-hidden="true" />
             <span>Download .md</span>
           </button>
 
@@ -166,13 +177,9 @@ export default function ExportBar({ brief, questions, approved }) {
             type="button"
             disabled={!approved}
             onClick={() => approved && window.print()}
-            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 ${
-              approved
-                ? "bg-white/15 text-white backdrop-blur-xs hover:bg-white/25 focus-visible:outline-white"
-                : "border border-slate-300 bg-white text-slate-700 focus-visible:outline-blue-600"
-            }`}
+            className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#191B23] shadow-sm transition hover:bg-[#EFF6FF] disabled:cursor-not-allowed disabled:bg-white/80 disabled:text-[#475063] disabled:opacity-65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
-            <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+            <Printer className="h-3.5 w-3.5 text-[#2563EB]" aria-hidden="true" />
             <span>Print / PDF</span>
           </button>
 
@@ -180,16 +187,16 @@ export default function ExportBar({ brief, questions, approved }) {
             type="button"
             disabled={!approved}
             onClick={handleGenerateShareLink}
-            className="inline-flex items-center gap-1.5 rounded-full bg-slate-950 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-white"
+            className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-full bg-[#0B0D12] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#191B23] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
-            <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <Link2 className="h-3.5 w-3.5 text-[#60A5FA]" aria-hidden="true" />
             <span>{copiedLink ? "Link copied!" : "Create share link"}</span>
           </button>
         </div>
       </div>
 
       {shareUrl && approved && (
-        <div className="mt-4 rounded-xl border border-white/20 bg-slate-950/35 p-3.5 text-xs">
+        <div className="relative z-10 mt-5 rounded-[16px] border border-white/20 bg-[#0B0D12]/35 p-4 text-xs backdrop-blur-sm">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <input
               type="text"
@@ -197,18 +204,18 @@ export default function ExportBar({ brief, questions, approved }) {
               value={shareUrl}
               aria-label="Read-only share link"
               onFocus={(e) => e.target.select()}
-              className="w-full rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 font-mono text-xs text-white"
+              className="w-full rounded-[10px] border border-white/20 bg-white/10 px-3 py-2 font-mono text-xs text-white"
             />
             <a
               href={shareUrl}
               target="_blank"
               rel="noreferrer"
-              className="shrink-0 rounded-full bg-white px-3.5 py-1.5 text-center font-semibold text-slate-900 hover:bg-blue-50"
+              className="shrink-0 rounded-full bg-white px-4 py-2 text-center font-semibold text-[#191B23] hover:bg-[#EFF6FF]"
             >
               Open share view
             </a>
           </div>
-          <p className="mt-2 flex items-center gap-1.5 text-blue-100">
+          <p className="mt-2.5 flex items-center gap-1.5 text-white/90">
             <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>
               The brief is inside the link. Anyone with the link can read it. Nothing is stored on
