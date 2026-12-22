@@ -19,13 +19,16 @@ const MARK_CLASSES = {
 function buildHighlightSegments(text, spans) {
   if (!text) return [{ type: "text", text: "" }];
 
+  // Slice by Unicode code points so indices match Python backend offsets even after emoji
+  const codePoints = Array.from(text);
+
   const valid = [...spans]
     .filter(
       (s) =>
         typeof s.start === "number" &&
         typeof s.end === "number" &&
         s.start >= 0 &&
-        s.end <= text.length &&
+        s.end <= codePoints.length &&
         s.start < s.end
     )
     .sort((a, b) => a.start - b.start || a.end - b.end);
@@ -43,17 +46,17 @@ function buildHighlightSegments(text, spans) {
   let pos = 0;
   for (const item of clean) {
     if (item.start > pos) {
-      segments.push({ type: "text", text: text.slice(pos, item.start) });
+      segments.push({ type: "text", text: codePoints.slice(pos, item.start).join("") });
     }
     segments.push({
       type: "mark",
-      text: text.slice(item.start, item.end),
+      text: codePoints.slice(item.start, item.end).join(""),
       claim: item,
     });
     pos = item.end;
   }
-  if (pos < text.length) {
-    segments.push({ type: "text", text: text.slice(pos) });
+  if (pos < codePoints.length) {
+    segments.push({ type: "text", text: codePoints.slice(pos).join("") });
   }
   return segments;
 }
