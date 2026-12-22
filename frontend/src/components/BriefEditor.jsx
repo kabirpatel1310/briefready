@@ -109,10 +109,10 @@ export default function BriefEditor({
       aria-labelledby="brief-heading"
       className="instantly-shadow animate-fade-slide-up rounded-[24px] border border-[#E2E8F0] bg-white p-5 sm:p-7 print-only-container"
     >
-      {/* Header (badge + heading + deterministic note only) */}
-      <div className="border-b border-[#E2E8F0] pb-5">
+      {/* Header (mesh background: badge + heading + deterministic note only) */}
+      <div className="mesh-panel rounded-[18px] p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="no-print rounded-full border border-[#2563EB]/25 bg-[#F3F3FE] px-3 py-0.5 text-xs font-semibold text-[#2563EB]">
+          <span className="no-print rounded-full border border-white/25 bg-white/15 px-3 py-0.5 text-xs font-semibold text-white">
             02 / Editable Brief
           </span>
           {approved ? (
@@ -141,14 +141,14 @@ export default function BriefEditor({
         </div>
         <h2
           id="brief-heading"
-          className="mt-3 text-2xl font-extrabold tracking-tight text-[#191B23] sm:text-3xl"
+          className="mt-3 text-2xl font-extrabold tracking-tight text-white sm:text-3xl"
         >
           Project brief
         </h2>
         {brief.title && brief.title.toLowerCase() !== "project brief" && (
-          <p className="mt-1 text-sm font-bold text-[#191B23]">{brief.title}</p>
+          <p className="mt-1 text-sm font-bold text-white">{brief.title}</p>
         )}
-        <p className="no-print mt-1 text-xs leading-relaxed text-[#434655] sm:text-[13px]">
+        <p className="no-print mt-1 text-xs leading-relaxed text-white/90 sm:text-[13px]">
           Built deterministically from confirmed claims. Any edit after approval resets to draft.
         </p>
       </div>

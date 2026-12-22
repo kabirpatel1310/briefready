@@ -136,17 +136,9 @@ export default function ClarificationQuestions({
                 key={key}
                 className="overflow-hidden rounded-[24px] border border-[#C3C6D7]/60 bg-white shadow-md transition-shadow focus-within:shadow-lg"
               >
-                {/* Coloured Header Band */}
+                {/* Coloured Mesh Header Band */}
                 <legend className="float-left w-full p-0">
-                  <div className="relative overflow-hidden bg-gradient-to-r from-[#04395E] via-[#075985] to-[#2563EB] px-5 py-4 text-white sm:px-6 sm:py-5">
-                    <div
-                      aria-hidden="true"
-                      className={`pointer-events-none absolute h-36 w-36 rounded-full blur-2xl ${
-                        idx % 2 === 0
-                          ? "stitch-orb-a -right-8 -top-8 bg-[#60A5FA]/30"
-                          : "stitch-orb-b -bottom-8 -left-8 bg-[#3B82F6]/30"
-                      }`}
-                    />
+                  <div className="mesh-panel relative overflow-hidden px-5 py-4 text-white sm:px-6 sm:py-5">
                     <div className="relative z-10 flex flex-col gap-1.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-white px-2.5 py-0.5 font-mono text-xs font-bold text-[#2563EB]">

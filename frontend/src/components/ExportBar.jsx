@@ -115,17 +115,8 @@ export default function ExportBar({ brief, questions, approved }) {
   return (
     <section
       aria-labelledby="export-heading"
-      className="stitch-blue-banner no-print animate-fade-slide-up rounded-[24px] p-6 text-white shadow-[0_16px_42px_rgba(4,57,94,0.2)] sm:p-8"
+      className="mesh-panel no-print animate-fade-slide-up relative overflow-hidden rounded-[24px] p-6 text-white shadow-[0_16px_42px_rgba(10,58,82,0.22)] sm:p-8"
     >
-      <div
-        aria-hidden="true"
-        className="stitch-orb-a pointer-events-none absolute -right-12 -top-16 h-60 w-60 rounded-full bg-[#60A5FA]/40 blur-3xl"
-      />
-      <div
-        aria-hidden="true"
-        className="stitch-orb-b pointer-events-none absolute -bottom-16 left-12 h-52 w-52 rounded-full bg-[#3B82F6]/35 blur-3xl"
-      />
-
       <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="max-w-lg">
           <span

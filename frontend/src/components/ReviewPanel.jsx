@@ -244,17 +244,8 @@ export default function ReviewPanel({
         </div>
       )}
 
-      {/* Blue gradient Analysis header card */}
-      <div className="stitch-blue-banner rounded-[24px] p-6 text-white shadow-[0_14px_38px_rgba(4,57,94,0.18)] sm:p-7">
-        <div
-          aria-hidden="true"
-          className="stitch-orb-a pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full bg-[#60A5FA]/40 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="stitch-orb-b pointer-events-none absolute -bottom-16 left-12 h-48 w-48 rounded-full bg-[#3B82F6]/35 blur-3xl"
-        />
-
+      {/* Static mesh Analysis header card */}
+      <div className="mesh-panel relative overflow-hidden rounded-[24px] p-6 text-white shadow-[0_14px_38px_rgba(10,58,82,0.2)] sm:p-7">
         <div className="relative z-10 flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">

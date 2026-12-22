@@ -255,12 +255,14 @@ export default function AddToBrief({
     >
       {/* Single white card: 1px #E2E8F0 border, 20px radius, 24px padding */}
       <div className="rounded-[20px] border border-[#E2E8F0] bg-white p-6">
-        <h3 className="text-base font-semibold tracking-tight text-[#191B23] sm:text-lg">
-          Add more to this brief
-        </h3>
-        <p className="mt-1 text-xs text-[#64748B]">
-          Add a feature, exclude something, or change an answer. The brief updates.
-        </p>
+        <div className="mesh-panel rounded-[12px] px-4 py-3.5">
+          <h3 className="text-base font-semibold tracking-tight text-white sm:text-lg">
+            Add more to this brief
+          </h3>
+          <p className="mt-1 text-xs text-white/90">
+            Add a feature, exclude something, or change an answer. The brief updates.
+          </p>
+        </div>
 
         {/* Quick-fill chips in one row */}
         <div className="mt-3 flex flex-wrap gap-2">

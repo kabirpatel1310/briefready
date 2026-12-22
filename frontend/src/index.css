@@ -226,6 +226,17 @@
     background-color: #075985;
     background-image: linear-gradient(135deg, #04395e 0%, #075985 48%, #2563eb 100%);
   }
+
+  /* Static mottled mesh background (dark blobs scattered across mid-blue base; light highlight kept in far top-right corner away from text) */
+  .mesh-panel {
+    background:
+      radial-gradient(35% 60% at 12% 18%, #0A3A52 0%, transparent 72%),
+      radial-gradient(40% 60% at 48% 92%, #0B4A6B 0%, transparent 72%),
+      radial-gradient(30% 55% at 6% 70%, #0E4F78 0%, transparent 75%),
+      radial-gradient(28% 42% at 95% 8%, #3D9BEE 0%, transparent 68%),
+      #1B6FC4;
+    color: #FFFFFF;
+  }
 }
 
 @keyframes stitchOrbFloatA {
