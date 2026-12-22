@@ -52,14 +52,14 @@ export default function HowItWorks() {
       ref={trackRef}
       aria-labelledby="how-it-works-heading"
       style={{ overflowAnchor: "none" }}
-      className="no-print relative mx-auto max-w-6xl scroll-mt-[94px] px-4 pb-14 pt-0 sm:px-6 md:h-[265vh] md:pb-16 md:pt-0"
+      className="no-print relative mx-auto max-w-6xl scroll-mt-[94px] px-4 py-12 sm:px-6 md:h-[175vh] md:py-16"
     >
       <div className="section-aura flex flex-col justify-start pb-2 pt-0 md:sticky md:top-[94px]">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0.92, y: 12 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.3 }}
-          transition={{ duration: 0.55 }}
+          viewport={{ once: true, amount: "some" }}
+          transition={{ duration: 0.4 }}
           className="text-center"
         >
           <span data-section-pill className="inline-flex items-center gap-1.5 rounded-full border border-[#4580f7]/30 bg-white px-3.5 py-1 text-xs font-semibold text-[#0876ed] shadow-2xs">
@@ -136,13 +136,12 @@ export default function HowItWorks() {
 
           <div className="lg:col-span-7">
             <div className="instantly-teal-panel rounded-[24px] p-4 shadow-[0_24px_60px_rgba(13,75,94,0.2)] sm:p-5">
-              <AnimatePresence mode="wait">
+              <AnimatePresence mode="sync" initial={false}>
                 <motion.div
                   key={active}
-                  initial={{ opacity: 0, y: 18, scale: 0.97 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -18, scale: 0.97 }}
-                  transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                  initial={{ opacity: 0.85, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                   className="rounded-2xl border border-white/60 bg-white p-6 shadow-[0_18px_42px_rgba(4,57,126,0.16)]"
                 >
                   <div className="flex items-center justify-between border-b border-slate-100 pb-4">
@@ -280,28 +279,28 @@ export default function HowItWorks() {
                           title: "Initial request analyzed",
                           sub: "Launch on 15 Jan confirmed",
                           badge: "Confirmed",
-                          cls: "bg-teal-100 text-teal-800",
+                          cls: "bg-[var(--cat-confirmed)] text-[var(--cat-confirmed-ink)]",
                         },
                         {
                           day: "Step 2",
                           title: "P1 Goal question sent",
                           sub: "Clarifies pages, features, timeline",
                           badge: "Ranked",
-                          cls: "bg-[#e6f3ff] text-[#0876ed]",
+                          cls: "bg-[#EEEFFF] text-[#191B23]",
                         },
                         {
                           day: "Step 3",
                           title: "Reply received: 'Need it by 1 Jan'",
                           sub: "Contradiction flagged with both quotes",
                           badge: "Conflict",
-                          cls: "bg-rose-100 text-rose-800",
+                          cls: "bg-[var(--cat-missing)] text-[var(--cat-missing-ink)]",
                         },
                         {
                           day: "Step 4",
                           title: "Resolution chosen & brief exported",
                           sub: "Markdown, print PDF & zero-DB link",
                           badge: "Approved",
-                          cls: "bg-teal-100 text-teal-800",
+                          cls: "bg-[var(--cat-confirmed)] text-[var(--cat-confirmed-ink)]",
                         },
                       ].map((row, idx) => (
                         <motion.div
@@ -309,16 +308,16 @@ export default function HowItWorks() {
                           initial={{ opacity: 0, x: -12 }}
                           animate={{ opacity: 1, x: 0 }}
                           transition={{ duration: 0.3, delay: idx * 0.08 }}
-                          className="flex items-center justify-between gap-3 rounded-xl border border-[#0f0f0f]/8 bg-[#fbfbfc] px-3.5 py-2.5"
+                          className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F7F9FC] px-3.5 py-2.5"
                         >
                           <div className="flex items-center gap-3">
-                            <span className="w-12 text-[11px] font-bold text-[#6d727e]">{row.day}</span>
+                            <span className="w-12 text-[11px] font-bold text-[#434655]">{row.day}</span>
                             <div>
-                              <div className="text-xs font-bold text-[#0a0a0a]">{row.title}</div>
-                              <div className="text-[11px] text-[#6d727e]">{row.sub}</div>
+                              <div className="text-xs font-bold text-[#191B23]">{row.title}</div>
+                              <div className="text-[11px] text-[#434655]">{row.sub}</div>
                             </div>
                           </div>
-                          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${row.cls}`}>
+                          <span className={`inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-semibold ${row.cls}`}>
                             {row.badge}
                           </span>
                         </motion.div>

@@ -81,7 +81,7 @@ export default function ClaimCard({
           <div className="flex flex-wrap items-center gap-2">
             <span
               style={chipStyle}
-              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
+              className="inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold"
             >
               <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{meta.label}</span>
@@ -89,7 +89,7 @@ export default function ClaimCard({
             {item.topic && (
               <span
                 style={chipStyle}
-                className="rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize"
+                className="inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold capitalize"
               >
                 {formatTopic(item.topic)}
               </span>

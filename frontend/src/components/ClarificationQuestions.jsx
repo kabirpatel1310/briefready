@@ -116,7 +116,7 @@ export default function ClarificationQuestions({
 
       <form onSubmit={handleSubmit} className="mt-6">
         {/* Question cards with coloured gradient header band + crisp white answer grid */}
-        <div className="space-y-6 pb-8">
+        <div className="space-y-6 pb-28 sm:pb-24">
           {questions.map((q, idx) => {
             const key = getQuestionKey(q, idx);
             const selectedList = getSelectedArray(answers, key);

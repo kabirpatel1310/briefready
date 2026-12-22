@@ -182,7 +182,7 @@ export default function BriefEditor({
                       backgroundColor: theme.badgeBg,
                       color: theme.badgeInk,
                     }}
-                    className="rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize"
+                    className="inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold capitalize"
                   >
                     {field.status}
                   </span>
