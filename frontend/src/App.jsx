@@ -361,10 +361,6 @@ export default function App() {
     }
   }
 
-  function handleShowSignInNotice() {
-    setSignInNoticeOpen(true);
-  }
-
   function formatBriefText() {
     if (!brief) return "";
     const lines = [brief.title || "Project brief", ""];
@@ -584,12 +580,7 @@ export default function App() {
         <HowItWorks />
         <AutomationStack />
         <PersonaAndComparison />
-        <FooterAndFaq
-          onFocusInput={() => {
-            scrollToHeroTop();
-          }}
-          onOpenAuth={handleShowSignInNotice}
-        />
+        <FooterAndFaq />
       </main>
     </div>
   );
