@@ -30,7 +30,7 @@ export default function FeatureBento() {
   const dashOffset = circumference * (scoreHigh ? 0.2 : 0.6);
 
   return (
-    <section id="features" className="no-print overflow-hidden mx-auto max-w-6xl px-4 py-16 sm:px-6">
+    <section id="features" className="no-print mx-auto max-w-6xl scroll-mt-[94px] overflow-hidden px-4 pb-14 pt-0 sm:px-6 md:pb-16 md:pt-0">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         whileInView={{ opacity: 1, y: 0 }}
@@ -38,7 +38,7 @@ export default function FeatureBento() {
         transition={{ duration: 0.55 }}
         className="text-center"
       >
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white px-3.5 py-1 text-xs font-semibold text-[#6d727e] shadow-2xs">
+        <span data-section-pill className="inline-flex items-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white px-3.5 py-1 text-xs font-semibold text-[#6d727e] shadow-2xs">
           <span className="h-1.5 w-1.5 rounded-full bg-[#0876ed]" />
           One tool. Every scoping check.
         </span>

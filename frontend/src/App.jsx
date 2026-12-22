@@ -17,6 +17,7 @@ import QuestionList from "./components/QuestionList";
 import ReviewPanel from "./components/ReviewPanel";
 import ShareView from "./components/ShareView";
 import mockData from "./mock/exampleResponse.json";
+import { scrollToHeroTop, smoothScrollToElement } from "./utils/scroll";
 
 export default function App() {
   const [hash, setHash] = useState(() => window.location.hash || "");
@@ -28,7 +29,7 @@ export default function App() {
   const [brief, setBrief] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [approved, setApproved] = useState(false);
-  const [activeNav, setActiveNav] = useState("how-it-works-heading");
+  const [activeNav, setActiveNav] = useState("analyze");
   const [signInNoticeOpen, setSignInNoticeOpen] = useState(false);
   const signInContainerRef = useRef(null);
 
@@ -49,6 +50,63 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  // Scroll spy: highlight menu item matching the section currently in view
+  useEffect(() => {
+    if (hash.startsWith("#/share/")) return;
+    if (typeof IntersectionObserver !== "function") return;
+
+    const sectionIds = ["hero-section", "features", "how-it-works-heading", "teams", "faq"];
+    const navKeyFor = (id) => (id === "hero-section" ? "analyze" : id);
+    const observedMap = new Map();
+    const visibleIds = new Set();
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const navId = observedMap.get(entry.target);
+          if (!navId) continue;
+          if (entry.isIntersecting) {
+            visibleIds.add(navId);
+          } else {
+            visibleIds.delete(navId);
+          }
+        }
+
+        if (visibleIds.size > 0) {
+          const match = sectionIds.find((id) => visibleIds.has(id));
+          if (match) setActiveNav(navKeyFor(match));
+        } else if (window.scrollY < 200) {
+          setActiveNav("analyze");
+        }
+      },
+      { rootMargin: "-40% 0px -55% 0px", threshold: 0 }
+    );
+
+    for (const id of sectionIds) {
+      const target = document.getElementById(id);
+      if (!target) continue;
+      const el = id === "how-it-works-heading" ? target.closest("section") || target : target;
+      observedMap.set(el, id);
+      observer.observe(el);
+    }
+
+    const onScrollTop = () => {
+      const featuresEl = document.getElementById("features");
+      if (featuresEl) {
+        const rect = featuresEl.getBoundingClientRect();
+        if (rect.top > window.innerHeight * 0.45) {
+          setActiveNav("analyze");
+        }
+      }
+    };
+    window.addEventListener("scroll", onScrollTop, { passive: true });
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", onScrollTop);
+    };
+  }, [hash, analysis]);
 
   useEffect(() => {
     if (!signInNoticeOpen) return undefined;
@@ -148,10 +206,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#fbfbfc] text-[#0a0a0a]">
-      {/* Floating glassmorphic navbar styled with Instantly.ai palette */}
-      <header className="no-print sticky top-0 z-30 border-b border-[#0f0f0f]/8 bg-[#fbfbfc]/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
-          <a href="#top" className="flex items-center gap-2.5">
+      {/* Sticky header: left logo, centred menu pill, right Sign in */}
+      <header className="no-print sticky top-0 z-30 border-b border-[#0f0f0f]/8 bg-[#fbfbfc]/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:gap-4">
+          <a href="#top" className="order-1 flex shrink-0 items-center gap-2.5 lg:justify-self-start">
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0281ff] text-xs font-extrabold text-white shadow-[0_6px_18px_rgba(2,129,255,0.28)]">
               <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current" aria-hidden="true">
                 <path d="M13 2L4.5 13.5h6L9 22l9.5-11.5h-6L13 2z" />
@@ -162,78 +220,100 @@ export default function App() {
             </span>
           </a>
 
-          <nav
-            aria-label="Primary navigation"
-            className="hidden items-center gap-1 rounded-full border border-[#0f0f0f]/10 bg-white/90 p-1 shadow-[0_4px_16px_rgba(10,10,10,0.03)] md:flex"
-          >
-            {[
-              { id: "features", label: "Features" },
-              { id: "how-it-works-heading", label: "How it works" },
-              { id: "teams", label: "Teams" },
-              { id: "faq", label: "FAQ" },
-              ...(analysis ? [{ id: "review-heading", label: "Workspace" }] : []),
-            ].map((navItem) => {
-              const isSelected = activeNav === navItem.id;
-              return (
-                <a
-                  key={navItem.id}
-                  href={`#${navItem.id}`}
-                  onClick={() => setActiveNav(navItem.id)}
-                  className={`relative rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
-                    isSelected ? "text-white" : "text-[#6d727e] hover:text-[#0a0a0a]"
-                  }`}
-                >
-                  {isSelected && (
-                    <motion.span
-                      layoutId="nav-pill"
-                      transition={{ type: "spring", stiffness: 360, damping: 28 }}
-                      className="absolute inset-0 rounded-full bg-[#0a0a0a] shadow-xs"
-                    />
-                  )}
-                  <span className="relative z-10">{navItem.label}</span>
-                </a>
-              );
-            })}
-          </nav>
-
-          <div className="flex items-center gap-2">
+          <div ref={signInContainerRef} className="relative order-2 flex shrink-0 items-center gap-2 lg:order-3 lg:justify-self-end">
             <button
               type="button"
-              onClick={() => {
-                setRequestText("");
-                setAnalysis(null);
-                setBrief(null);
-                setQuestions([]);
-                setApproved(false);
-                setError("");
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className="instantly-liquid-btn rounded-full px-4 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[#0876ed]"
+              onClick={() => setSignInNoticeOpen((open) => !open)}
+              aria-expanded={signInNoticeOpen}
+              className="relative flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#0f0f0f]/12 bg-white px-3.5 py-1.5 text-xs font-bold text-[#0a0a0a] shadow-2xs transition hover:border-[#4580f7]/45 hover:bg-[#4580f7]/5 focus-visible:outline-2 focus-visible:outline-[#0876ed] lg:min-h-0"
             >
-              <span className="button-fill" aria-hidden="true" />
-              <span className="btn-label">New brief</span>
+              <User className="h-4 w-4 text-[#0a0a0a]" aria-hidden="true" />
+              <span>Sign in</span>
             </button>
 
-            <div ref={signInContainerRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setSignInNoticeOpen((open) => !open)}
-                aria-expanded={signInNoticeOpen}
-                className="relative flex h-9 items-center gap-1.5 rounded-full border border-[#0f0f0f]/12 bg-white px-2.5 text-xs font-bold text-[#0a0a0a] shadow-2xs transition hover:border-[#4580f7]/45 hover:bg-[#4580f7]/5 focus-visible:outline-2 focus-visible:outline-[#0876ed]"
+            {signInNoticeOpen && (
+              <div
+                role="status"
+                className="absolute right-0 top-full z-40 mt-2 w-56 rounded-xl border border-[#0f0f0f]/10 bg-white px-3 py-2 text-xs font-semibold text-[#0a0a0a] shadow-lg"
               >
-                <User className="h-4 w-4 text-[#0a0a0a]" aria-hidden="true" />
-                <span className="hidden sm:inline">Log in</span>
-              </button>
+                Sign-in is not part of this demo yet.
+              </div>
+            )}
+          </div>
 
-              {signInNoticeOpen && (
-                <div
-                  role="status"
-                  className="absolute right-0 top-full z-40 mt-2 w-56 rounded-xl border border-[#0f0f0f]/10 bg-white px-3 py-2 text-xs font-semibold text-[#0a0a0a] shadow-lg"
-                >
-                  Sign-in is not part of this demo yet.
-                </div>
-              )}
-            </div>
+          <div className="order-3 w-full max-w-full overflow-x-auto lg:order-2 lg:w-auto lg:justify-self-center">
+            <nav
+              aria-label="Primary navigation"
+              className="inline-flex min-w-full items-center gap-1 rounded-full border border-[#0f0f0f]/10 bg-white/90 p-1 shadow-[0_4px_16px_rgba(10,10,10,0.03)] lg:min-w-0"
+            >
+              {(() => {
+                const isAnalyzeSelected = activeNav === "analyze";
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveNav("analyze");
+                      scrollToHeroTop();
+                    }}
+                    className={`relative inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed] ${
+                      isAnalyzeSelected
+                        ? "text-white"
+                        : "text-[#6d727e] hover:bg-slate-200/70 hover:text-[#0a0a0a]"
+                    }`}
+                  >
+                    {isAnalyzeSelected && (
+                      <motion.span
+                        layoutId="nav-pill"
+                        transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                        className="absolute inset-0 rounded-full bg-[#0a0a0a] shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">Analyze</span>
+                  </button>
+                );
+              })()}
+
+              {[
+                { id: "features", label: "Features" },
+                { id: "how-it-works-heading", label: "How it works" },
+                { id: "teams", label: "Teams" },
+                { id: "faq", label: "FAQ" },
+              ].map((navItem) => {
+                const isSelected = activeNav === navItem.id;
+                return (
+                  <a
+                    key={navItem.id}
+                    href={`#${navItem.id}`}
+                    onClick={(e) => {
+                      const target = document.getElementById(navItem.id);
+                      if (!target) return;
+                      e.preventDefault();
+                      setActiveNav(navItem.id);
+                      window.history.replaceState(null, "", `#${navItem.id}`);
+                      const scrollTarget =
+                        navItem.id === "how-it-works-heading"
+                          ? target.closest("section") || target
+                          : target;
+                      smoothScrollToElement(scrollTarget);
+                    }}
+                    className={`relative inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed] ${
+                      isSelected
+                        ? "text-white"
+                        : "text-[#6d727e] hover:bg-slate-200/70 hover:text-[#0a0a0a]"
+                    }`}
+                  >
+                    {isSelected && (
+                      <motion.span
+                        layoutId="nav-pill"
+                        transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                        className="absolute inset-0 rounded-full bg-[#0a0a0a] shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">{navItem.label}</span>
+                  </a>
+                );
+              })}
+            </nav>
           </div>
         </div>
       </header>

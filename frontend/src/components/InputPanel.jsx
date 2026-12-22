@@ -59,13 +59,14 @@ export default function InputPanel({
   }
 
   return (
-    <section className="no-print relative mx-auto max-w-[1380px] px-3 pb-10 pt-4 sm:px-6 sm:pt-6">
+    <section id="hero-section" className="no-print relative mx-auto max-w-[1380px] px-3 pb-10 pt-4 sm:px-6 sm:pt-6">
       <div className="instantly-hero-gradient relative overflow-hidden rounded-[24px] px-4 pb-10 pt-10 shadow-[0_24px_65px_rgba(8,118,237,0.2)] sm:px-8 sm:pt-14">
         <AnimatedBlueBg />
 
         <div className="relative z-10 mx-auto max-w-4xl">
           <div className="text-center">
             <motion.div
+              id="hero-pill"
               initial={{ opacity: 0, y: -8, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
@@ -159,11 +160,12 @@ export default function InputPanel({
 
           {/* Elevated crisp white request composer inside the cobalt hero */}
           <motion.form
+            id="request-composer"
             onSubmit={handleSubmit}
             initial={{ opacity: 0, y: 20, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.6, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            className="mt-8 rounded-[18px] border border-white/70 bg-white p-4 shadow-[0_24px_60px_rgba(4,57,126,0.22)] sm:p-6"
+            className="mt-8 scroll-mt-[94px] rounded-[18px] border border-white/70 bg-white p-4 shadow-[0_24px_60px_rgba(4,57,126,0.22)] sm:p-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
               <label

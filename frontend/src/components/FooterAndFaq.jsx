@@ -30,9 +30,9 @@ export default function FooterAndFaq({ onFocusInput, onOpenAuth }) {
   const [openIdx, setOpenIdx] = useState(0);
 
   return (
-    <div className="no-print space-y-20 pt-8">
+    <div className="no-print pt-4 md:pt-6">
       {/* Security strip: "Your data. Your rules." (00:52 - 00:54) */}
-      <section className="mx-auto max-w-4xl px-4 sm:px-6">
+      <section className="mx-auto max-w-4xl px-4 pb-16 sm:px-6 md:pb-20">
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -189,9 +189,9 @@ export default function FooterAndFaq({ onFocusInput, onOpenAuth }) {
       </section>
 
       {/* FAQ Accordion */}
-      <section id="faq" className="mx-auto max-w-4xl px-4 sm:px-6">
+      <section id="faq" className="mx-auto max-w-4xl scroll-mt-[94px] px-4 pb-8 pt-0 sm:px-6 md:pb-10 md:pt-0">
         <div className="text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white px-3.5 py-1 text-xs font-semibold text-[#6d727e] shadow-2xs">
+          <span data-section-pill className="inline-flex items-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white px-3.5 py-1 text-xs font-semibold text-[#6d727e] shadow-2xs">
             Questions
           </span>
           <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#0a0a0a] sm:text-5xl">

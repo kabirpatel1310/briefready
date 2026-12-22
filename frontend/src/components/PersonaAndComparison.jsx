@@ -109,11 +109,11 @@ export default function PersonaAndComparison() {
   }, [dragging]);
 
   return (
-    <section id="teams" className="no-print overflow-hidden space-y-24 px-4 py-14 sm:px-6">
+    <section id="teams" className="no-print scroll-mt-[94px] overflow-hidden space-y-20 px-4 pb-14 pt-0 sm:px-6 md:pb-16 md:pt-0">
       {/* 2-Column split with cards gliding from left & right */}
       <div ref={splitRef} className="mx-auto max-w-6xl space-y-12">
         <div className="text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white px-3.5 py-1 text-xs font-semibold text-[#6d727e] shadow-2xs">
+          <span data-section-pill className="inline-flex items-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white px-3.5 py-1 text-xs font-semibold text-[#6d727e] shadow-2xs">
             <span className="h-1.5 w-1.5 rounded-full bg-[#0876ed]" />
             Only on BriefReady
           </span>
