@@ -411,8 +411,6 @@ export default function PersonaAndComparison() {
                   style={
                     isSelected
                       ? {
-                          background:
-                            "linear-gradient(160deg, #0A3354 0%, #1459B8 55%, #2563EB 100%)",
                           transform: "translateY(-4px)",
                           boxShadow: "0 12px 24px -12px rgba(15, 23, 42, 0.25)",
                         }
@@ -422,7 +420,7 @@ export default function PersonaAndComparison() {
                   }
                   className={`flex h-full cursor-pointer flex-col justify-between rounded-[24px] p-6 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
                     isSelected
-                      ? "text-white"
+                      ? "mesh-panel text-white"
                       : "border border-[#E1E2ED] bg-white text-[#191B23]"
                   }`}
                 >

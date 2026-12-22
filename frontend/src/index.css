@@ -246,9 +246,22 @@
   .teams-section .teams-heading {
     font-family: "Alata", sans-serif;
   }
+
+  /* Hero "See how it works" dark glass pill button */
+  .hero-glass-btn {
+    background-color: rgba(10, 30, 70, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    color: #FFFFFF;
+  }
+  .hero-glass-btn:hover {
+    background-color: rgba(10, 30, 70, 0.5);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .hero-glass-btn {
+    transition: background-color 180ms ease-out;
+  }
   .teams-card-interactive {
     transition: box-shadow 180ms ease-out, border-color 180ms ease-out, transform 180ms ease-out;
   }
