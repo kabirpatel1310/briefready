@@ -1,8 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import LZString from "lz-string";
 import { Check, ClipboardCopy, Download, Link2, Printer, ShieldAlert } from "lucide-react";
 
-function buildMarkdown(brief, questions) {
+function buildChecklistFromFields(brief) {
+  return (brief?.fields || [])
+    .filter((f) => f.status === "confirmed")
+    .map((f) => {
+      const val = String(f.value || "").trim();
+      if (!val || val.toLowerCase() === "to be confirmed") return null;
+      return { item: `${f.name}: ${val}`, checked: true };
+    })
+    .filter(Boolean);
+}
+
+function buildMarkdown(brief, questions, checklist) {
   const lines = [`# ${brief.title || "Project brief"}`, ""];
 
   lines.push("## Confirmed Scope");
@@ -35,10 +46,10 @@ function buildMarkdown(brief, questions) {
   }
 
   lines.push("", "## Deliverables Checklist");
-  if ((brief.checklist || []).length === 0) {
+  if (checklist.length === 0) {
     lines.push("- None confirmed yet.");
   } else {
-    for (const c of brief.checklist) {
+    for (const c of checklist) {
       lines.push(`- [${c.checked ?? true ? "x" : " "}] ${c.item}`);
     }
   }
@@ -60,7 +71,14 @@ export default function ExportBar({ brief, questions, approved }) {
   const [shareUrl, setShareUrl] = useState("");
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const markdown = buildMarkdown(brief, questions);
+  const checklist = buildChecklistFromFields(brief);
+  const markdown = buildMarkdown(brief, questions, checklist);
+
+  // Clear any previously generated share link whenever the brief/questions change or approval is reset
+  useEffect(() => {
+    setShareUrl("");
+    setCopiedLink(false);
+  }, [brief, questions, approved]);
 
   async function handleCopyMd() {
     if (!approved) return;
@@ -89,7 +107,7 @@ export default function ExportBar({ brief, questions, approved }) {
     const payload = {
       title: brief.title,
       fields: brief.fields,
-      checklist: brief.checklist,
+      checklist,
       exclusions: brief.exclusions,
       needs_clarification: brief.needs_clarification,
       questions: questions.map((q, idx) => ({
