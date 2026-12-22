@@ -237,6 +237,24 @@
       #1B6FC4;
     color: #FFFFFF;
   }
+
+  /* Scoped fonts & static styling for the Teams section only */
+  .teams-section {
+    font-family: "Instrument Sans", sans-serif;
+  }
+
+  .teams-section .teams-heading {
+    font-family: "Alata", sans-serif;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .teams-card-interactive {
+    transition: box-shadow 180ms ease-out, border-color 180ms ease-out, transform 180ms ease-out;
+  }
+  .teams-card-interactive:hover {
+    transform: translateY(-2px);
+  }
 }
 
 @keyframes stitchOrbFloatA {

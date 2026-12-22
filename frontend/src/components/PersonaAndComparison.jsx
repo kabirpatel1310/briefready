@@ -15,7 +15,6 @@ const PERSONAS = [
   {
     key: "freelancers",
     label: "Solo freelancers",
-    enterX: -48,
     tagline: "Stop scoping off memory and vague chat threads.",
     bullets: ["Exact evidence highlights", "Instant missing-info list", "Ranked P1–P10 questions"],
     foot: "Best for independent web & app devs",
@@ -23,23 +22,20 @@ const PERSONAS = [
   {
     key: "studios",
     label: "Web & App studios",
-    enterX: -20,
     tagline: "Standardize intake before estimation and sprint planning.",
-    bullets: ["Consistent project brief", "Contradiction tracking", "Saved brief history"],
+    bullets: ["Consistent project brief", "Contradiction tracking", "Missing decisions flagged"],
     foot: "Best for growing product studios",
   },
   {
     key: "designers",
     label: "Designers",
-    enterX: 20,
     tagline: "Pin down 'modern', 'clean', and deliverables before Figma.",
-    bullets: ["Vague style term alerts", "Deliverables checklist", "Client-ready PDF export"],
+    bullets: ["Vague style term alerts", "Missing decisions flagged", "Markdown and PDF export"],
     foot: "Best for UI/UX & brand designers",
   },
   {
     key: "agencies",
     label: "Agencies",
-    enterX: 48,
     tagline: "Keep account managers and engineers aligned on exclusions.",
     bullets: ["Explicit out-of-scope list", "Approval gate before share", "Read-only client links"],
     foot: "Best for agencies handling multiple clients",
@@ -365,78 +361,105 @@ export default function PersonaAndComparison() {
         </div>
       </div>
 
-      {/* Persona Selector — Solo freelancers pre-selected by default until user clicks */}
-      <div className="mx-auto max-w-6xl">
+      {/* Teams Persona Selector — Stitch redesign (static, scoped fonts) */}
+      <div className="teams-section mx-auto max-w-6xl">
         <div className="text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white px-3.5 py-1 text-xs font-semibold text-[#6d727e] shadow-2xs">
+          <span className="inline-flex items-center rounded-full border border-[#E1E2ED] bg-white px-4 py-1 text-xs font-medium text-[#434655] shadow-2xs">
             Built for the people who deliver
           </span>
-          <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#0a0a0a] sm:text-5xl">
-            One brief tool.{" "}
-            <span className="text-[#0876ed]">Every freelance team.</span>
+          <h2 className="teams-heading mt-4 text-3xl tracking-tight text-[#191B23] sm:text-5xl sm:leading-[1.12]">
+            One brief tool.
+            <br />
+            <span className="text-[#2563EB]">Every freelance team.</span>
           </h2>
 
-          <div className="mt-6 inline-flex flex-wrap justify-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white p-1.5 shadow-2xs">
-            {PERSONAS.map((p, idx) => (
+          <div
+            role="tablist"
+            aria-label="Freelance team personas"
+            className="mt-6 inline-flex flex-wrap justify-center gap-1 rounded-full border border-[#E1E2ED] bg-white p-1.5 shadow-sm"
+          >
+            {PERSONAS.map((p, idx) => {
+              const isSelected = activePersona === idx;
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => setActivePersona(idx)}
+                  className={`cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
+                    isSelected
+                      ? "bg-[#0A0A0A] text-white"
+                      : "text-[#434655] hover:text-[#191B23]"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="mt-9 grid grid-cols-1 items-stretch gap-6 md:grid-cols-2 lg:grid-cols-4">
+          {PERSONAS.map((p, idx) => {
+            const isSelected = idx === activePersona;
+            return (
               <button
                 key={p.key}
                 type="button"
                 onClick={() => setActivePersona(idx)}
-                className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
-                  activePersona === idx
-                    ? "bg-slate-950 text-white shadow-sm"
-                    : "text-[#6d727e] hover:text-[#0a0a0a]"
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-10 grid gap-4 md:grid-cols-4">
-          {PERSONAS.map((p, idx) => {
-            const isSelected = idx === activePersona;
-            return (
-              <motion.button
-                key={p.key}
-                type="button"
-                onClick={() => setActivePersona(idx)}
-                initial={{ opacity: 0, x: p.enterX }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true, amount: 0.2 }}
-                animate={{
-                  scale: isSelected ? 1.05 : 0.97,
-                  y: isSelected ? -8 : 0,
-                }}
-                transition={{ type: "spring", stiffness: 220, damping: 22 }}
-                className={`mesh-panel flex flex-col justify-between rounded-3xl p-5 text-left text-white transition-all ${
+                className={`teams-card-interactive flex h-full cursor-pointer flex-col justify-between rounded-[24px] p-6 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
                   isSelected
-                    ? "opacity-100 shadow-[0_28px_65px_rgba(10,58,82,0.36)] ring-2 ring-white/40"
-                    : "opacity-85 shadow-md hover:opacity-100"
+                    ? "mesh-panel text-white shadow-[0_18px_42px_rgba(10,58,82,0.22)]"
+                    : "border border-[#E1E2ED] bg-white text-[#191B23] shadow-[0_8px_24px_rgba(25,27,35,0.05)]"
                 }`}
               >
                 <div>
-                  <div className="text-lg font-extrabold text-white">{p.label}</div>
-                  <p className="mt-1 text-xs leading-relaxed text-white/90">
+                  <div
+                    className={`teams-heading text-xl font-normal ${
+                      isSelected ? "text-white" : "text-[#191B23]"
+                    }`}
+                  >
+                    {p.label}
+                  </div>
+                  <p
+                    className={`mt-1.5 text-xs leading-relaxed ${
+                      isSelected ? "text-white" : "text-[#434655]"
+                    }`}
+                  >
                     {p.tagline}
                   </p>
-                  <ul className="mt-4 space-y-2 text-xs">
+                  <ul className="mt-5 space-y-2.5 text-xs">
                     {p.bullets.map((b) => (
                       <li
                         key={b}
-                        className="flex items-center gap-2 rounded-xl bg-[#0A1E3C]/25 px-2.5 py-2 font-semibold text-white"
+                        className={`flex items-center gap-2 rounded-full px-3.5 py-2.5 font-medium ${
+                          isSelected
+                            ? "bg-[#0A1E3C]/25 text-white"
+                            : "bg-[#EEEFFF] text-[#191B23]"
+                        }`}
                       >
-                        <Check className="h-3.5 w-3.5 shrink-0 text-white" aria-hidden="true" />
+                        <Check
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            isSelected ? "text-white" : "text-[#2563EB]"
+                          }`}
+                          aria-hidden="true"
+                        />
                         <span>{b}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
-                <div className="mt-4 border-t border-white/20 pt-3 text-[11px] font-medium text-white">
+                <div
+                  className={`mt-5 border-t pt-3.5 text-xs font-medium ${
+                    isSelected
+                      ? "border-white/25 text-white"
+                      : "border-[#E1E2ED] text-[#434655]"
+                  }`}
+                >
                   {p.foot}
                 </div>
-              </motion.button>
+              </button>
             );
           })}
         </div>
