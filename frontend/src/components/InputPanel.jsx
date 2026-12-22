@@ -10,6 +10,7 @@ import {
   Wand2,
 } from "lucide-react";
 import AnimatedBlueBg from "./AnimatedBlueBg.jsx";
+import { scrollToComposer, smoothScrollToElement } from "../utils/scroll";
 
 const MAX_CHARS = 5000;
 
@@ -80,23 +81,23 @@ export default function InputPanel({
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-              className="mx-auto mt-5 max-w-3xl text-4xl font-extrabold tracking-tight text-white sm:text-6xl sm:leading-[1.06]"
+              className="mx-auto mt-5 max-w-3xl text-4xl font-extrabold tracking-tight text-[#FFFFFF] sm:text-6xl sm:leading-[1.06]"
             >
               The brief tool that{" "}
               <span className="inline-flex items-center gap-2">
                 finds facts
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#0876ed] shadow-md sm:h-12 sm:w-12">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#0A0A0A] shadow-md sm:h-12 sm:w-12">
                   <BarChart3 className="h-5 w-5 sm:h-7 sm:w-7" aria-hidden="true" />
                 </span>
               </span>{" "}
-              and <span className="text-white/90 underline decoration-white/40 decoration-2 underline-offset-8">closes the gaps.</span>
+              and <span className="text-[#0A0A0A]">closes the gaps.</span>
             </motion.h1>
 
             <motion.p
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-white/90 sm:text-base"
+              className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-[#FFFFFF] sm:text-base"
             >
               BriefReady separates quote-backed facts from vague wording, catches exclusions, and
               ranks the client questions that unblock scope. You stay in control before anything is
@@ -133,10 +134,10 @@ export default function InputPanel({
                     />
                   </svg>
                   <a
-                    href="#client-request-input"
+                    href="#request-composer"
                     onClick={(e) => {
                       e.preventDefault();
-                      document.getElementById("client-request-input")?.focus();
+                      scrollToComposer();
                     }}
                     className="instantly-liquid-btn inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold shadow-[0_14px_30px_rgba(0,0,0,0.22)]"
                   >
@@ -150,6 +151,13 @@ export default function InputPanel({
 
                 <a
                   href="#how-it-works-heading"
+                  onClick={(e) => {
+                    const target = document.getElementById("how-it-works-heading");
+                    if (!target) return;
+                    e.preventDefault();
+                    window.history.replaceState(null, "", "#how-it-works-heading");
+                    smoothScrollToElement(target.closest("section") || target);
+                  }}
                   className="inline-flex items-center rounded-full border border-white/35 bg-white/15 px-6 py-3 text-sm font-semibold text-white backdrop-blur-xs transition duration-200 hover:-translate-y-0.5 hover:bg-white/25"
                 >
                   See how it works
