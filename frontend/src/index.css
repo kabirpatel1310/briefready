@@ -227,11 +227,22 @@
     background-image: linear-gradient(135deg, #04395e 0%, #075985 48%, #2563eb 100%);
   }
 
-  /* Single royal-blue gradient with one soft top-left shade */
+  /* Static mottled mesh background (dark blobs scattered across mid-blue base; light highlight kept in far top-right corner away from text) */
   .mesh-panel {
     background:
-      radial-gradient(70% 90% at 12% 18%, rgba(7, 38, 78, 0.45) 0%, rgba(7, 38, 78, 0) 72%),
-      linear-gradient(135deg, #0B3A6E 0%, #1D4ED8 55%, #2563EB 100%);
+      radial-gradient(35% 60% at 12% 18%, #0A3A52 0%, transparent 72%),
+      radial-gradient(40% 60% at 48% 92%, #0B4A6B 0%, transparent 72%),
+      radial-gradient(30% 55% at 6% 70%, #0E4F78 0%, transparent 75%),
+      radial-gradient(28% 42% at 95% 8%, #3D9BEE 0%, transparent 68%),
+      #1B6FC4;
+    color: #FFFFFF;
+  }
+
+  /* Smooth dark royal blue diagonal gradient for selected persona card only */
+  .royal-select-card {
+    background:
+      radial-gradient(60% 55% at 18% 22%, rgba(40, 110, 190, 0.35) 0%, rgba(40, 110, 190, 0) 70%),
+      linear-gradient(135deg, #0A3558 0%, #0B4C7E 42%, #1B5FCB 78%, #2563EB 100%);
     color: #FFFFFF;
   }
 
