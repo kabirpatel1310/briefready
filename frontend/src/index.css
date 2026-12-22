@@ -237,6 +237,45 @@
       #1B6FC4;
     color: #FFFFFF;
   }
+
+  /* Smooth dark royal blue diagonal gradient for selected persona card only */
+  .royal-select-card {
+    background:
+      radial-gradient(60% 55% at 18% 22%, rgba(40, 110, 190, 0.35) 0%, rgba(40, 110, 190, 0) 70%),
+      linear-gradient(135deg, #0A3558 0%, #0B4C7E 42%, #1B5FCB 78%, #2563EB 100%);
+    color: #FFFFFF;
+  }
+
+  /* Scoped fonts & static styling for the Teams section only */
+  .teams-section {
+    font-family: "Instrument Sans", sans-serif;
+  }
+
+  .teams-section .teams-heading {
+    font-family: "Alata", sans-serif;
+  }
+
+  /* Hero "See how it works" dark glass pill button */
+  .hero-glass-btn {
+    background-color: rgba(10, 30, 70, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    color: #FFFFFF;
+  }
+  .hero-glass-btn:hover {
+    background-color: rgba(10, 30, 70, 0.5);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-glass-btn {
+    transition: background-color 180ms ease-out;
+  }
+  .teams-card-interactive {
+    transition: box-shadow 180ms ease-out, border-color 180ms ease-out, transform 180ms ease-out;
+  }
+  .teams-card-interactive:hover {
+    transform: translateY(-2px);
+  }
 }
 
 @keyframes stitchOrbFloatA {

@@ -15,31 +15,27 @@ const PERSONAS = [
   {
     key: "freelancers",
     label: "Solo freelancers",
-    enterX: -48,
     tagline: "Stop scoping off memory and vague chat threads.",
-    bullets: ["Exact evidence highlights", "Instant missing-info list", "Ranked P1–P6 questions"],
+    bullets: ["Exact evidence highlights", "Instant missing-info list", "Ranked P1–P10 questions"],
     foot: "Best for independent web & app devs",
   },
   {
     key: "studios",
     label: "Web & App studios",
-    enterX: -20,
     tagline: "Standardize intake before estimation and sprint planning.",
-    bullets: ["Consistent project brief", "Contradiction tracking", "Saved brief history"],
+    bullets: ["Consistent project brief", "Contradiction tracking", "Missing decisions flagged"],
     foot: "Best for growing product studios",
   },
   {
     key: "designers",
     label: "Designers",
-    enterX: 20,
     tagline: "Pin down 'modern', 'clean', and deliverables before Figma.",
-    bullets: ["Vague style term alerts", "Deliverables checklist", "Client-ready PDF export"],
+    bullets: ["Vague style term alerts", "Missing decisions flagged", "Markdown and PDF export"],
     foot: "Best for UI/UX & brand designers",
   },
   {
     key: "agencies",
     label: "Agencies",
-    enterX: 48,
     tagline: "Keep account managers and engineers aligned on exclusions.",
     bullets: ["Explicit out-of-scope list", "Approval gate before share", "Read-only client links"],
     foot: "Best for agencies handling multiple clients",
@@ -365,82 +361,129 @@ export default function PersonaAndComparison() {
         </div>
       </div>
 
-      {/* Persona Selector — Solo freelancers pre-selected by default until user clicks */}
-      <div className="mx-auto max-w-6xl">
-        <div className="text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white px-3.5 py-1 text-xs font-semibold text-[#6d727e] shadow-2xs">
-            Built for the people who deliver
-          </span>
-          <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#0a0a0a] sm:text-5xl">
-            One brief tool.{" "}
-            <span className="text-[#0876ed]">Every freelance team.</span>
-          </h2>
+      {/* Teams Persona Selector — exact U26 match to target screenshot */}
+      <div className="teams-section -mx-4 bg-[#F7F9FC] px-4 py-12 sm:-mx-6 sm:px-6">
+        <div className="mx-auto max-w-[1088px]">
+          <div className="text-center">
+            <span className="inline-flex items-center rounded-full border border-[#E1E2ED] bg-white px-4 py-1 text-[14px] font-normal text-[#191B23]">
+              Built for the people who deliver
+            </span>
+            <h2 className="teams-heading mx-auto mt-5 max-w-[540px] text-[36px] leading-[1.1] tracking-[-0.02em] text-[#191B23] sm:text-[56px]">
+              One brief tool.{" "}
+              <span className="text-[#2563EB]">Every freelance team.</span>
+            </h2>
 
-          <div className="mt-6 inline-flex flex-wrap justify-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white p-1.5 shadow-2xs">
-            {PERSONAS.map((p, idx) => (
-              <button
-                key={p.key}
-                type="button"
-                onClick={() => setActivePersona(idx)}
-                className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
-                  activePersona === idx
-                    ? "bg-slate-950 text-white shadow-sm"
-                    : "text-[#6d727e] hover:text-[#0a0a0a]"
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
+            <div
+              role="tablist"
+              aria-label="Freelance team personas"
+              className="mt-7 inline-flex w-auto flex-wrap justify-center gap-0.5 rounded-full border border-[#E1E2ED] bg-white p-[4px]"
+            >
+              {PERSONAS.map((p, idx) => {
+                const isSelected = activePersona === idx;
+                return (
+                  <button
+                    key={p.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => setActivePersona(idx)}
+                    className={`cursor-pointer rounded-full px-4 py-2 text-[15px] font-medium leading-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
+                      isSelected
+                        ? "bg-[#111318] text-white"
+                        : "text-[#434655] hover:text-[#191B23]"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
 
-        <div className="mt-10 grid gap-4 md:grid-cols-4">
-          {PERSONAS.map((p, idx) => {
-            const isSelected = idx === activePersona;
-            return (
-              <motion.button
-                key={p.key}
-                type="button"
-                onClick={() => setActivePersona(idx)}
-                initial={{ opacity: 0, x: p.enterX }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true, amount: 0.2 }}
-                animate={{
-                  scale: isSelected ? 1.05 : 0.97,
-                  y: isSelected ? -8 : 0,
-                }}
-                transition={{ type: "spring", stiffness: 220, damping: 22 }}
-                className={`flex flex-col justify-between rounded-3xl p-5 text-left transition-colors ${
-                  isSelected
-                    ? "bg-gradient-to-br from-[#0876ed] via-[#1179fc] to-[#2a88e2] text-white shadow-[0_28px_65px_rgba(8,118,237,0.36)]"
-                    : "instantly-shadow border border-[#0f0f0f]/8 bg-white text-[#0a0a0a] opacity-80 hover:opacity-100"
-                }`}
-              >
-                <div>
-                  <div className="text-lg font-extrabold">{p.label}</div>
-                  <p className={`mt-1 text-xs leading-relaxed ${isSelected ? "text-white/85" : "text-[#6d727e]"}`}>
-                    {p.tagline}
-                  </p>
-                  <ul className="mt-4 space-y-2 text-xs">
-                    {p.bullets.map((b) => (
-                      <li
-                        key={b}
-                        className={`flex items-center gap-2 rounded-xl px-2.5 py-2 font-semibold ${
-                          isSelected ? "bg-white/15 text-white" : "bg-[#fbfbfc] text-[#0a0a0a]"
-                        }`}
-                      >
-                        <Check className={`h-3.5 w-3.5 shrink-0 ${isSelected ? "text-white" : "text-[#0876ed]"}`} />
-                        <span>{b}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div className={`mt-4 border-t pt-3 text-[11px] font-medium ${isSelected ? "border-white/20 text-white/80" : "border-[#0f0f0f]/8 text-[#6d727e]"}`}>
-                  {p.foot}
-                </div>
-              </motion.button>
-            );
-          })}
+          <div className="mt-10 grid grid-cols-1 items-stretch gap-6 md:grid-cols-2 lg:grid-cols-4">
+            {PERSONAS.map((p, idx) => {
+              const isSelected = idx === activePersona;
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => setActivePersona(idx)}
+                  style={
+                    isSelected
+                      ? {
+                          transform: "translateY(-4px)",
+                          boxShadow: "0 12px 24px -12px rgba(15, 23, 42, 0.25)",
+                        }
+                      : {
+                          boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
+                        }
+                  }
+                  className={`flex h-full cursor-pointer flex-col justify-between rounded-[24px] p-6 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
+                    isSelected
+                      ? "royal-select-card text-white"
+                      : "border border-[#E1E2ED] bg-white text-[#191B23]"
+                  }`}
+                >
+                  <div>
+                    <div
+                      className={`text-[24px] font-semibold leading-tight tracking-[-0.01em] ${
+                        isSelected ? "text-white" : "text-[#191B23]"
+                      }`}
+                    >
+                      {p.label}
+                    </div>
+                    <p
+                      className={`mt-2 text-[15px] font-normal leading-[1.5] ${
+                        isSelected ? "text-white" : "text-[#434655]"
+                      }`}
+                    >
+                      {p.tagline}
+                    </p>
+                    <ul className="mt-6 flex flex-col gap-3">
+                      {p.bullets.map((b) => (
+                        <li
+                          key={b}
+                          style={
+                            isSelected
+                              ? {
+                                  backgroundColor: "rgba(255, 255, 255, 0.14)",
+                                  border: "1px solid rgba(255, 255, 255, 0.28)",
+                                }
+                              : undefined
+                          }
+                          className={`flex min-h-[40px] items-center gap-2 rounded-full px-3 py-2 text-[12.5px] font-medium leading-tight ${
+                            isSelected
+                              ? "text-white"
+                              : "bg-[#EEEFFF] text-[#191B23]"
+                          }`}
+                        >
+                          <Check
+                            className={`h-3.5 w-3.5 shrink-0 ${
+                              isSelected ? "text-white" : "text-[#2563EB]"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span>{b}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div
+                    style={
+                      isSelected
+                        ? { borderTop: "1px solid rgba(255, 255, 255, 0.25)" }
+                        : { borderTop: "1px solid #E1E2ED" }
+                    }
+                    className={`mt-6 pt-6 text-[14px] font-normal leading-[1.5] ${
+                      isSelected ? "text-white" : "text-[#434655]"
+                    }`}
+                  >
+                    {p.foot}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
