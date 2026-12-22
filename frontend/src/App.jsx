@@ -69,6 +69,18 @@ export default function App() {
   const [activeNav, setActiveNav] = useState("analyze");
   const [signInNoticeOpen, setSignInNoticeOpen] = useState(false);
   const signInContainerRef = useRef(null);
+  const analyzeRequestIdRef = useRef(0);
+  const analyzeAbortRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      analyzeRequestIdRef.current += 1;
+      if (analyzeAbortRef.current) {
+        analyzeAbortRef.current.abort();
+        analyzeAbortRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const onHashChange = () => setHash(window.location.hash || "");
@@ -164,7 +176,18 @@ export default function App() {
     return <ShareView hash={hash} />;
   }
 
+  function cancelInFlightAnalyze() {
+    analyzeRequestIdRef.current += 1;
+    if (analyzeAbortRef.current) {
+      analyzeAbortRef.current.abort();
+      analyzeAbortRef.current = null;
+    }
+  }
+
   function resetReviewState({ keepRequestText = false, showChangedNotice = false } = {}) {
+    cancelInFlightAnalyze();
+    setLoading(false);
+    setUpdatingAnalysis(false);
     if (!keepRequestText) {
       setRequestText("");
     }
@@ -189,6 +212,12 @@ export default function App() {
   }
 
   function handleRequestTextChange(nextText) {
+    if (loading || updatingAnalysis || analyzeAbortRef.current) {
+      cancelInFlightAnalyze();
+      setLoading(false);
+      setUpdatingAnalysis(false);
+      setError("");
+    }
     setRequestText(nextText);
     const hasExistingReview =
       flowStage !== "idle" || Boolean(initialAnalysis) || Boolean(analysis);
@@ -199,12 +228,21 @@ export default function App() {
 
   async function runAnalyzeForText(textToRun) {
     if (!textToRun.trim()) return;
+    cancelInFlightAnalyze();
+    const requestId = analyzeRequestIdRef.current;
+    const controller = new AbortController();
+    analyzeAbortRef.current = controller;
+
     setLoading(true);
+    setUpdatingAnalysis(false);
     setError("");
     setStepBError("");
     setRequestChangedNotice(false);
     try {
-      const data = await analyze(textToRun);
+      const data = await analyze(textToRun, null, null, controller.signal);
+      if (requestId !== analyzeRequestIdRef.current || controller.signal.aborted) {
+        return;
+      }
       const {
         questions: openQuestions,
         coversAllOpenTopics: allCovered,
@@ -238,9 +276,15 @@ export default function App() {
         scrollToSectionAndFocus("analysis-section", "review-heading");
       }
     } catch (err) {
+      if (requestId !== analyzeRequestIdRef.current || err?.name === "AbortError") {
+        return;
+      }
       setError(err?.message || "Failed to analyze request.");
     } finally {
-      setLoading(false);
+      if (requestId === analyzeRequestIdRef.current) {
+        analyzeAbortRef.current = null;
+        setLoading(false);
+      }
     }
   }
 
@@ -268,11 +312,19 @@ export default function App() {
       return;
     }
 
+    cancelInFlightAnalyze();
+    const requestId = analyzeRequestIdRef.current;
+    const controller = new AbortController();
+    analyzeAbortRef.current = controller;
+
     setUpdatingAnalysis(true);
     setStepBError("");
     setError("");
     try {
-      const data = await analyze(combinedText);
+      const data = await analyze(combinedText, null, null, controller.signal);
+      if (requestId !== analyzeRequestIdRef.current || controller.signal.aborted) {
+        return;
+      }
       const nextBrief = buildEditableBrief(data.brief);
 
       setAnalysis(data);
@@ -287,9 +339,15 @@ export default function App() {
       setFlowStage("analysis");
       scrollToSectionAndFocus("analysis-section", "review-heading");
     } catch (err) {
+      if (requestId !== analyzeRequestIdRef.current || err?.name === "AbortError") {
+        return;
+      }
       setError(err?.message || "Failed to update analysis.");
     } finally {
-      setUpdatingAnalysis(false);
+      if (requestId === analyzeRequestIdRef.current) {
+        analyzeAbortRef.current = null;
+        setUpdatingAnalysis(false);
+      }
     }
   }
 
