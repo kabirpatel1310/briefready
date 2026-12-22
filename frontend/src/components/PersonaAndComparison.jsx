@@ -17,7 +17,7 @@ const PERSONAS = [
     label: "Solo freelancers",
     enterX: -48,
     tagline: "Stop scoping off memory and vague chat threads.",
-    bullets: ["Exact evidence highlights", "Instant missing-info list", "Ranked P1–P6 questions"],
+    bullets: ["Exact evidence highlights", "Instant missing-info list", "Ranked P1–P10 questions"],
     foot: "Best for independent web & app devs",
   },
   {
@@ -410,32 +410,30 @@ export default function PersonaAndComparison() {
                   y: isSelected ? -8 : 0,
                 }}
                 transition={{ type: "spring", stiffness: 220, damping: 22 }}
-                className={`flex flex-col justify-between rounded-3xl p-5 text-left transition-colors ${
+                className={`mesh-panel flex flex-col justify-between rounded-3xl p-5 text-left text-white transition-all ${
                   isSelected
-                    ? "bg-gradient-to-br from-[#0876ed] via-[#1179fc] to-[#2a88e2] text-white shadow-[0_28px_65px_rgba(8,118,237,0.36)]"
-                    : "instantly-shadow border border-[#0f0f0f]/8 bg-white text-[#0a0a0a] opacity-80 hover:opacity-100"
+                    ? "opacity-100 shadow-[0_28px_65px_rgba(10,58,82,0.36)] ring-2 ring-white/40"
+                    : "opacity-85 shadow-md hover:opacity-100"
                 }`}
               >
                 <div>
-                  <div className="text-lg font-extrabold">{p.label}</div>
-                  <p className={`mt-1 text-xs leading-relaxed ${isSelected ? "text-white/85" : "text-[#6d727e]"}`}>
+                  <div className="text-lg font-extrabold text-white">{p.label}</div>
+                  <p className="mt-1 text-xs leading-relaxed text-white/90">
                     {p.tagline}
                   </p>
                   <ul className="mt-4 space-y-2 text-xs">
                     {p.bullets.map((b) => (
                       <li
                         key={b}
-                        className={`flex items-center gap-2 rounded-xl px-2.5 py-2 font-semibold ${
-                          isSelected ? "bg-white/15 text-white" : "bg-[#fbfbfc] text-[#0a0a0a]"
-                        }`}
+                        className="flex items-center gap-2 rounded-xl bg-[#0A1E3C]/25 px-2.5 py-2 font-semibold text-white"
                       >
-                        <Check className={`h-3.5 w-3.5 shrink-0 ${isSelected ? "text-white" : "text-[#0876ed]"}`} />
+                        <Check className="h-3.5 w-3.5 shrink-0 text-white" aria-hidden="true" />
                         <span>{b}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
-                <div className={`mt-4 border-t pt-3 text-[11px] font-medium ${isSelected ? "border-white/20 text-white/80" : "border-[#0f0f0f]/8 text-[#6d727e]"}`}>
+                <div className="mt-4 border-t border-white/20 pt-3 text-[11px] font-medium text-white">
                   {p.foot}
                 </div>
               </motion.button>
