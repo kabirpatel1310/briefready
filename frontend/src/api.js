@@ -1,4 +1,6 @@
-const API_URL = String(import.meta.env.VITE_API_URL || "http://localhost:8000")
+const API_URL = String(
+  import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || "http://localhost:8000"
+)
   .trim()
   .replace(/\/+$/, "");
 const REQUEST_TIMEOUT_MS = 30000;
@@ -71,9 +73,16 @@ export async function getExamples() {
   }
 }
 
-export async function analyze(requestText) {
+export async function analyze(requestText, replies = null, previous = null) {
+  const payload = { request_text: requestText };
+  if (Array.isArray(replies) && replies.length > 0) {
+    payload.replies = replies;
+  }
+  if (previous) {
+    payload.previous = previous;
+  }
   return apiFetch("/analyze", {
     method: "POST",
-    body: JSON.stringify({ request_text: requestText }),
+    body: JSON.stringify(payload),
   });
 }

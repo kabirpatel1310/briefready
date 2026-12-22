@@ -339,7 +339,7 @@ export default function App() {
         {/* Active Live Workspace when analysis is run */}
         {analysis && brief && (
           <div className="space-y-6 pb-10">
-            <ReviewPanel requestText={requestText} analysis={analysis} />
+            <ReviewPanel sourceText={requestText} analysis={analysis} />
 
             <div className="mx-auto max-w-6xl space-y-6 px-4 sm:px-6">
               <BriefEditor

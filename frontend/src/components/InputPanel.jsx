@@ -21,6 +21,7 @@ export default function InputPanel({
   loading,
   onAnalyze,
   hasResult,
+  noticeMessage = "",
 }) {
   const [inlineError, setInlineError] = useState("");
 
@@ -215,9 +216,22 @@ export default function InputPanel({
               className="w-full resize-y rounded-2xl border border-[#0f0f0f]/10 bg-[#fbfbfc] p-4 text-sm leading-relaxed text-[#0a0a0a] placeholder:text-[#6d727e]/75 transition focus:border-[#4580f7] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#4580f7]/15 sm:text-base"
             />
 
+            <p className="mt-1.5 hidden text-[11px] font-medium text-[#6d727e] [@media(pointer:fine)]:block">
+              Enter to analyse, Shift+Enter for a new line.
+            </p>
+
             {inlineError && (
               <p role="alert" className="mt-2 text-xs font-semibold text-rose-600">
                 {inlineError}
+              </p>
+            )}
+
+            {noticeMessage && !inlineError && (
+              <p
+                role="status"
+                className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900"
+              >
+                {noticeMessage}
               </p>
             )}
 
