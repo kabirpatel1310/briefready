@@ -2,10 +2,10 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
-  ArrowUpRight,
   BarChart3,
   CheckCircle2,
   Lock,
+  Play,
   ShieldCheck,
   Sparkles,
   Wand2,
@@ -171,10 +171,15 @@ export default function InputPanel({
                     window.history.replaceState(null, "", "#how-it-works-heading");
                     smoothScrollToElement(target.closest("section") || target);
                   }}
-                  className="hero-glass-btn inline-flex min-h-[48px] items-center gap-2 rounded-full px-[22px] py-[12px] text-[16px] font-semibold tracking-normal text-white focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-white"
+                  className="inline-flex min-h-[48px] items-center gap-2.5 rounded-full bg-white py-2 pl-2 pr-5 text-[15px] font-semibold tracking-normal text-[#0B0D12] shadow-[0_12px_28px_rgba(4,24,56,0.22)] motion-safe:transition motion-safe:duration-200 motion-safe:hover:-translate-y-0.5 hover:shadow-[0_16px_34px_rgba(4,24,56,0.28)] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-white"
                 >
+                  <span
+                    aria-hidden="true"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/12 text-[#2563EB]"
+                  >
+                    <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+                  </span>
                   <span>See how it works</span>
-                  <ArrowUpRight className="h-4 w-4 shrink-0 text-white" aria-hidden="true" />
                 </a>
               </motion.div>
             )}

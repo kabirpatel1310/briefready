@@ -30,19 +30,19 @@ export default function FeatureBento() {
   const dashOffset = circumference * (scoreHigh ? 0.2 : 0.6);
 
   return (
-    <section id="features" className="no-print mx-auto max-w-6xl scroll-mt-[94px] overflow-hidden px-4 pb-14 pt-0 sm:px-6 md:pb-16 md:pt-0">
+    <section id="features" className="no-print mx-auto max-w-6xl scroll-mt-[94px] overflow-hidden px-4 py-12 sm:px-6 md:py-16">
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={{ opacity: 0.9, y: 12 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.3 }}
-        transition={{ duration: 0.55 }}
+        viewport={{ once: true, amount: "some" }}
+        transition={{ duration: 0.4 }}
         className="text-center"
       >
-        <span data-section-pill className="inline-flex items-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white px-3.5 py-1 text-xs font-semibold text-[#6d727e] shadow-2xs">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#0876ed]" />
+        <span data-section-pill className="inline-flex items-center gap-1.5 rounded-full border border-[#E1E2ED] bg-white px-3.5 py-1 text-xs font-semibold text-[#434655] shadow-2xs">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#2563EB]" />
           One tool. Every scoping check.
         </span>
-        <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#0a0a0a] sm:text-5xl sm:leading-[1.08]">
+        <h2 className="text-balance mt-4 text-3xl font-extrabold tracking-tight text-[#191B23] sm:text-5xl sm:leading-[1.08]">
           Everything between &ldquo;what do
           <br className="hidden sm:inline" /> you want?&rdquo; and{" "}
           <span className="text-[#0876ed]">&ldquo;brief approved.&rdquo;</span>
@@ -54,38 +54,36 @@ export default function FeatureBento() {
       </motion.div>
 
       <div className="mt-10 grid gap-5 md:grid-cols-3">
-        {/* Card 1: slides from LEFT */}
+        {/* Card 1 */}
         <motion.div
-          initial={{ opacity: 0, x: -55 }}
-          whileInView={{ opacity: 1, x: 0 }}
-          viewport={{ once: true, amount: 0.25 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          whileHover={{ y: -5 }}
-          className="instantly-shadow rounded-3xl border border-[#0f0f0f]/8 bg-white p-5 transition-shadow hover:shadow-xl"
+          initial={{ opacity: 0.92, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: "some" }}
+          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+          className="instantly-shadow rounded-3xl border border-[#E1E2ED] bg-white p-5 motion-safe:transition motion-safe:duration-200 motion-safe:hover:-translate-y-1 hover:shadow-xl"
         >
-          <div className="flex items-center gap-2 text-sm font-extrabold text-[#0a0a0a]">
-            <FileText className="h-4 w-4 text-[#0876ed]" />
+          <div className="flex items-center gap-2 text-sm font-extrabold text-[#191B23]">
+            <FileText className="h-4 w-4 text-[#2563EB]" />
             <span>Status Breakdown</span>
           </div>
-          <p className="mt-1 text-xs text-[#6d727e]">
+          <p className="mt-1 text-xs text-[#434655]">
             See what is confirmed, hedged, missing, or excluded at a glance.
           </p>
-          <div className="mt-4 grid grid-cols-4 gap-1.5 rounded-2xl border border-[#0f0f0f]/6 bg-[#fbfbfc] p-2.5 text-center text-[10px] font-bold">
-            <div className="rounded-lg bg-teal-50 p-2 text-teal-800">Confirmed</div>
-            <div className="rounded-lg bg-amber-50 p-2 text-amber-900">Unclear</div>
-            <div className="rounded-lg bg-rose-50 p-2 text-rose-800">Missing</div>
-            <div className="rounded-lg bg-slate-200 p-2 text-slate-700">Excluded</div>
+          <div className="mt-4 flex flex-wrap gap-1.5 rounded-2xl border border-[#E2E8F0] bg-[#F7F9FC] p-3">
+            <span style={{ backgroundColor: "var(--cat-confirmed)", color: "var(--cat-confirmed-ink)" }} className="inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold">Confirmed</span>
+            <span style={{ backgroundColor: "var(--cat-unclear)", color: "var(--cat-unclear-ink)" }} className="inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold">Unclear</span>
+            <span style={{ backgroundColor: "var(--cat-missing)", color: "var(--cat-missing-ink)" }} className="inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold">Missing</span>
+            <span style={{ backgroundColor: "var(--cat-excluded)", color: "var(--cat-excluded-ink)" }} className="inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold">Excluded</span>
           </div>
         </motion.div>
 
-        {/* Card 2: slides from TOP */}
+        {/* Card 2 */}
         <motion.div
-          initial={{ opacity: 0, y: -36 }}
+          initial={{ opacity: 0.92, y: 12 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.25 }}
-          transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-          whileHover={{ y: -5 }}
-          className="instantly-shadow rounded-3xl border border-[#0f0f0f]/8 bg-white p-5 transition-shadow hover:shadow-xl"
+          viewport={{ once: true, amount: "some" }}
+          transition={{ duration: 0.4, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
+          className="instantly-shadow rounded-3xl border border-[#E1E2ED] bg-white p-5 motion-safe:transition motion-safe:duration-200 motion-safe:hover:-translate-y-1 hover:shadow-xl"
         >
           <div className="flex items-center gap-2 text-sm font-extrabold text-[#0a0a0a]">
             <Sparkles className="h-4 w-4 text-[#0876ed]" />
@@ -121,65 +119,64 @@ export default function FeatureBento() {
           </div>
         </motion.div>
 
-        {/* Card 3: slides from RIGHT */}
+        {/* Card 3 */}
         <motion.div
-          initial={{ opacity: 0, x: 55 }}
-          whileInView={{ opacity: 1, x: 0 }}
-          viewport={{ once: true, amount: 0.25 }}
-          transition={{ duration: 0.55, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-          whileHover={{ y: -5 }}
-          className="instantly-shadow rounded-3xl border border-[#0f0f0f]/8 bg-white p-5 transition-shadow hover:shadow-xl"
+          initial={{ opacity: 0.92, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: "some" }}
+          transition={{ duration: 0.4, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+          className="instantly-shadow rounded-3xl border border-[#E1E2ED] bg-white p-5 motion-safe:transition motion-safe:duration-200 motion-safe:hover:-translate-y-1 hover:shadow-xl"
         >
-          <div className="flex items-center gap-2 text-sm font-extrabold text-[#0a0a0a]">
-            <Search className="h-4 w-4 text-[#0876ed]" />
+          <div className="flex items-center gap-2 text-sm font-extrabold text-[#191B23]">
+            <Search className="h-4 w-4 text-[#2563EB]" />
             <span>Evidence Spans</span>
           </div>
-          <p className="mt-1 text-xs text-[#6d727e]">
+          <p className="mt-1 text-xs text-[#434655]">
             Every claim maps to character offsets in the client message.
           </p>
-          <div className="mt-4 space-y-2 rounded-2xl border border-[#0f0f0f]/6 bg-[#fbfbfc] p-3 text-xs">
+          <div className="mt-4 space-y-2 rounded-2xl border border-[#E2E8F0] bg-[#F7F9FC] p-3 text-xs">
             <div className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 shadow-2xs">
-              <span className="font-semibold text-teal-800">&ldquo;website&rdquo;</span>
-              <span className="rounded bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold text-teal-800">
+              <span className="font-semibold text-[#191B23]">&ldquo;website&rdquo;</span>
+              <span style={{ backgroundColor: "var(--cat-confirmed)", color: "var(--cat-confirmed-ink)" }} className="inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold">
                 15..22
               </span>
             </div>
             <div className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 shadow-2xs">
-              <span className="font-semibold text-amber-800">&ldquo;modern&rdquo;</span>
-              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+              <span className="font-semibold text-[#191B23]">&ldquo;modern&rdquo;</span>
+              <span style={{ backgroundColor: "var(--cat-unclear)", color: "var(--cat-unclear-ink)" }} className="inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold">
                 8..14
               </span>
             </div>
             <div className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 shadow-2xs">
-              <span className="font-semibold text-rose-800">Budget</span>
-              <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
+              <span className="font-semibold text-[#191B23]">Budget</span>
+              <span style={{ backgroundColor: "var(--cat-missing)", color: "var(--cat-missing-ink)" }} className="inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold">
                 Missing
               </span>
             </div>
           </div>
         </motion.div>
 
-        {/* Card 4: slides from LEFT */}
+        {/* Card 4 */}
         <motion.div
-          initial={{ opacity: 0, x: -55 }}
-          whileInView={{ opacity: 1, x: 0 }}
-          viewport={{ once: true, amount: 0.25 }}
-          transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-          whileHover={{ y: -5 }}
-          className="instantly-shadow rounded-3xl border border-[#0f0f0f]/8 bg-white p-5 transition-shadow hover:shadow-xl"
+          initial={{ opacity: 0.92, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: "some" }}
+          transition={{ duration: 0.4, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
+          className="instantly-shadow rounded-3xl border border-[#E1E2ED] bg-white p-5 motion-safe:transition motion-safe:duration-200 motion-safe:hover:-translate-y-1 hover:shadow-xl"
         >
-          <div className="flex items-center gap-2 text-sm font-extrabold text-[#0a0a0a]">
-            <ShieldCheck className="h-4 w-4 text-[#0876ed]" />
+          <div className="flex items-center gap-2 text-sm font-extrabold text-[#191B23]">
+            <ShieldCheck className="h-4 w-4 text-[#2563EB]" />
             <span>Hedge &amp; Vague Guard</span>
           </div>
-          <p className="mt-1 text-xs text-[#6d727e]">
+          <p className="mt-1 text-xs text-[#434655]">
             Words like &ldquo;maybe&rdquo;, &ldquo;modern&rdquo;, and &ldquo;ASAP&rdquo; never become confirmed scope.
           </p>
-          <div className="mt-4 flex flex-wrap gap-1.5 rounded-2xl border border-[#0f0f0f]/6 bg-[#fbfbfc] p-3">
+          <div className="mt-4 flex flex-wrap gap-1.5 rounded-2xl border border-[#E2E8F0] bg-[#F7F9FC] p-3">
             {["modern", "quickly", "maybe checkout", "flexible"].map((chip) => (
               <span
                 key={chip}
-                className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900"
+                style={{ backgroundColor: "var(--cat-unclear)", color: "var(--cat-unclear-ink)" }}
+                className="inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold"
               >
                 {chip}
               </span>
@@ -187,14 +184,13 @@ export default function FeatureBento() {
           </div>
         </motion.div>
 
-        {/* Card 5: slides from BOTTOM */}
+        {/* Card 5 */}
         <motion.div
-          initial={{ opacity: 0, y: 40 }}
+          initial={{ opacity: 0.92, y: 12 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.25 }}
-          transition={{ duration: 0.55, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-          whileHover={{ y: -5 }}
-          className="instantly-shadow rounded-3xl border border-[#0f0f0f]/8 bg-white p-5 transition-shadow hover:shadow-xl"
+          viewport={{ once: true, amount: "some" }}
+          transition={{ duration: 0.4, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+          className="instantly-shadow rounded-3xl border border-[#E1E2ED] bg-white p-5 motion-safe:transition motion-safe:duration-200 motion-safe:hover:-translate-y-1 hover:shadow-xl"
         >
           <div className="flex items-center gap-2 text-sm font-extrabold text-[#0a0a0a]">
             <GitBranch className="h-4 w-4 text-[#0876ed]" />
@@ -224,14 +220,13 @@ export default function FeatureBento() {
           </div>
         </motion.div>
 
-        {/* Card 6: slides from RIGHT */}
+        {/* Card 6 */}
         <motion.div
-          initial={{ opacity: 0, x: 55 }}
-          whileInView={{ opacity: 1, x: 0 }}
-          viewport={{ once: true, amount: 0.25 }}
-          transition={{ duration: 0.55, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          whileHover={{ y: -5 }}
-          className="instantly-shadow rounded-3xl border border-[#0f0f0f]/8 bg-white p-5 transition-shadow hover:shadow-xl"
+          initial={{ opacity: 0.92, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: "some" }}
+          transition={{ duration: 0.4, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+          className="instantly-shadow rounded-3xl border border-[#E1E2ED] bg-white p-5 motion-safe:transition motion-safe:duration-200 motion-safe:hover:-translate-y-1 hover:shadow-xl"
         >
           <div className="flex items-center gap-2 text-sm font-extrabold text-[#0a0a0a]">
             <CheckCircle2 className="h-4 w-4 text-[#0876ed]" />

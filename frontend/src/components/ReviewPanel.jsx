@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChevronDown, FileText, Pencil } from "lucide-react";
+import { ChevronDown, FileText, Info, Pencil } from "lucide-react";
 import { analyze } from "../api";
 import AnalysisTabs from "./AnalysisTabs";
 import ChangeCard, { isIdenticalChange } from "./ChangeCard";
@@ -19,13 +19,16 @@ const MARK_CLASSES = {
 function buildHighlightSegments(text, spans) {
   if (!text) return [{ type: "text", text: "" }];
 
+  // Slice by Unicode code points so indices match Python backend offsets even after emoji
+  const codePoints = Array.from(text);
+
   const valid = [...spans]
     .filter(
       (s) =>
         typeof s.start === "number" &&
         typeof s.end === "number" &&
         s.start >= 0 &&
-        s.end <= text.length &&
+        s.end <= codePoints.length &&
         s.start < s.end
     )
     .sort((a, b) => a.start - b.start || a.end - b.end);
@@ -43,17 +46,17 @@ function buildHighlightSegments(text, spans) {
   let pos = 0;
   for (const item of clean) {
     if (item.start > pos) {
-      segments.push({ type: "text", text: text.slice(pos, item.start) });
+      segments.push({ type: "text", text: codePoints.slice(pos, item.start).join("") });
     }
     segments.push({
       type: "mark",
-      text: text.slice(item.start, item.end),
+      text: codePoints.slice(item.start, item.end).join(""),
       claim: item,
     });
     pos = item.end;
   }
-  if (pos < text.length) {
-    segments.push({ type: "text", text: text.slice(pos) });
+  if (pos < codePoints.length) {
+    segments.push({ type: "text", text: codePoints.slice(pos).join("") });
   }
   return segments;
 }
@@ -224,42 +227,36 @@ export default function ReviewPanel({
       aria-labelledby="review-heading"
       className="no-print animate-fade-slide-up mx-auto max-w-6xl scroll-mt-[94px] space-y-5 px-4 py-6 sm:px-6"
     >
-      {/* Rules-only banner */}
-      {analysis.mode === "rules_only" && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#FCD34D] bg-[#FFFBEB] px-4 py-3 text-xs font-medium text-[#92400E] shadow-2xs sm:text-sm"
-        >
-          <div className="flex items-center gap-2.5">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-[#D97706] sm:h-5 sm:w-5" aria-hidden="true" />
-            <span>
-              {Array.isArray(analysis.warnings) && analysis.warnings.length > 0
-                ? analysis.warnings.join(" ")
-                : "AI analysis unavailable. Showing rule-based results."}
-            </span>
-          </div>
-          <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-[#92400E]">
-            Rules mode
-          </span>
-        </div>
-      )}
-
       {/* Static mesh Analysis header card */}
       <div className="mesh-panel relative overflow-hidden rounded-[24px] p-6 text-white shadow-[0_14px_38px_rgba(10,58,82,0.2)] sm:p-7">
         <div className="relative z-10 flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-white/25 bg-white/15 px-3 py-0.5 text-xs font-semibold text-white backdrop-blur-xs">
+              <span className="inline-flex h-6 items-center rounded-full border border-white/25 bg-white/15 px-2.5 text-[11px] font-semibold text-white backdrop-blur-xs">
                 01 / Evidence Review
               </span>
-              <span className="rounded-full border border-white/25 bg-white/15 px-3 py-0.5 text-xs font-semibold capitalize text-white backdrop-blur-xs">
+              <span className="inline-flex h-6 items-center rounded-full border border-white/25 bg-white/15 px-2.5 text-[11px] font-semibold capitalize text-white backdrop-blur-xs">
                 Type: {analysis.request_type || "other"}
               </span>
+              {analysis.mode === "rules_only" && (
+                <span
+                  role="status"
+                  title={
+                    Array.isArray(analysis.warnings) && analysis.warnings.length > 0
+                      ? analysis.warnings.join(" ")
+                      : "AI analysis unavailable. Showing rule-based fallback results."
+                  }
+                  className="inline-flex h-6 cursor-help items-center gap-1 rounded-full bg-[var(--cat-unclear)] px-2.5 text-[11px] font-semibold text-[var(--cat-unclear-ink)]"
+                >
+                  <Info className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>Rules mode</span>
+                </span>
+              )}
               {canEditAnswers && typeof onEditAnswers === "function" && (
                 <button
                   type="button"
                   onClick={onEditAnswers}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3 py-0.5 text-xs font-semibold text-[#191B23] shadow-sm transition hover:bg-[#EFF6FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  className="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full bg-white px-2.5 text-[11px] font-semibold text-[#191B23] shadow-sm transition hover:bg-[#EFF6FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
                   <Pencil className="h-3 w-3 text-[#2563EB]" aria-hidden="true" />
                   <span>Edit answers</span>

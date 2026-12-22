@@ -30,21 +30,21 @@ export default function FooterAndFaq() {
   const [openIdx, setOpenIdx] = useState(-1);
 
   return (
-    <div className="no-print pt-4 md:pt-6">
-      {/* Security strip: "Your data. Your rules." (00:52 - 00:54) */}
-      <section className="mx-auto max-w-4xl px-4 pb-16 sm:px-6 md:pb-20">
+    <div className="no-print">
+      {/* Security strip: "Your data. Your rules." */}
+      <section className="mx-auto max-w-4xl px-4 py-12 sm:px-6 md:py-16">
         <motion.div
-          initial={{ opacity: 0, y: 18 }}
+          initial={{ opacity: 0.92, y: 12 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.5 }}
+          viewport={{ once: true, amount: "some" }}
+          transition={{ duration: 0.4 }}
           className="text-center"
         >
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0f0f0f]/10 bg-white px-3.5 py-1 text-xs font-semibold text-[#6d727e] shadow-2xs">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E1E2ED] bg-white px-3.5 py-1 text-xs font-semibold text-[#434655] shadow-2xs">
             Security and control
           </span>
-          <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#0a0a0a] sm:text-5xl">
-            Your data. <span className="text-[#0876ed]">Your rules.</span>
+          <h2 className="text-balance mt-4 text-3xl font-extrabold tracking-tight text-[#191B23] sm:text-5xl">
+            Your data. <span className="text-[#2563EB]">Your rules.</span>
           </h2>
           <p className="mt-2 text-sm text-[#6d727e]">
             Control and clarity before scope commitment. Nothing sends without your approval.
@@ -96,7 +96,7 @@ export default function FooterAndFaq() {
       </section>
 
       {/* FAQ Accordion */}
-      <section id="faq" className="mx-auto max-w-4xl scroll-mt-[94px] px-4 pb-12 pt-0 sm:px-6 md:pb-16 md:pt-0">
+      <section id="faq" className="mx-auto max-w-4xl scroll-mt-[94px] px-4 py-12 sm:px-6 md:py-16">
         <div className="text-center">
           <span
             data-section-pill

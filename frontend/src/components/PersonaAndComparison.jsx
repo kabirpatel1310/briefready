@@ -180,7 +180,7 @@ export default function PersonaAndComparison() {
   }, [dragging]);
 
   return (
-    <section id="teams" className="no-print scroll-mt-[94px] overflow-hidden space-y-20 px-4 pb-14 pt-0 sm:px-6 md:pb-16 md:pt-0">
+    <section id="teams" className="no-print scroll-mt-[94px] overflow-hidden space-y-14 px-4 py-12 sm:px-6 md:space-y-16 md:py-16">
       {/* 2-Column split with cards gliding from left & right */}
       <div ref={splitRef} className="mx-auto max-w-6xl space-y-12">
         <div className="text-center">
@@ -231,8 +231,11 @@ export default function PersonaAndComparison() {
           <motion.div style={{ x: cardRightX }} className="space-y-4 md:col-span-7">
             <div className="instantly-shadow rounded-2xl border border-[#0f0f0f]/8 bg-white p-4">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-[#0a0a0a]">Claims verified</span>
-                <span className="rounded-full bg-[#e6f3ff] px-2.5 py-0.5 font-bold text-[#0876ed]">
+                <span className="font-bold text-[#191B23]">Claims verified</span>
+                <span
+                  style={{ backgroundColor: "var(--cat-confirmed)", color: "var(--cat-confirmed-ink)" }}
+                  className="inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold"
+                >
                   Confirmed
                 </span>
               </div>
@@ -244,20 +247,28 @@ export default function PersonaAndComparison() {
                 ].map((r) => (
                   <div
                     key={r.label}
-                    className="flex items-center justify-between rounded-xl bg-[#fbfbfc] px-3 py-2"
+                    className="flex items-center justify-between rounded-xl bg-[#F7F9FC] px-3 py-2"
                   >
-                    <span className="font-semibold text-[#0a0a0a]">{r.label}</span>
-                    <span className="font-extrabold text-[#0876ed]">{r.score}</span>
+                    <span className="font-semibold text-[#191B23]">{r.label}</span>
+                    <span
+                      style={{ backgroundColor: "var(--cat-confirmed)", color: "var(--cat-confirmed-ink)" }}
+                      className="inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold"
+                    >
+                      {r.score}
+                    </span>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="instantly-shadow rounded-2xl border border-[#0f0f0f]/8 bg-white p-4">
+            <div className="instantly-shadow rounded-2xl border border-[#E1E2ED] bg-white p-4">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-[#0a0a0a]">Reply received</span>
-                <span className="rounded-full bg-[#e6f3ff] px-2.5 py-0.5 text-[11px] font-bold text-[#0876ed]">
-                  Contradiction check
+                <span className="font-bold text-[#191B23]">Reply received</span>
+                <span
+                  style={{ backgroundColor: "var(--cat-missing)", color: "var(--cat-missing-ink)" }}
+                  className="inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold"
+                >
+                  Conflict check
                 </span>
               </div>
               <div className="mt-2.5 min-h-[42px]">
@@ -474,7 +485,7 @@ export default function PersonaAndComparison() {
                         ? { borderTop: "1px solid rgba(255, 255, 255, 0.25)" }
                         : { borderTop: "1px solid #E1E2ED" }
                     }
-                    className={`mt-6 pt-6 text-[14px] font-normal leading-[1.5] ${
+                    className={`mt-6 text-balance pt-6 text-[14px] font-normal leading-[1.5] ${
                       isSelected ? "text-white" : "text-[#434655]"
                     }`}
                   >
