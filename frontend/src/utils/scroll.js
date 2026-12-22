@@ -186,7 +186,7 @@ export function scrollToHeroTop() {
     const header = document.querySelector("header");
     const headerHeight = header ? header.getBoundingClientRect().height : 0;
     const boxTop = heroBox.getBoundingClientRect().top + window.scrollY;
-    return Math.max(0, boxTop - headerHeight - 24);
+    return Math.max(0, boxTop - headerHeight);
   };
 
   const finalTop = getHeroTargetY();
