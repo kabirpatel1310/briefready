@@ -1,15 +1,38 @@
 @import "tailwindcss";
 
+:root {
+  --cat-confirmed: #15803D;      /* green */
+  --cat-confirmed-ink: #FFFFFF;
+  --cat-unclear: #FACC15;        /* yellow */
+  --cat-unclear-ink: #111827;
+  --cat-missing: #B91C1C;        /* red */
+  --cat-missing-ink: #FFFFFF;
+  --cat-excluded: #0A0A0A;       /* black */
+  --cat-excluded-ink: #FFFFFF;
+}
+
+@font-face {
+  font-family: "Averta";
+  src: url("https://assets.21st.dev/42nd/studio/863188238c0ed3cbf29c473c9fc36ea884b37c87f700bf944405b36af425557b/assets/regular.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Averta";
+  src: url("https://assets.21st.dev/42nd/studio/863188238c0ed3cbf29c473c9fc36ea884b37c87f700bf944405b36af425557b/assets/semibold.woff") format("woff");
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
 @layer base {
   html {
-    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: "Averta", "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     scroll-behavior: smooth;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    html {
-      scroll-behavior: auto;
-    }
+    background-color: #fbfbfc;
+    color: #0a0a0a;
   }
 }
 
@@ -18,7 +41,7 @@
     transform: translateY(0px) rotate(0deg);
   }
   50% {
-    transform: translateY(-9px) rotate(0.6deg);
+    transform: translateY(-8px) rotate(0.5deg);
   }
 }
 
@@ -27,7 +50,7 @@
     transform: translateY(0px) rotate(0deg);
   }
   50% {
-    transform: translateY(9px) rotate(-0.6deg);
+    transform: translateY(8px) rotate(-0.5deg);
   }
 }
 
@@ -55,15 +78,15 @@
 
 @keyframes pulseRing {
   0% {
-    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.55);
+    box-shadow: 0 0 0 0 rgba(17, 121, 252, 0.55);
     transform: scale(1);
   }
   50% {
-    box-shadow: 0 0 0 6px rgba(37, 99, 235, 0);
+    box-shadow: 0 0 0 6px rgba(17, 121, 252, 0);
     transform: scale(1.02);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+    box-shadow: 0 0 0 0 rgba(17, 121, 252, 0);
     transform: scale(1);
   }
 }
@@ -86,26 +109,12 @@
   }
 }
 
-.animate-marquee-left {
-  display: flex;
-  width: max-content;
-  animation: marqueeLeft 26s linear infinite;
-}
-
-.animate-marquee-right {
-  display: flex;
-  width: max-content;
-  animation: marqueeRight 28s linear infinite;
-}
-
-.marquee-wrapper:hover .animate-marquee-left,
-.marquee-wrapper:hover .animate-marquee-right {
-  animation-play-state: paused;
-}
-
-@keyframes progressFill {
-  from {
-    width: 0%;
+@keyframes instantlyMeshShift {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
   }
 }
 
@@ -129,32 +138,173 @@
   animation: pulseRing 0.9s ease-out 2;
 }
 
-.animate-progress-fill {
-  animation: progressFill 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+.animate-marquee-left {
+  display: flex;
+  width: max-content;
+  animation: marqueeLeft 26s linear infinite;
 }
 
-/* Scroll reveal helper */
-.reveal-card {
-  opacity: 0;
-  transform: translateY(22px);
-  transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+.animate-marquee-right {
+  display: flex;
+  width: max-content;
+  animation: marqueeRight 28s linear infinite;
 }
 
-.reveal-card.is-visible {
-  opacity: 1;
-  transform: translateY(0);
+.marquee-wrapper:hover .animate-marquee-left,
+.marquee-wrapper:hover .animate-marquee-right {
+  animation-play-state: paused;
 }
 
-/* Soft radial sky-blue aura matching the video */
-.hero-mesh {
+/* Instantly.ai vivid cobalt-sky hero mesh */
+.instantly-hero-gradient {
+  background-color: #0876ed;
   background-image:
-    radial-gradient(ellipse 68% 48% at 50% 0%, rgba(191, 219, 254, 0.5) 0%, rgba(239, 246, 255, 0.25) 48%, rgba(250, 250, 252, 0) 80%),
-    radial-gradient(circle at 12% 24%, rgba(219, 234, 254, 0.45) 0%, transparent 42%),
-    radial-gradient(circle at 88% 18%, rgba(224, 242, 254, 0.48) 0%, transparent 40%);
+    radial-gradient(ellipse 68% 85% at 15% 88%, #022a78 0%, rgba(2, 42, 120, 0) 62%),
+    radial-gradient(ellipse 55% 68% at 92% 18%, #7cb2ff 0%, rgba(124, 178, 255, 0) 58%),
+    radial-gradient(ellipse 70% 70% at 58% 45%, #0b74ff 0%, rgba(11, 116, 255, 0) 65%),
+    linear-gradient(135deg, #1b65cc 0%, #0876ed 48%, #4580f7 100%);
+  background-size: 130% 130%;
+  animation: instantlyMeshShift 14s ease-in-out infinite;
 }
 
+/* Instantly.ai oceanic teal-to-cobalt showcase backdrop */
+.instantly-teal-panel {
+  background-color: #0f6886;
+  background-image:
+    radial-gradient(ellipse 60% 70% at 12% 18%, #093b4c 0%, rgba(9, 59, 76, 0) 65%),
+    radial-gradient(ellipse 55% 65% at 90% 15%, #3792ea 0%, rgba(55, 146, 234, 0) 62%),
+    radial-gradient(ellipse 70% 70% at 55% 92%, #0c587a 0%, rgba(12, 88, 122, 0) 60%),
+    linear-gradient(125deg, #0d4b5e 0%, #1076a5 52%, #2a88e2 100%);
+}
+
+/* Soft ambient light aura on #fbfbfc sections */
 .section-aura {
-  background-image: radial-gradient(ellipse 55% 50% at 50% 50%, rgba(219, 234, 254, 0.42) 0%, rgba(250, 250, 252, 0) 75%);
+  background-image: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(69, 128, 247, 0.1) 0%, rgba(251, 251, 252, 0) 75%);
+}
+
+/* Multi-layered Instantly card shadow */
+.instantly-shadow {
+  box-shadow:
+    0 2.55px 4.34px rgba(0, 0, 0, 0.02),
+    0 11.23px 8.98px rgba(0, 0, 0, 0.03),
+    0 27.57px 17.92px rgba(0, 0, 0, 0.04),
+    0 53.09px 35.12px rgba(0, 0, 0, 0.04);
+}
+
+/* Signature black pill button with rising #4580f7 liquid dome hover */
+.instantly-liquid-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: #000000;
+  color: #ffffff;
+}
+
+.instantly-liquid-btn .button-fill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 0;
+  background-color: #4580f7;
+  border-radius: 80% 80% 0 0;
+  transition: height 300ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  z-index: -1;
+  pointer-events: none;
+}
+
+.instantly-liquid-btn:hover:not(:disabled) .button-fill,
+.instantly-liquid-btn:focus-visible:not(:disabled) .button-fill {
+  height: 165%;
+}
+
+/* Stitch redesign ambient gradient banner & luminous orbs */
+@layer components {
+  .stitch-blue-banner {
+    position: relative;
+    overflow: hidden;
+    background-color: #075985;
+    background-image: linear-gradient(135deg, #04395e 0%, #075985 48%, #2563eb 100%);
+  }
+
+  /* Static mottled mesh background (dark blobs scattered across mid-blue base; light highlight kept in far top-right corner away from text) */
+  .mesh-panel {
+    background:
+      radial-gradient(35% 60% at 12% 18%, #0A3A52 0%, transparent 72%),
+      radial-gradient(40% 60% at 48% 92%, #0B4A6B 0%, transparent 72%),
+      radial-gradient(30% 55% at 6% 70%, #0E4F78 0%, transparent 75%),
+      radial-gradient(28% 42% at 95% 8%, #3D9BEE 0%, transparent 68%),
+      #1B6FC4;
+    color: #FFFFFF;
+  }
+}
+
+@keyframes stitchOrbFloatA {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.4;
+  }
+  50% {
+    transform: translate3d(14px, -10px, 0) scale(1.06);
+    opacity: 0.52;
+  }
+}
+
+@keyframes stitchOrbFloatB {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(-12px, 12px, 0) scale(1.08);
+    opacity: 0.46;
+  }
+}
+
+.stitch-orb-a {
+  animation: stitchOrbFloatA 12s ease-in-out infinite;
+}
+
+.stitch-orb-b {
+  animation: stitchOrbFloatB 15s ease-in-out infinite;
+}
+
+@keyframes compareHandlePulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+}
+
+.compare-after-layer {
+  clip-path: inset(0 calc(100% - var(--split, 50%)) 0 0);
+}
+
+.compare-after-layer.is-animating,
+.compare-divider.is-animating {
+  transition:
+    clip-path 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.compare-handle-ring {
+  animation: compareHandlePulse 2.6s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stitch-orb-a,
+  .stitch-orb-b,
+  .compare-handle-ring {
+    animation: none;
+  }
+  .compare-after-layer.is-animating,
+  .compare-divider.is-animating {
+    transition: none;
+  }
 }
 
 /* Print CSS (K9): hide all chrome except approved brief & questions */

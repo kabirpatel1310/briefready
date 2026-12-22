@@ -12,6 +12,39 @@ import AddToBrief, { createEmptyAdditionRow } from "./AddToBrief";
 
 const PANEL_ID = "add-to-brief-panel";
 
+function getFieldTheme(status) {
+  if (status === "confirmed") {
+    return {
+      bg: "var(--cat-confirmed)",
+      ink: "var(--cat-confirmed-ink)",
+      badgeBg: "#FFFFFF",
+      badgeInk: "var(--cat-confirmed)",
+    };
+  }
+  if (status === "unclear") {
+    return {
+      bg: "var(--cat-unclear)",
+      ink: "var(--cat-unclear-ink)",
+      badgeBg: "var(--cat-unclear-ink)",
+      badgeInk: "var(--cat-unclear)",
+    };
+  }
+  if (status === "excluded") {
+    return {
+      bg: "var(--cat-excluded)",
+      ink: "var(--cat-excluded-ink)",
+      badgeBg: "#FFFFFF",
+      badgeInk: "var(--cat-excluded)",
+    };
+  }
+  return {
+    bg: "var(--cat-missing)",
+    ink: "var(--cat-missing-ink)",
+    badgeBg: "#FFFFFF",
+    badgeInk: "var(--cat-missing)",
+  };
+}
+
 export default function BriefEditor({
   brief,
   approved,
@@ -74,98 +107,107 @@ export default function BriefEditor({
   return (
     <section
       aria-labelledby="brief-heading"
-      className="animate-fade-slide-up rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_8px_36px_rgba(15,23,42,0.05)] sm:p-7 print-only-container"
+      className="instantly-shadow animate-fade-slide-up rounded-[24px] border border-[#E2E8F0] bg-white p-5 sm:p-7 print-only-container"
     >
-      {/* Header (badge + heading + deterministic note only) */}
-      <div className="border-b border-slate-100 pb-5">
+      {/* Header (mesh background: badge + heading + deterministic note only) */}
+      <div className="mesh-panel rounded-[18px] p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="no-print rounded-full bg-blue-50 px-3 py-0.5 text-xs font-semibold text-blue-700">
+          <span className="no-print rounded-full border border-white/25 bg-white/15 px-3 py-0.5 text-xs font-semibold text-white">
             02 / Editable Brief
           </span>
           {approved ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-300 bg-teal-50 px-3 py-0.5 text-xs font-bold text-teal-800">
-              <ShieldCheck className="h-3.5 w-3.5 text-teal-600" aria-hidden="true" />
+            <span
+              style={{
+                backgroundColor: "var(--cat-confirmed)",
+                color: "var(--cat-confirmed-ink)",
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-xs font-bold"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
               Approved
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-0.5 text-xs font-bold text-amber-900">
-              <Lock className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+            <span
+              style={{
+                backgroundColor: "var(--cat-unclear)",
+                color: "var(--cat-unclear-ink)",
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-xs font-bold"
+            >
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
               DRAFT - needs review
             </span>
           )}
         </div>
         <h2
           id="brief-heading"
-          className="mt-2 text-xl font-bold tracking-tight text-slate-950 sm:text-2xl"
+          className="mt-3 text-2xl font-extrabold tracking-tight text-white sm:text-3xl"
         >
           Project brief
         </h2>
         {brief.title && brief.title.toLowerCase() !== "project brief" && (
-          <p className="mt-0.5 text-sm font-semibold text-slate-700">{brief.title}</p>
+          <p className="mt-1 text-sm font-bold text-white">{brief.title}</p>
         )}
-        <p className="no-print mt-1 text-xs text-slate-500">
+        <p className="no-print mt-1 text-xs leading-relaxed text-white/90 sm:text-[13px]">
           Built deterministically from confirmed claims. Any edit after approval resets to draft.
         </p>
       </div>
 
-      {/* Editable brief fields */}
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
+      {/* Editable brief fields — solid category colours with crisp white inputs */}
+      <div className="mt-6 grid items-stretch gap-4 sm:grid-cols-2">
         {(brief.fields || []).map((field, idx) => {
           const isMissing = field.status === "missing";
-          const isUnclear = field.status === "unclear";
-          const isExcluded = field.status === "excluded";
+          const theme = getFieldTheme(field.status);
           const inputId = `brief-field-${idx}`;
 
           return (
             <div
               key={`${field.name}-${idx}`}
-              className={`print-break-inside-avoid rounded-xl border p-3 transition ${
-                isMissing
-                  ? "border-dashed border-rose-200 bg-rose-50/35"
-                  : isUnclear
-                    ? "border-amber-200 bg-amber-50/30"
-                    : isExcluded
-                      ? "border-slate-300 bg-slate-100/60"
-                      : "border-teal-200/80 bg-teal-50/25"
-              }`}
+              style={{
+                backgroundColor: theme.bg,
+                color: theme.ink,
+              }}
+              className="print-break-inside-avoid flex flex-col justify-between rounded-[18px] p-4 shadow-sm"
             >
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor={inputId}
-                  className="text-xs font-bold uppercase tracking-wide text-slate-700"
-                >
-                  {field.name}
-                </label>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ${
-                    field.status === "confirmed"
-                      ? "bg-teal-100 text-teal-800"
-                      : field.status === "unclear"
-                        ? "bg-amber-100 text-amber-900"
-                        : field.status === "excluded"
-                          ? "bg-slate-200 text-slate-700"
-                          : "bg-rose-100 text-rose-800"
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor={inputId}
+                    className="text-xs font-bold uppercase tracking-wide"
+                  >
+                    {field.name}
+                  </label>
+                  <span
+                    style={{
+                      backgroundColor: theme.badgeBg,
+                      color: theme.badgeInk,
+                    }}
+                    className="rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize"
+                  >
+                    {field.status}
+                  </span>
+                </div>
+
+                <input
+                  id={inputId}
+                  type="text"
+                  value={field.value}
+                  onChange={(e) => onUpdateField(idx, e.target.value)}
+                  style={{
+                    color:
+                      isMissing || field.value === "To be confirmed"
+                        ? "var(--cat-missing)"
+                        : "#111827",
+                  }}
+                  className={`mt-2.5 min-h-[42px] w-full rounded-[12px] border border-white/80 bg-white px-3 py-2 text-sm font-medium transition focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25 ${
+                    isMissing || field.value === "To be confirmed" ? "italic" : ""
                   }`}
-                >
-                  {field.status}
-                </span>
+                />
               </div>
 
-              <input
-                id={inputId}
-                type="text"
-                value={field.value}
-                onChange={(e) => onUpdateField(idx, e.target.value)}
-                className={`mt-1.5 w-full rounded-lg border px-2.5 py-1.5 text-sm transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15 ${
-                  isMissing || field.value === "To be confirmed"
-                    ? "border-rose-200 bg-white/90 font-medium italic text-rose-800"
-                    : "border-slate-200 bg-white font-medium text-slate-900"
-                }`}
-              />
-
               {field.quote && (
-                <p className="mt-1 text-[11px] text-slate-500">
-                  Evidence: <span className="font-medium text-slate-700">“{field.quote}”</span>
+                <p className="mt-2 text-xs font-medium opacity-100">
+                  Evidence: &ldquo;{field.quote}&rdquo;
                 </p>
               )}
             </div>
@@ -194,8 +236,8 @@ export default function BriefEditor({
         />
       )}
 
-      {/* Bottom action row */}
-      <div className="no-print mt-6 flex flex-col gap-3 border-t border-slate-100 pt-5 md:flex-row md:items-center md:justify-between">
+      {/* Bottom action row (16px below panel when open, no divider line) */}
+      <div className="no-print mt-4 flex flex-col gap-3 pt-1 md:flex-row md:items-center md:justify-between">
         {/* Left group */}
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-3">
           {addToBriefProps && (
@@ -205,7 +247,7 @@ export default function BriefEditor({
               aria-expanded={addMoreOpen}
               aria-controls={PANEL_ID}
               onClick={() => setAddMoreOpen((prev) => !prev)}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 transition hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 md:min-h-[40px] md:w-auto"
+              className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[#C3C6D7] bg-white px-4 py-2 text-xs font-semibold text-[#191B23] transition hover:border-[#2563EB]/50 hover:bg-[#F8FAFC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] md:min-h-[40px] md:w-auto"
             >
               <span>Add more to this brief</span>
               <ChevronDown
@@ -222,11 +264,15 @@ export default function BriefEditor({
               type="button"
               disabled={!approved}
               onClick={handleCopyBrief}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 md:min-h-[40px] md:w-auto"
+              className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#C3C6D7] bg-white px-4 py-2 text-xs font-semibold text-[#191B23] transition hover:border-[#2563EB]/50 hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:border-[#C3C6D7] disabled:bg-[#E5E9F2] disabled:text-[#475063] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] md:min-h-[40px] md:w-auto"
             >
               {copied ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-teal-600" aria-hidden="true" />
+                  <Check
+                    className="h-3.5 w-3.5"
+                    style={{ color: "var(--cat-confirmed)" }}
+                    aria-hidden="true"
+                  />
                   <span>Copied</span>
                 </>
               ) : (
@@ -241,7 +287,7 @@ export default function BriefEditor({
               type="button"
               disabled={!approved}
               onClick={() => approved && onExport?.()}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 md:min-h-[40px] md:w-auto"
+              className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#C3C6D7] bg-white px-4 py-2 text-xs font-semibold text-[#191B23] transition hover:border-[#2563EB]/50 hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:border-[#C3C6D7] disabled:bg-[#E5E9F2] disabled:text-[#475063] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] md:min-h-[40px] md:w-auto"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Export</span>
@@ -253,11 +299,18 @@ export default function BriefEditor({
         <button
           type="button"
           onClick={onToggleApprove}
-          className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 md:min-h-[40px] md:w-auto md:shrink-0 ${
+          style={
             approved
-              ? "border border-teal-300 bg-teal-50 text-teal-900 hover:bg-teal-100"
-              : "bg-slate-950 text-white shadow-sm hover:bg-slate-800"
-          }`}
+              ? {
+                  backgroundColor: "var(--cat-confirmed)",
+                  color: "var(--cat-confirmed-ink)",
+                }
+              : {
+                  backgroundColor: "var(--cat-excluded)",
+                  color: "var(--cat-excluded-ink)",
+                }
+          }
+          className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-2 text-xs font-semibold shadow-sm transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] md:min-h-[40px] md:w-auto md:shrink-0"
         >
           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
           <span>{approved ? "Approved (click to unapprove)" : "Approve brief"}</span>

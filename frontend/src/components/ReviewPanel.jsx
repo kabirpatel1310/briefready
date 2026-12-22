@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronUp, FileText, Pencil } from "lucide-react";
+import { AlertTriangle, ChevronDown, FileText, Pencil } from "lucide-react";
 import { analyze } from "../api";
 import AnalysisTabs from "./AnalysisTabs";
 import ChangeCard, { isIdenticalChange } from "./ChangeCard";
@@ -9,11 +9,11 @@ import { scrollToElement } from "../utils/scroll";
 
 const MARK_CLASSES = {
   confirmed:
-    "bg-teal-100 text-teal-950 border-b-2 border-teal-500 hover:bg-teal-200/80",
+    "bg-[#15803D]/15 text-[#111827] border-b-2 border-[var(--cat-confirmed)] hover:bg-[#15803D]/25",
   unclear:
-    "bg-amber-100 text-amber-950 border-b-2 border-amber-500 hover:bg-amber-200/80",
+    "bg-[#FACC15]/30 text-[#111827] border-b-2 border-[var(--cat-unclear)] hover:bg-[#FACC15]/45",
   excluded:
-    "bg-slate-200 text-slate-900 border-b-2 border-slate-500 line-through decoration-slate-500 hover:bg-slate-300/80",
+    "bg-[#0A0A0A]/12 text-[#111827] border-b-2 border-[var(--cat-excluded)] line-through decoration-[var(--cat-excluded)] hover:bg-[#0A0A0A]/20",
 };
 
 function buildHighlightSegments(text, spans) {
@@ -222,37 +222,46 @@ export default function ReviewPanel({
     <section
       id="analysis-section"
       aria-labelledby="review-heading"
-      className="no-print animate-fade-slide-up mx-auto max-w-6xl scroll-mt-[72px] px-4 py-6 sm:px-6"
+      className="no-print animate-fade-slide-up mx-auto max-w-6xl scroll-mt-[94px] space-y-5 px-4 py-6 sm:px-6"
     >
       {/* Rules-only banner */}
       {analysis.mode === "rules_only" && (
         <div
           role="status"
-          className="mb-5 flex items-center gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950 shadow-2xs"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#FCD34D] bg-[#FFFBEB] px-4 py-3 text-xs font-medium text-[#92400E] shadow-2xs sm:text-sm"
         >
-          <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
-          <span>AI analysis unavailable. Showing rule-based results.</span>
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#D97706] sm:h-5 sm:w-5" aria-hidden="true" />
+            <span>
+              {Array.isArray(analysis.warnings) && analysis.warnings.length > 0
+                ? analysis.warnings.join(" ")
+                : "AI analysis unavailable. Showing rule-based results."}
+            </span>
+          </div>
+          <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-[#92400E]">
+            Rules mode
+          </span>
         </div>
       )}
 
-      {/* Analysis container */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_8px_36px_rgba(15,23,42,0.05)] sm:p-7">
-        <div className="flex flex-col gap-4 border-b border-slate-100 pb-5 md:flex-row md:items-center md:justify-between">
+      {/* Static mesh Analysis header card */}
+      <div className="mesh-panel relative overflow-hidden rounded-[24px] p-6 text-white shadow-[0_14px_38px_rgba(10,58,82,0.2)] sm:p-7">
+        <div className="relative z-10 flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-blue-50 px-3 py-0.5 text-xs font-semibold text-blue-700">
+              <span className="rounded-full border border-white/25 bg-white/15 px-3 py-0.5 text-xs font-semibold text-white backdrop-blur-xs">
                 01 / Evidence Review
               </span>
-              <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-semibold capitalize text-slate-700">
+              <span className="rounded-full border border-white/25 bg-white/15 px-3 py-0.5 text-xs font-semibold capitalize text-white backdrop-blur-xs">
                 Type: {analysis.request_type || "other"}
               </span>
               {canEditAnswers && typeof onEditAnswers === "function" && (
                 <button
                   type="button"
                   onClick={onEditAnswers}
-                  className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3 py-0.5 text-xs font-semibold text-[#191B23] shadow-sm transition hover:bg-[#EFF6FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
-                  <Pencil className="h-3 w-3" aria-hidden="true" />
+                  <Pencil className="h-3 w-3 text-[#2563EB]" aria-hidden="true" />
                   <span>Edit answers</span>
                 </button>
               )}
@@ -260,76 +269,79 @@ export default function ReviewPanel({
             <h2
               id="review-heading"
               tabIndex={-1}
-              className="mt-2 text-xl font-bold tracking-tight text-slate-950 focus:outline-none sm:text-2xl"
+              className="mt-3 text-2xl font-extrabold tracking-tight text-white focus:outline-none sm:text-3xl"
             >
               Analysis
             </h2>
           </div>
 
-          {/* Completeness bar */}
+          {/* White glass Request completeness card */}
           {hasCompleteness && (
             <div
               title="Topics the request covers out of the topics a complete brief needs. Answering questions can increase this."
-              className="w-full max-w-xs rounded-xl border border-slate-200 bg-slate-50/70 p-3"
+              className="w-full shrink-0 rounded-[18px] border border-white/30 bg-white/95 p-4 text-[#191B23] shadow-md backdrop-blur-md md:w-auto md:min-w-[270px]"
             >
-              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-700">
-                <span>Request completeness</span>
+              <div className="flex items-center justify-between gap-4 text-xs font-semibold">
+                <span className="text-[#191B23]">Request completeness</span>
                 {showTopicsCovered && (
-                  <span className="text-blue-700">
+                  <span className="whitespace-nowrap font-bold text-[#2563EB] tabular-nums">
                     Topics covered: {stated} of {total}
                   </span>
                 )}
               </div>
               <div
-                className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200"
+                className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[#E5E9F2]"
                 role="progressbar"
                 aria-valuenow={stated}
                 aria-valuemin={0}
                 aria-valuemax={total}
               >
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-blue-600 to-sky-500 transition-all duration-500"
+                  className="h-full rounded-full bg-[#2563EB] transition-all duration-500"
                   style={{ width: `${pct}%` }}
                 />
               </div>
             </div>
           )}
         </div>
+      </div>
 
-        <div className="mt-4">
-          <Legend vagueTerms={vagueTerms} />
-        </div>
+      {/* Main white workspace card */}
+      <div className="instantly-shadow rounded-[24px] border border-[#C3C6D7]/60 bg-white p-5 sm:p-7">
+        {vagueTerms.length > 0 && (
+          <div className="mb-5">
+            <Legend vagueTerms={vagueTerms} />
+          </div>
+        )}
 
-        {/* Categorised tabs */}
-        <div className="mt-6">
-          <AnalysisTabs
-            confirmed={confirmed}
-            unclear={unclear}
-            missing={missing}
-            excluded={excluded}
-            activeTab={activeTab}
-            onSelectTab={setActiveTab}
-            focusedId={focusedId}
-            cardRefs={cardRefs}
-            onSelectClaimCard={focusHighlightFromCard}
-          />
-        </div>
+        {/* Categorised segmented pill tabs */}
+        <AnalysisTabs
+          confirmed={confirmed}
+          unclear={unclear}
+          missing={missing}
+          excluded={excluded}
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          focusedId={focusedId}
+          cardRefs={cardRefs}
+          onSelectClaimCard={focusHighlightFromCard}
+        />
 
         {/* Conflicts found directly under the analysis tabs */}
         {visibleChanges.length > 0 && (
           <div
             aria-labelledby="conflicts-found-heading"
             aria-live="polite"
-            className="mt-6 border-t border-slate-100 pt-5"
+            className="mt-6 border-t border-[#C3C6D7]/50 pt-5"
           >
             <h3
               id="conflicts-found-heading"
-              className="text-sm font-bold tracking-tight text-slate-950 sm:text-base"
+              className="text-sm font-bold tracking-tight text-[#191B23] sm:text-base"
             >
               Conflicts found
             </h3>
             {conflictError && (
-              <p role="alert" className="mt-2 text-xs font-semibold text-rose-700">
+              <p role="alert" className="mt-2 text-xs font-semibold text-[#9F1239]">
                 {conflictError}
               </p>
             )}
@@ -361,40 +373,41 @@ export default function ReviewPanel({
         )}
 
         {/* Collapsed disclosure for source text with evidence highlights */}
-        <div className="mt-6 border-t border-slate-100 pt-5">
+        <div className="mt-6">
           <button
             type="button"
             aria-expanded={showSource}
             aria-controls="source-highlights-panel"
             onClick={() => setShowSource((prev) => !prev)}
-            className="inline-flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-left text-xs font-semibold text-slate-800 transition hover:border-blue-200 hover:bg-blue-50/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:text-sm"
+            className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-between gap-2 rounded-[16px] border border-[#C3C6D7]/80 bg-[#F7F9FC] px-4 py-3 text-left text-xs font-semibold text-[#191B23] transition hover:border-[#2563EB]/45 hover:bg-[#F3F3FE] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] sm:text-sm"
           >
-            <span className="inline-flex items-center gap-2">
-              <FileText className="h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
+            <span className="inline-flex items-center gap-2.5">
+              <FileText className="h-4 w-4 shrink-0 text-[#2563EB]" aria-hidden="true" />
               <span>Show source text with highlights</span>
             </span>
-            {showSource ? (
-              <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
-            )}
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#434655] motion-safe:transition-transform motion-safe:duration-200 ${
+                showSource ? "rotate-180" : ""
+              }`}
+              aria-hidden="true"
+            />
           </button>
 
           {showSource && (
             <div
               id="source-highlights-panel"
-              className="mt-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5"
+              className="mt-3 rounded-[20px] border border-[#C3C6D7]/70 bg-[#F3F3FE]/65 p-4 sm:p-5"
             >
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#434655]">
                   Source text used for this analysis
                 </span>
-                <span className="text-[11px] font-medium text-slate-500">
+                <span className="text-[11px] font-medium text-[#434655]">
                   Click a highlight to select its tab and item
                 </span>
               </div>
 
-              <div className="whitespace-pre-wrap break-words rounded-xl border border-slate-200/80 bg-white p-4 text-sm leading-7 text-slate-900 sm:text-[15px]">
+              <div className="whitespace-pre-wrap break-words rounded-[14px] border border-[#C3C6D7]/60 bg-white p-4 text-sm leading-7 text-[#191B23] sm:text-[15px]">
                 {segments.map((seg, idx) => {
                   if (seg.type === "text") {
                     return <span key={`txt-${idx}`}>{seg.text}</span>;
@@ -418,8 +431,8 @@ export default function ReviewPanel({
                         }
                       }}
                       title={`${claim.label.toUpperCase()} (${claim.topic}): ${claim.reason}`}
-                      className={`cursor-pointer rounded px-1 py-0.5 font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-600 ${markClass} ${
-                        isFocused ? "ring-2 ring-blue-600 ring-offset-1 animate-pulse-ring" : ""
+                      className={`cursor-pointer rounded px-1 py-0.5 font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#2563EB] ${markClass} ${
+                        isFocused ? "ring-2 ring-[#2563EB] ring-offset-1 animate-pulse-ring" : ""
                       }`}
                     >
                       {seg.text}

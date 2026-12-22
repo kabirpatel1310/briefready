@@ -10,9 +10,9 @@ const COLUMNS = [
     enterX: -48,
     enterY: 0,
     cards: [
-      { title: "3-page website", sub: "Quote: '3-page website'", score: "Exact" },
-      { title: "Contact form", sub: "Quote: 'contact form'", score: "Exact" },
-      { title: "Budget ₹20,000", sub: "Quote: '₹20,000'", score: "Exact" },
+      { title: "3-page website", sub: "Quote: '3-page website'", score: "Confirmed" },
+      { title: "Contact form", sub: "Quote: 'contact form'", score: "Confirmed" },
+      { title: "Budget ₹20,000", sub: "Quote: '₹20,000'", score: "Confirmed" },
     ],
   },
   {
@@ -22,8 +22,8 @@ const COLUMNS = [
     enterX: 0,
     enterY: 36,
     cards: [
-      { title: "Modern look", sub: "Vague style term", score: "Vague" },
-      { title: "Maybe checkout", sub: "Hedged with 'Maybe'", score: "Hedged" },
+      { title: "Modern look", sub: "Vague style term", score: "Unclear" },
+      { title: "Maybe checkout", sub: "Hedged with 'Maybe'", score: "Unclear" },
     ],
   },
   {
@@ -33,8 +33,8 @@ const COLUMNS = [
     enterX: 0,
     enterY: -32,
     cards: [
-      { title: "Primary goal", sub: "To be confirmed", score: "P1" },
-      { title: "Launch deadline", sub: "To be confirmed", score: "P2" },
+      { title: "Primary goal", sub: "To be confirmed", score: "Missing" },
+      { title: "Launch deadline", sub: "To be confirmed", score: "Missing" },
     ],
   },
   {
@@ -57,7 +57,7 @@ const MARQUEE_ROW_1 = [
 
 const MARQUEE_ROW_2 = [
   { icon: HelpCircle, color: "text-amber-600", tag: "Vague", text: "Style flagged: 'modern'" },
-  { icon: CheckCircle2, color: "text-teal-600", tag: "Ranked", text: "P1 Goal prioritized first" },
+  { icon: CheckCircle2, color: "text-teal-600", tag: "Ranked", text: "P1 Goal asked first" },
   { icon: Ban, color: "text-rose-600", tag: "Conflict", text: "Contradiction: 15 Jan vs 1 Jan" },
   { icon: CheckCircle2, color: "text-teal-600", tag: "Confirmed", text: "Budget matched: '₹20,000'" },
   { icon: HelpCircle, color: "text-amber-600", tag: "Unclear", text: "Timeline flagged: 'quickly'" },
@@ -82,13 +82,13 @@ export default function PipelineShowcase({ onQuickTry }) {
     >
       <motion.div
         style={{ rotateX, scale }}
-        className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 p-5 shadow-[0_28px_75px_rgba(15,23,42,0.09)] sm:p-7"
+        className="instantly-teal-panel relative overflow-hidden rounded-[24px] p-5 shadow-[0_28px_75px_rgba(13,75,94,0.22)] sm:p-7"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/20 pb-4">
           <div className="flex items-center gap-2.5">
-            <span className="text-sm font-extrabold text-slate-950">Evidence Board</span>
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-500">
-              Sample preview
+            <span className="text-sm font-extrabold text-white">Evidence Board</span>
+            <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-medium text-white/90">
+              Live schema preview
             </span>
           </div>
           <button
@@ -98,7 +98,7 @@ export default function PipelineShowcase({ onQuickTry }) {
                 "Build a 3-page website. Modern look, maybe add a checkout. Budget ₹20,000. No online payments yet."
               )
             }
-            className="rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+            className="rounded-full border border-white/30 bg-white px-3.5 py-1 text-xs font-semibold text-[#0876ed] shadow-xs transition hover:bg-[#e6f3ff]"
           >
             Run this sample
           </button>
@@ -112,14 +112,14 @@ export default function PipelineShowcase({ onQuickTry }) {
               whileInView={{ opacity: 1, x: 0, y: 0 }}
               viewport={{ once: true, amount: 0.2 }}
               transition={{ duration: 0.55, delay: colIdx * 0.08, ease: [0.22, 1, 0.36, 1] }}
-              className="rounded-2xl border border-slate-100 bg-slate-50/75 p-3"
+              className="rounded-2xl border border-white/40 bg-white/95 p-3 shadow-sm"
             >
               <div className="mb-3 flex items-center justify-between">
-                <span className="flex items-center gap-2 text-xs font-bold text-slate-800">
+                <span className="flex items-center gap-2 text-xs font-bold text-[#0a0a0a]">
                   <span className={`h-2 w-2 rounded-full ${col.dot}`} />
                   {col.title}
                 </span>
-                <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-slate-500">
+                <span className="rounded-full bg-[#fbfbfc] px-2 py-0.5 text-[11px] font-bold text-[#6d727e]">
                   {col.count}
                 </span>
               </div>
@@ -132,14 +132,14 @@ export default function PipelineShowcase({ onQuickTry }) {
                     whileInView={{ opacity: 1, x: 0 }}
                     viewport={{ once: true }}
                     transition={{ duration: 0.4, delay: colIdx * 0.08 + cardIdx * 0.07 }}
-                    whileHover={{ y: -3, boxShadow: "0 12px 24px rgba(37,99,235,0.08)" }}
-                    className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-2xs transition-colors hover:border-blue-200"
+                    whileHover={{ y: -3, boxShadow: "0 12px 24px rgba(8,118,237,0.12)" }}
+                    className="rounded-xl border border-[#0f0f0f]/8 bg-white p-3 shadow-2xs transition-colors hover:border-[#4580f7]/40"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-900">{card.title}</span>
-                      <span className="text-xs font-extrabold text-blue-600">{card.score}</span>
+                      <span className="text-xs font-bold text-[#0a0a0a]">{card.title}</span>
+                      <span className="text-xs font-extrabold text-[#0876ed]">{card.score}</span>
                     </div>
-                    <p className="mt-1 text-[11px] text-slate-500">{card.sub}</p>
+                    <p className="mt-1 text-[11px] text-[#6d727e]">{card.sub}</p>
                   </motion.div>
                 ))}
               </div>
@@ -148,7 +148,7 @@ export default function PipelineShowcase({ onQuickTry }) {
         </div>
 
         {/* Continuous horizontal sliding small-card marquees (left-to-right & right-to-left) */}
-        <div className="marquee-wrapper mt-5 space-y-2.5 overflow-hidden border-t border-slate-100 pt-4">
+        <div className="marquee-wrapper mt-5 space-y-2.5 overflow-hidden border-t border-white/20 pt-4">
           {/* Row 1: Right-to-Left */}
           <div className="overflow-hidden">
             <div className="animate-marquee-left gap-2.5">
@@ -157,11 +157,11 @@ export default function PipelineShowcase({ onQuickTry }) {
                 return (
                   <div
                     key={`r1-${i}`}
-                    className="flex shrink-0 items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/90 px-3 py-2 text-xs shadow-2xs"
+                    className="flex shrink-0 items-center gap-2 rounded-xl border border-white/60 bg-white/95 px-3 py-2 text-xs shadow-xs"
                   >
                     <Icon className={`h-3.5 w-3.5 shrink-0 ${item.color}`} />
-                    <span className="font-semibold text-slate-800">{item.text}</span>
-                    <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-500">
+                    <span className="font-semibold text-[#0a0a0a]">{item.text}</span>
+                    <span className="rounded-full bg-[#fbfbfc] px-2 py-0.5 text-[10px] font-bold text-[#6d727e]">
                       {item.tag}
                     </span>
                   </div>
@@ -178,11 +178,11 @@ export default function PipelineShowcase({ onQuickTry }) {
                 return (
                   <div
                     key={`r2-${i}`}
-                    className="flex shrink-0 items-center gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-2 text-xs shadow-2xs"
+                    className="flex shrink-0 items-center gap-2 rounded-xl border border-white/60 bg-white px-3 py-2 text-xs shadow-xs"
                   >
                     <Icon className={`h-3.5 w-3.5 shrink-0 ${item.color}`} />
-                    <span className="font-semibold text-slate-800">{item.text}</span>
-                    <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700">
+                    <span className="font-semibold text-[#0a0a0a]">{item.text}</span>
+                    <span className="rounded-full bg-[#4580f7]/12 px-2 py-0.5 text-[10px] font-bold text-[#0876ed]">
                       {item.tag}
                     </span>
                   </div>

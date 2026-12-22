@@ -46,14 +46,6 @@ export default function AnimatedBlueBg({ className = "" }) {
   const hostRef = useRef(null);
 
   useEffect(() => {
-    if (
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
-
     let active = true;
     let sceneInstance = null;
 

@@ -18,11 +18,11 @@ const LAYERS = [
     num: "02",
     tag: "Clarify",
     title: "Dependency-aware ranking",
-    desc: "Instead of dumping random questions, BriefReady prioritizes questions by how downstream scope, budget, and deadline items depend on them.",
+    desc: "Instead of dumping random questions, BriefReady orders open questions by how downstream scope, budget, and deadline items depend on them.",
     items: [
-      { label: "P1: Project goal", badge: "Unblocks scope", cls: "bg-blue-100 text-blue-800" },
-      { label: "P2: Core features", badge: "Unblocks scope", cls: "bg-blue-100 text-blue-800" },
-      { label: "P3: Page count", badge: "Unblocks effort", cls: "bg-slate-200 text-slate-800" },
+      { label: "P1: Project goal", badge: "High priority", cls: "bg-blue-100 text-blue-800" },
+      { label: "P2: Core features", badge: "High priority", cls: "bg-blue-100 text-blue-800" },
+      { label: "P3: Page count", badge: "Medium priority", cls: "bg-slate-200 text-slate-800" },
     ],
   },
   {
@@ -55,23 +55,23 @@ function StickyLayerCard({ layer, index, total, progress }) {
     >
       <motion.div
         style={{ scale, opacity }}
-        className="grid min-h-[300px] gap-6 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-[0_28px_70px_rgba(15,23,42,0.1)] md:grid-cols-12 sm:p-8"
+        className="instantly-teal-panel grid min-h-[300px] gap-6 rounded-[24px] p-6 shadow-[0_28px_70px_rgba(13,75,94,0.22)] md:grid-cols-12 sm:p-8"
       >
         <div className="flex flex-col justify-center md:col-span-5">
-          <span className="text-xs font-bold text-blue-600">
+          <span className="text-xs font-bold text-white/85">
             {layer.num} / {layer.tag}
           </span>
-          <h3 className="mt-2 text-2xl font-extrabold text-slate-950">{layer.title}</h3>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600">{layer.desc}</p>
+          <h3 className="mt-2 text-2xl font-extrabold text-white">{layer.title}</h3>
+          <p className="mt-2 text-sm leading-relaxed text-white/85">{layer.desc}</p>
         </div>
 
-        <div className="flex flex-col justify-center space-y-2.5 rounded-2xl border border-slate-100 bg-slate-50/80 p-4 md:col-span-7">
+        <div className="flex flex-col justify-center space-y-2.5 rounded-2xl border border-white/40 bg-white/95 p-4 md:col-span-7">
           {layer.items.map((item) => (
             <div
               key={item.label}
-              className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-4 py-3 text-xs shadow-2xs transition hover:border-blue-200"
+              className="flex items-center justify-between gap-2 rounded-xl border border-[#0f0f0f]/8 bg-white px-4 py-3 text-xs shadow-2xs transition hover:border-[#4580f7]/45"
             >
-              <span className="font-bold text-slate-900">{item.label}</span>
+              <span className="font-bold text-[#0a0a0a]">{item.label}</span>
               <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${item.cls}`}>
                 {item.badge}
               </span>
@@ -99,14 +99,14 @@ export default function AutomationStack() {
         transition={{ duration: 0.55 }}
         className="text-center"
       >
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-3.5 py-1 text-xs font-semibold text-blue-700 shadow-2xs">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#4580f7]/30 bg-white px-3.5 py-1 text-xs font-semibold text-[#0876ed] shadow-2xs">
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
           Deterministic core
         </span>
-        <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-slate-950 sm:text-5xl sm:leading-[1.08]">
+        <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#0a0a0a] sm:text-5xl sm:leading-[1.08]">
           The logic that verifies and
           <br className="hidden sm:inline" />{" "}
-          <span className="text-blue-600">protects</span> your scope.
+          <span className="text-[#0876ed]">protects</span> your scope.
         </h2>
       </motion.div>
 
@@ -149,13 +149,13 @@ export default function AutomationStack() {
             viewport={{ once: true }}
             transition={{ duration: 0.45, delay: idx * 0.1 }}
             whileHover={{ y: -4 }}
-            className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs transition-shadow hover:shadow-md"
+            className="instantly-shadow rounded-2xl border border-[#0f0f0f]/8 bg-white p-5 transition-shadow hover:shadow-md"
           >
-            <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900">
-              <Icon className="h-4 w-4 text-blue-600" />
+            <div className="flex items-center gap-2 text-xs font-extrabold text-[#0a0a0a]">
+              <Icon className="h-4 w-4 text-[#0876ed]" />
               <span>{title}</span>
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-500">{desc}</p>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#6d727e]">{desc}</p>
           </motion.div>
         ))}
       </div>
