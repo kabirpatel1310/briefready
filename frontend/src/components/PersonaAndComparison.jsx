@@ -9,6 +9,7 @@ import {
   ListChecks,
   Share,
 } from "lucide-react";
+import { getScrollBehavior } from "../utils/scroll";
 import logoUrl from "../assets/briefready.svg";
 
 const PERSONAS = [
@@ -215,7 +216,7 @@ export default function PersonaAndComparison() {
               href="#client-request-input"
               onClick={(e) => {
                 e.preventDefault();
-                window.scrollTo({ top: 0, behavior: "smooth" });
+                window.scrollTo({ top: 0, behavior: getScrollBehavior() });
                 setTimeout(() => document.getElementById("client-request-input")?.focus(), 400);
               }}
               className="instantly-liquid-btn inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold shadow-sm"
