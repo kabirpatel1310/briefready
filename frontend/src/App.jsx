@@ -22,6 +22,7 @@ import {
   buildCombinedText,
   buildOpenTopicQuestions,
   MAX_COMBINED_CHARS,
+  MAX_REPLY_CHARS,
 } from "./utils/clarifications";
 import {
   getScrollBehavior,
@@ -32,9 +33,48 @@ import {
 } from "./utils/scroll";
 
 function buildEditableBrief(rawBrief) {
+  const fields = (rawBrief?.fields || []).map((f) => ({
+    ...f,
+    originalValue: f.value,
+    edited: false,
+  }));
   return {
     ...rawBrief,
+    fields,
     checklist: (rawBrief?.checklist || []).map((c) => ({ ...c, checked: true })),
+  };
+}
+
+function mergeManualEdits(nextBrief, prevBrief) {
+  if (!nextBrief || !prevBrief) return nextBrief;
+  const editedByName = new Map();
+  for (const f of prevBrief.fields || []) {
+    if (f?.edited) {
+      const key = String(f.name || "").trim().toLowerCase();
+      if (key) {
+        editedByName.set(key, {
+          value: f.value,
+          originalValue: f.originalValue,
+        });
+      }
+    }
+  }
+  if (editedByName.size === 0) return nextBrief;
+
+  return {
+    ...nextBrief,
+    fields: (nextBrief.fields || []).map((nf) => {
+      const key = String(nf.name || "").trim().toLowerCase();
+      const prevEdit = editedByName.get(key);
+      if (!prevEdit) return nf;
+      const originalValue = prevEdit.originalValue ?? nf.value;
+      return {
+        ...nf,
+        value: prevEdit.value,
+        originalValue,
+        edited: prevEdit.value !== originalValue,
+      };
+    }),
   };
 }
 
@@ -227,7 +267,7 @@ export default function App() {
   }
 
   async function runAnalyzeForText(textToRun) {
-    if (!textToRun.trim()) return;
+    if (!textToRun.trim() || textToRun.length > MAX_COMBINED_CHARS) return;
     cancelInFlightAnalyze();
     const requestId = analyzeRequestIdRef.current;
     const controller = new AbortController();
@@ -305,6 +345,13 @@ export default function App() {
 
   async function handleUpdateAnalysis() {
     const baseText = originalTextAtAnalyze || requestText;
+    for (const [k, v] of Object.entries(questionAnswers || {})) {
+      const joined = Array.isArray(v) ? v.join("; ") : String(v || "");
+      if (joined.length > MAX_REPLY_CHARS) {
+        setStepBError(`Reply for "${k}" is too long. Shorten it to ${MAX_REPLY_CHARS} characters or fewer.`);
+        return;
+      }
+    }
     const combinedText = buildCombinedText(baseText, initialQuestions, questionAnswers);
 
     if (combinedText.length > MAX_COMBINED_CHARS) {
@@ -325,7 +372,8 @@ export default function App() {
       if (requestId !== analyzeRequestIdRef.current || controller.signal.aborted) {
         return;
       }
-      const nextBrief = buildEditableBrief(data.brief);
+      const nextBrief = mergeManualEdits(buildEditableBrief(data.brief), brief);
+      const keptEdits = (nextBrief?.fields || []).some((f) => f.edited);
 
       setAnalysis(data);
       setChanges(Array.isArray(data.changes) ? data.changes : []);
@@ -333,7 +381,7 @@ export default function App() {
       setQuestions(data.questions || []);
       setSourceText(combinedText);
       setApproved(false);
-      setHasManualEdits(false);
+      setHasManualEdits(keptEdits);
       setBriefUpdatedNotice("");
       setAddToBriefResetKey((n) => n + 1);
       setFlowStage("analysis");
@@ -377,40 +425,47 @@ export default function App() {
   }
 
   function handleApplyAddition({ data, sourceText: nextSourceText, wasApproved }) {
-    const nextBrief = buildEditableBrief(data.brief);
+    const nextBrief = mergeManualEdits(buildEditableBrief(data.brief), brief);
+    const keptEdits = (nextBrief?.fields || []).some((f) => f.edited);
     setAnalysis(data);
     setBrief(nextBrief);
     setQuestions(data.questions || []);
     setSourceText(nextSourceText);
-    setHasManualEdits(false);
+    setHasManualEdits(keptEdits);
     setApproved(false);
     setBriefUpdatedNotice(wasApproved ? "Brief updated. Review and approve again." : "");
   }
 
   function handleConflictResolved({ data, sourceText: nextSourceText }) {
-    const nextBrief = buildEditableBrief(data.brief);
+    const nextBrief = mergeManualEdits(buildEditableBrief(data.brief), brief);
+    const keptEdits = (nextBrief?.fields || []).some((f) => f.edited);
     const wasApproved = approved;
     setAnalysis(data);
     setBrief(nextBrief);
     setQuestions(data.questions || []);
     setSourceText(nextSourceText);
-    setHasManualEdits(false);
+    setHasManualEdits(keptEdits);
     setApproved(false);
     setBriefUpdatedNotice(wasApproved ? "Brief updated. Review and approve again." : "");
   }
 
   function handleUpdateField(index, newValue) {
     setApproved(false);
-    setHasManualEdits(true);
     setBriefUpdatedNotice("");
-    const originalValue = analysis?.brief?.fields?.[index]?.value;
+    const fallbackOriginal = analysis?.brief?.fields?.[index]?.value;
     setBrief((prev) => {
       if (!prev) return prev;
-      const updatedFields = prev.fields.map((f, idx) =>
-        idx === index
-          ? { ...f, value: newValue, edited: newValue !== originalValue }
-          : f
-      );
+      const updatedFields = prev.fields.map((f, idx) => {
+        if (idx !== index) return f;
+        const originalValue = f.originalValue ?? fallbackOriginal;
+        return {
+          ...f,
+          value: newValue,
+          originalValue,
+          edited: newValue !== originalValue,
+        };
+      });
+      setHasManualEdits(updatedFields.some((f) => f.edited));
       return { ...prev, fields: updatedFields };
     });
   }

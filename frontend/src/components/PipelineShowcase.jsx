@@ -99,7 +99,7 @@ export default function PipelineShowcase({ onQuickTry }) {
             type="button"
             onClick={() =>
               onQuickTry(
-                "Build a 3-page website. Modern look, maybe add a checkout. Budget ₹20,000. No online payments yet."
+                "Build a 3-page website with a contact form. Modern look, maybe add a checkout. Budget ₹20,000. No online payments yet."
               )
             }
             className="cursor-pointer rounded-full border border-white/30 bg-white px-4 py-1.5 text-xs font-semibold text-[#0B0D12] shadow-xs transition hover:bg-[#EFF6FF]"
@@ -137,6 +137,10 @@ export default function PipelineShowcase({ onQuickTry }) {
             &ldquo;Build a{" "}
             <span className="rounded bg-[#15803D]/15 px-1.5 py-0.5 font-semibold text-[#111827] border-b-2 border-[var(--cat-confirmed)]">
               3-page website
+            </span>
+            {" "}with a{" "}
+            <span className="rounded bg-[#15803D]/15 px-1.5 py-0.5 font-semibold text-[#111827] border-b-2 border-[var(--cat-confirmed)]">
+              contact form
             </span>
             . Modern look,{" "}
             <span className="rounded bg-[#FACC15]/30 px-1.5 py-0.5 font-semibold text-[#111827] border-b-2 border-[var(--cat-unclear)]">

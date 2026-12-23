@@ -147,14 +147,14 @@ export default function AddToBrief({
       const diffResponse = await analyze(currentBase, nonEmptyAdditions, currentRaw);
       const rawChanges = Array.isArray(diffResponse?.changes) ? diffResponse.changes : [];
       const visibleChanges = rawChanges.filter((ch) => !isIdenticalChange(ch));
-      setChanges(visibleChanges);
-      setResolutions({});
-      setEditingKey(null);
 
       // Step 6b — One call to update the brief using { request_text: newText } ONLY
       const updatedResponse = await analyze(newText);
       const wasApproved = approved;
 
+      setChanges(visibleChanges);
+      setResolutions({});
+      setEditingKey(null);
       setRows([createEmptyAdditionRow()]);
       setStatusMessage(
         wasApproved
