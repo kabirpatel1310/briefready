@@ -3,7 +3,7 @@
 import re
 from typing import Iterable
 
-from app.contradictions import normalize_topic_value
+from app.contradictions import items_match_semantically, normalize_topic_value
 from app.models import Change, ChangeValue, Claim, ClaimLabelType, TopicType, VagueTerm
 from app.rules import (
     get_vague_term_topic,
@@ -32,7 +32,9 @@ CLARIFICATION_SKIP_VALUES: frozenset[str] = frozenset(
         "not sure",
         "not decided",
         "decide later",
-        "no payments",
+        "something else",
+        "anything else",
+        "other",
         "n/a",
         "none",
         "unknown",
@@ -40,6 +42,12 @@ CLARIFICATION_SKIP_VALUES: frozenset[str] = frozenset(
         "skip",
     }
 )
+
+# For optional feature/capability topics, 'none' in a clarification answer explicitly excludes them.
+_EXCLUSION_NONE_TOPICS: frozenset[TopicType] = frozenset(
+    {"payments", "accounts", "integrations", "maintenance", "hosting", "features"}
+)
+_MULTI_ITEM_TOPICS: frozenset[TopicType] = frozenset({"features", "integrations"})
 
 
 def strip_clarification_lines_with_map(clean_text: str) -> tuple[str, list[int]]:
@@ -88,6 +96,8 @@ def remap_claims_to_clean_text(
 
 def _classify_clarification_answer(topic: TopicType, answer: str) -> tuple[ClaimLabelType, float]:
     """Classify answer deterministically using existing negation, hedge, and vague-term rules."""
+    if answer.strip().lower() == "none" and topic in _EXCLUSION_NONE_TOPICS:
+        return "excluded", 0.8
     if has_negation(answer) and not (topic == "budget" and is_non_rejecting_budget_phrase(answer)):
         return "excluded", 0.8
     if has_hedge(answer) or bool(scan_vague_terms(answer)):
@@ -109,7 +119,8 @@ def parse_clarification_claims(clean_text: str) -> tuple[list[Claim], list[Claim
         topic: TopicType = raw_topic  # type: ignore[assignment]
 
         answer = match.group(2).strip()
-        if not answer or answer.lower() in CLARIFICATION_SKIP_VALUES:
+        ans_lower = answer.lower()
+        if not answer or (ans_lower in CLARIFICATION_SKIP_VALUES and not (ans_lower == "none" and topic in _EXCLUSION_NONE_TOPICS)):
             continue
 
         ans_start = match.start(2)
@@ -153,19 +164,67 @@ def merge_clarifications(
     clar_excluded: list[Claim],
     vague_terms: list[VagueTerm],
 ) -> tuple[list[Claim], list[Claim], list[VagueTerm], list[Change]]:
-    """Replace overlapping base claims by topic, flag contradictions, and drop resolved vague chips."""
+    """Merge clarification answers, flag true contradictions, and preserve distinct multi-item entries."""
     if not clar_claims and not clar_excluded:
         return base_claims, base_excluded, vague_terms, []
 
-    base_confirmed_by_topic: dict[TopicType, Claim] = {
-        c.topic: c for c in base_claims if c.label == "confirmed"
-    }
-    base_excluded_by_topic: dict[TopicType, Claim] = {e.topic: e for e in base_excluded}
+    base_confirmed_by_topic: dict[TopicType, list[Claim]] = {}
+    for c in base_claims:
+        if c.label == "confirmed":
+            base_confirmed_by_topic.setdefault(c.topic, []).append(c)
+
+    base_excluded_by_topic: dict[TopicType, list[Claim]] = {}
+    for e in base_excluded:
+        base_excluded_by_topic.setdefault(e.topic, []).append(e)
 
     contradictions: list[Change] = []
+    scalar_replace_topics: set[TopicType] = set()
+    multi_items_to_remove_claim_ids: set[str] = set()
+    multi_items_to_remove_excl_ids: set[str] = set()
+
     for item in clar_claims + clar_excluded:
-        old_conf = base_confirmed_by_topic.get(item.topic)
-        old_excl = base_excluded_by_topic.get(item.topic)
+        conf_list = base_confirmed_by_topic.get(item.topic, [])
+        excl_list = base_excluded_by_topic.get(item.topic, [])
+
+        if item.topic in _MULTI_ITEM_TOPICS:
+            if item.label == "excluded":
+                for old_conf in conf_list:
+                    if items_match_semantically(item.topic, old_conf.quote, item.quote):
+                        contradictions.append(
+                            Change(
+                                topic=item.topic,
+                                type="contradiction",
+                                old=ChangeValue(value=old_conf.text or old_conf.quote, quote=old_conf.quote),
+                                new=ChangeValue(value=item.quote, quote=item.quote),
+                                resolution=None,
+                            )
+                        )
+                        multi_items_to_remove_claim_ids.add(old_conf.id)
+            elif item.label == "confirmed":
+                for old_excl in excl_list:
+                    if items_match_semantically(item.topic, old_excl.quote, item.quote):
+                        contradictions.append(
+                            Change(
+                                topic=item.topic,
+                                type="contradiction",
+                                old=ChangeValue(value=old_excl.text or old_excl.quote, quote=old_excl.quote),
+                                new=ChangeValue(value=item.quote, quote=item.quote),
+                                resolution=None,
+                            )
+                        )
+                        multi_items_to_remove_excl_ids.add(old_excl.id)
+                for old_c in base_claims:
+                    if old_c.topic == item.topic and items_match_semantically(item.topic, old_c.quote, item.quote):
+                        multi_items_to_remove_claim_ids.add(old_c.id)
+            else:
+                for old_c in base_claims:
+                    if old_c.topic == item.topic and old_c.label == "unclear":
+                        multi_items_to_remove_claim_ids.add(old_c.id)
+            continue
+
+        scalar_replace_topics.add(item.topic)
+        old_conf = conf_list[0] if conf_list else None
+        old_excl = excl_list[0] if excl_list else None
 
         if old_conf is not None:
             if item.label == "excluded":
@@ -202,9 +261,16 @@ def merge_clarifications(
                 )
             )
 
-    clar_topics = {c.topic for c in clar_claims} | {e.topic for e in clar_excluded}
-    merged_claims = [c for c in base_claims if c.topic not in clar_topics] + clar_claims
-    merged_excluded = [e for e in base_excluded if e.topic not in clar_topics] + clar_excluded
+    merged_claims = [
+        c
+        for c in base_claims
+        if c.topic not in scalar_replace_topics and c.id not in multi_items_to_remove_claim_ids
+    ] + clar_claims
+    merged_excluded = [
+        e
+        for e in base_excluded
+        if e.topic not in scalar_replace_topics and e.id not in multi_items_to_remove_excl_ids
+    ] + clar_excluded
 
     merged_claims.sort(key=lambda item: (item.start, item.end))
     merged_excluded.sort(key=lambda item: (item.start, item.end))

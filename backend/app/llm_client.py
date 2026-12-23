@@ -1,6 +1,7 @@
 """Provider-agnostic OpenAI-compatible LLM client with connection pooling and retry."""
 
 import json
+import logging
 import os
 import re
 import threading
@@ -15,6 +16,7 @@ from app.prompts import VERIFY_SYSTEM_PROMPT, build_verify_prompt
 
 load_dotenv()
 
+_LOGGER = logging.getLogger("briefready.llm")
 _FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 _CLIENT_LOCK = threading.Lock()
 _CACHED_CLIENT: Optional[tuple[str, str, OpenAI]] = None
@@ -130,10 +132,30 @@ def call_json(
             return parsed
         except Exception as exc:  # noqa: BLE001
             last_error = exc
-            if attempt == 0 and "response_format" in str(exc).lower():
+            status_code = getattr(exc, "status_code", None)
+            # Log only safe metadata (never prompt/request text or API keys) for Render diagnostics.
+            _LOGGER.warning(
+                "LLM call failed provider=%s model=%s attempt=%d error=%s status=%s",
+                provider,
+                model,
+                attempt + 1,
+                type(exc).__name__,
+                status_code,
+            )
+            err_lower = str(exc).lower()
+            if attempt == 0 and (
+                "response_format" in err_lower
+                or "json_validate_failed" in err_lower
+                or "failed to generate json" in err_lower
+                or status_code == 400
+            ):
                 use_json_mode = False
 
-    raise LLMUnavailable(f"LLM call failed after retry ({type(last_error).__name__}).")
+    status_code = getattr(last_error, "status_code", None)
+    status_note = f", HTTP {status_code}" if status_code is not None else ""
+    raise LLMUnavailable(
+        f"LLM call failed after retry ({type(last_error).__name__}{status_note})."
+    )
 
 
 def verify_confirmed_claims(

@@ -16,14 +16,27 @@ from app.rules import (
     find_negation_matches,
     is_non_rejecting_budget_phrase,
     is_only_vague_term,
+    scan_vague_terms,
 )
 from app.topics import ALL_TOPICS
 
 _ALL_TOPICS_SET = frozenset(ALL_TOPICS)
 _GENERIC_STYLE_OR_META_WORDS = frozenset(
-    {"look", "style", "design", "feel", "vibe", "aesthetic", "deadline", "timeline", "budget", "is", "a", "an", "the", "with", "very", "really", "super", "keep", "it"}
+    {"look", "style", "design", "feel", "vibe", "aesthetic", "deadline", "timeline", "budget", "is", "a", "an", "the", "with", "on", "very", "really", "super", "keep", "it"}
 )
 _CLAUSE_SPLIT_RE = re.compile(r"[.!?\n;—–]+|(?<!\d),(?!\d)")
+_EXISTING_ASSET_WORDS_RE = re.compile(
+    r"^(?:our\s+|my\s+|a\s+|the\s+|existing\s+|ready\s+)?(?:logo|brand(?:\s+identity)?|branding|photos?|copy|images|assets?)(?:\s+is\s+ready|\s+ready|\s+provided)?$",
+    re.IGNORECASE,
+)
+_EXISTING_ASSET_CLAUSE_RE = re.compile(
+    r"\b(?:ready|existing|already\s+have|we\s+have|our\s+own|provided|supplied|will\s+provide|will\s+send)\b",
+    re.IGNORECASE,
+)
+_BUSINESS_AUDIENCE_RE = re.compile(
+    r"^(?:for\s+)?(?:our|my|a|the)?\s*(?:caf[eé]|coffee\s+shop|bakery|pastry\s+shop|clinic|dental\s+clinic|gym|fitness\s+studio|yoga\s+studio|studio|salon|restaurant|shop|store|agency|company|business|startup)$",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -254,6 +267,14 @@ def _is_vague_only_phrase(quote: str) -> bool:
     """Return True if quote only names vague/subjective words and generic filler."""
     if is_only_vague_term(quote):
         return True
+    vague_hits = scan_vague_terms(quote)
+    if vague_hits:
+        remainder = quote
+        for hit in reversed(vague_hits):
+            remainder = remainder[: hit.start] + " " + remainder[hit.end :]
+        rem_tokens = re.findall(r"[a-z0-9-]+", remainder.lower())
+        if all(tok in VAGUE_TERMS or tok in _GENERIC_STYLE_OR_META_WORDS for tok in rem_tokens):
+            return True
     tokens = re.findall(r"[a-z0-9-]+", quote.lower())
     if not tokens:
         return True
@@ -311,6 +332,17 @@ def validate_claims(
 
         # Step 4: Deterministic overrides in code
         clause, rel_s, rel_e = _extract_clause_and_offset(original_text, start, end)
+        if (
+            topic == "deliverable"
+            and _EXISTING_ASSET_WORDS_RE.match(exact_quote.strip())
+            and _EXISTING_ASSET_CLAUSE_RE.search(clause)
+        ):
+            warnings.append("Skipped existing-asset mention wrongly proposed as deliverable.")
+            continue
+        if topic == "audience" and _BUSINESS_AUDIENCE_RE.match(exact_quote.strip()):
+            warnings.append("Skipped client business identity wrongly proposed as audience.")
+            continue
+
         final_label: ClaimLabelType = label_raw  # type: ignore[assignment]
 
         if _negation_applies_to_span(clause, rel_s, rel_e, topic=topic):
@@ -366,7 +398,13 @@ def validate_claims(
             overlaps = _spans_overlap(
                 existing["start"], existing["end"], item["start"], item["end"]
             )
-            if overlaps or (
+            allow_deliverable_platform = (
+                not same_topic
+                and {existing["topic"], item["topic"]} == {"deliverable", "platform"}
+                and existing["label"] != "excluded"
+                and item["label"] != "excluded"
+            )
+            if (overlaps and not allow_deliverable_platform) or (
                 same_topic and existing["quote"].lower() == item["quote"].lower()
             ):
                 conflict_idx = idx

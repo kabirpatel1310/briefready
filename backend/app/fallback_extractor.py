@@ -60,15 +60,20 @@ _INTEGRATIONS_RE = re.compile(
     re.IGNORECASE,
 )
 _CONTENT_RE = re.compile(
-    r"\b(?:copy\s+and\s+photos|photos|copywriting|copy|images|text\s+content|brand\s+guidelines|logo\s+is\s+ready|logo\s+ready|we\s+will\s+provide\s+[a-z\s]+)\b",
+    r"\b(?:copy\s+and\s+photos|photos|copywriting|copy|images|text\s+content|brand\s+guidelines|logo\s+is\s+ready|logo\s+ready|existing\s+logo|logo\s+provided|already\s+have\s+(?:our|a|the)?\s*logo|we\s+will\s+provide\s+[a-z\s]+)\b",
     re.IGNORECASE,
 )
+_EXISTING_ASSET_CLAUSE_RE = re.compile(
+    r"\b(?:ready|existing|already\s+have|we\s+have|our\s+own|provided|supplied|will\s+provide|will\s+send)\b",
+    re.IGNORECASE,
+)
+_DESIGN_ASSET_ONLY_RE = re.compile(r"^(?:logo|brand\s+identity|branding)$", re.IGNORECASE)
 _FEATURES_RE = re.compile(
-    r"\b(?:contact\s+form|hero\s+section|dark\s+mode|blog|search|filters?|booking\s+system|booking|calendar|live\s+chat|newsletter|analytics|admin\s+panel|notifications?|tracking\s+expenses|cart|wishlist|reviews?|photo\s+gallery|gallery|testimonials?)\b",
+    r"\b(?:contact\s+form|hero\s+section|dark\s+mode|blog|search|filters?|booking\s+system|booking|calendar|live\s+chat|newsletter|analytics|admin\s+panel|notifications?|cart|wishlist|reviews?|photo\s+gallery|gallery|testimonials?)\b",
     re.IGNORECASE,
 )
 _GOAL_RE = re.compile(
-    r"\b(?:to\s+(?:sell|attract|collect|capture|showcase|book|track|automate|increase|generate)\s+[a-z0-9\s]{3,35}|for\s+tracking\s+[a-z0-9\s]{3,30})\b",
+    r"\b(?:to\s+(?:sell|attract|collect|capture|showcase|book|track|manage|automate|increase|generate|grow|accept|receive|handle|promote)\s+[a-z0-9\s-]{3,40}|for\s+(?:tracking|managing|booking|selling|showcasing|collecting|organizing|scheduling)\s+[a-z0-9\s-]{3,35})\b",
     re.IGNORECASE,
 )
 _DOD_RE = re.compile(
@@ -76,13 +81,17 @@ _DOD_RE = re.compile(
     re.IGNORECASE,
 )
 _AUDIENCE_RE = re.compile(
-    r"\bfor\s+(?:our|my|a)?\s*(?:small\s+businesses?|students?|tutors?|patients?|customers?|b2b\s+clients?|parents?|freelancers?|yoga\s+studio|bakery|caf[eé]|clinic|gym|agency)\b",
+    r"\bfor\s+(?:our\s+|my\s+|a\s+)?(?:small\s+businesses?|startups?|students?|tutors?|teachers?|patients?|customers?|shoppers?|users?|b2b\s+clients?|enterprise\s+clients?|parents?|freelancers?|developers?|designers?|buyers?)\b",
     re.IGNORECASE,
 )
 
 
 def _split_clauses(text: str) -> list[str]:
     return [part.strip() for part in _CLAUSE_SPLIT_RE.split(text) if part.strip()]
+
+
+def _is_existing_asset_mention(clause: str, matched: str) -> bool:
+    return bool(_DESIGN_ASSET_ONLY_RE.match(matched.strip()) and _EXISTING_ASSET_CLAUSE_RE.search(clause))
 
 
 def extract_rules_claims(text: str) -> list[dict[str, Any]]:
@@ -99,6 +108,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
         for pattern, desc in _DELIVERABLE_PATTERNS:
             m = pattern.search(clause)
             if m:
+                if _is_existing_asset_mention(clause, m.group(0)):
+                    continue
                 candidates.append(
                     {
                         "topic": "deliverable",

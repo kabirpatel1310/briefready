@@ -19,10 +19,13 @@ deliverable, goal, audience, pages, features, content, style, deadline, budget, 
 Rules:
 1. "quote" MUST be copied character-for-character from inside <request>. If you cannot quote it verbatim, do NOT output the claim. Keep each quote short and specific to one topic (do not lump two topics into one quote).
 2. label="confirmed": explicit, concrete, and unambiguous requirement (e.g., "website", "3-page", "₹20,000", "15 January 2027", "contact form", "Android app").
-3. label="unclear": vague, subjective, or hedged wording (e.g., "modern", "quickly", "soon", "ASAP", "clean", "simple", "flexible", "maybe ...", "might ...", "ideally ...", "something like ...").
+3. label="unclear": vague, subjective, or hedged wording (e.g., "modern", "quickly", "soon", "ASAP", "clean", "simple", "flexible", "nothing fancy", "maybe ...", "might ...", "ideally ...", "something like ...").
 4. label="excluded": the client explicitly says they do NOT want it (e.g., "No online payments", "do not need user accounts", "no blog", "Do not integrate with Salesforce"). Never mark an exclusion as confirmed.
 5. Do NOT output missing topics and do NOT invent requirements. Only extract what is actually written.
 6. When unsure between confirmed and unclear, ALWAYS choose unclear.
+7. Existing client-supplied assets like "logo ready", "logo is ready", "existing logo", or "we will provide copy and photos" belong to "content", NEVER "deliverable".
+8. The client's own business identity (e.g., "for our café", "for a bakery", "for my clinic") is NOT "audience". Only extract "audience" when explicit end-users/customers are named.
+9. When platform is stated alongside deliverable (e.g., "Android app"), extract BOTH "deliverable" ("Android app") and "platform" ("Android"). Also extract explicit project goals ("for tracking expenses", "to sell cakes").
 
 Few-shot examples:
 Input: "Build a modern website quickly."

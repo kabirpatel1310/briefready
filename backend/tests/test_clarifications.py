@@ -52,10 +52,34 @@ def test_clarification_confirms_goal_and_raises_completeness(monkeypatch) -> Non
 def test_clarification_skip_values_ignored(monkeypatch) -> None:
     _setup_rules_mode(monkeypatch)
 
-    text = "Build a modern website quickly.\nClarification - goal: Not sure"
+    text = (
+        "Build a modern website quickly.\n"
+        "Clarification - goal: Not sure\n"
+        "Clarification - features: Something else"
+    )
     res = client.post("/analyze", json={"request_text": text}).json()
     assert any(m["topic"] == "goal" for m in res["missing"])
     assert not any(c["topic"] == "goal" for c in res["claims"])
+    assert not any(c["topic"] == "features" for c in res["claims"])
+
+
+def test_clarification_no_payments_integrations_none_and_multi_feature(monkeypatch) -> None:
+    _setup_rules_mode(monkeypatch)
+
+    text = (
+        "Build a website with a contact form.\n"
+        "Clarification - payments: No payments\n"
+        "Clarification - integrations: None\n"
+        "Clarification - features: dark mode"
+    )
+    res = client.post("/analyze", json={"request_text": text}).json()
+    excl_by_topic = {e["topic"]: e for e in res["excluded"]}
+    assert excl_by_topic["payments"]["quote"] == "No payments"
+    assert excl_by_topic["integrations"]["quote"] == "None"
+    feat_quotes = [c["quote"].lower() for c in res["claims"] if c["topic"] == "features" and c["label"] == "confirmed"]
+    assert "contact form" in feat_quotes
+    assert "dark mode" in feat_quotes
+    assert res["changes"] == []
 
 
 def test_clarification_hedged_negated_and_vague_answers(monkeypatch) -> None:

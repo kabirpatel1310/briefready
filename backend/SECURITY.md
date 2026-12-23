@@ -9,9 +9,9 @@
 3. **Input Validation & Error Hygiene**:
    - `AnalyzeRequest` enforces 1..5000 chars on `request_text` and max 5 replies of 1..3000 chars.
    - Control characters (`\x00-\x08`, `\x0b`, `\x0c`, `\x0e-\x1f`, `\x7f`) are stripped in `app/main.py`.
-   - Validation (422), rate limit (429), and internal (500) handlers return generic JSON `{"error": "..."}` without stack traces.
+   - Validation (422), method/not-found (404/405), rate limit (429), and internal (500) handlers return generic JSON `{"error": "..."}` without stack traces.
 4. **Abuse & Privacy Controls**:
    - `slowapi` rate-limits `POST /analyze` to `20/minute` per IP.
-   - Request text, prompts, and API keys are never logged or printed.
-   - No database or disk persistence; SHA-256 response cache lives strictly in memory.
+   - Request text, prompts, and API keys are never logged or printed (only safe error class and HTTP status metadata on LLM failure).
+   - No database or disk persistence under default configuration (`ENABLE_ACCOUNTS=false` disables `/auth/*` and `/chats/*` with 404; `ENABLE_RESPONSE_CACHE=false` retains zero request-derived text across requests while keeping in-flight singleflight deduplication).
    - API keys reside only in environment variables (`.env` is gitignored).

@@ -67,6 +67,8 @@ VAGUE_TERMS: dict[str, str] = {
     "basic": "What minimum set of pages or capabilities counts as complete?",
     "premium": "What visual cues, typography, or reference sites define 'premium' for you?",
     "flexible": "What is your comfortable budget range or upper cap?",
+    "nothing fancy": "Can you share 1-2 examples of simple, understated styles you like?",
+    "not too fancy": "Can you share 1-2 examples of simple, understated styles you like?",
 }
 
 _VAGUE_TERM_PATTERNS: list[tuple[str, Pattern[str], str]] = [
