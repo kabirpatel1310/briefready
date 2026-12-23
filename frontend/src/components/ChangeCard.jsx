@@ -29,7 +29,7 @@ export const MAX_RESOLUTION_CHARS = 200;
 export function isIdenticalChange(ch) {
   const oldVal = String(ch?.old?.value ?? "").trim().toLowerCase();
   const newVal = String(ch?.new?.value ?? "").trim().toLowerCase();
-  return Boolean(oldVal) && oldVal === newVal;
+  return ch?.type !== "contradiction" && Boolean(oldVal) && oldVal === newVal;
 }
 
 export default function ChangeCard({
@@ -122,7 +122,7 @@ export default function ChangeCard({
           <button
             type="button"
             disabled={disabled}
-            onClick={() => onResolve(changeKey, change.topic, "Keep old", change.old?.value || "")}
+            onClick={() => onResolve(changeKey, change.topic, "Keep old", change.old?.quote || change.old?.value || "")}
             style={
               chosen?.choice === "Keep old"
                 ? {
@@ -139,7 +139,7 @@ export default function ChangeCard({
           <button
             type="button"
             disabled={disabled}
-            onClick={() => onResolve(changeKey, change.topic, "Use new", change.new?.value || "")}
+            onClick={() => onResolve(changeKey, change.topic, "Use new", change.new?.quote || change.new?.value || "")}
             className={`min-h-[36px] cursor-pointer rounded-full border px-3.5 py-1 text-xs font-semibold transition disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-[#2563EB] ${
               chosen?.choice === "Use new"
                 ? "border-[#2563EB] bg-[#2563EB] text-white"
@@ -151,7 +151,7 @@ export default function ChangeCard({
           <button
             type="button"
             disabled={disabled}
-            onClick={() => onStartEdit(changeKey, change.new?.value || change.old?.value || "")}
+            onClick={() => onStartEdit(changeKey, change.new?.value || change.old?.quote || change.old?.value || "")}
             className="min-h-[36px] cursor-pointer rounded-full border border-[#E2E8F0] bg-white px-3.5 py-1 text-xs font-semibold text-[#191B23] transition hover:bg-[#F8FAFC] disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-[#2563EB]"
           >
             Edit

@@ -9,7 +9,7 @@ export default function ClarificationFooter({
   error,
   onSkip,
 }) {
-  const canUpdate = answeredCount >= 1 && !loading;
+  const canUpdate = answeredCount >= 1 && !loading && !overLimit;
 
   return (
     <div
@@ -32,8 +32,7 @@ export default function ClarificationFooter({
                 overLimit ? "text-[#9F1239]" : "text-[#92400E]"
               }`}
             >
-              Close to the 5,000-character limit. Shorten an answer or the original text if the
-              analysis fails.
+              {overLimit ? "The combined request exceeds 5,000 characters. Shorten the answers or request." : "Close to the 5,000-character limit."}
             </p>
           )}
           {error && (

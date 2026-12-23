@@ -1,3 +1,4 @@
+import { validAnalysis } from "./utils/analysisValidation.js";
 const API_URL = String(
   import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || "http://localhost:8000"
 )
@@ -93,6 +94,15 @@ export async function getExamples() {
 }
 
 export async function analyze(requestText, replies = null, previous = null, signal = undefined) {
+  if (typeof requestText !== "string" || !requestText.trim() || Array.from(requestText).length > 5000) {
+    throw new Error("Enter a request of 1 to 5,000 characters.");
+  }
+  if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(requestText)) {
+    throw new Error("The request contains unsupported control characters. Remove them and retry.");
+  }
+  if (replies != null && (!Array.isArray(replies) || replies.length > 5 || replies.some(r => typeof r !== "string" || !r.trim() || Array.from(r).length > 3000))) {
+    throw new Error("Add up to five nonempty replies of 3,000 characters or fewer.");
+  }
   const payload = { request_text: requestText };
   if (Array.isArray(replies) && replies.length > 0) {
     payload.replies = replies;
@@ -100,9 +110,11 @@ export async function analyze(requestText, replies = null, previous = null, sign
   if (previous) {
     payload.previous = previous;
   }
-  return apiFetch("/analyze", {
+  const data = await apiFetch("/analyze", {
     method: "POST",
     body: JSON.stringify(payload),
     signal,
   });
+  if (!validAnalysis(data, requestText)) throw new Error("The analysis response was invalid or evidence did not match the request. Retry without losing your input.");
+  return data;
 }

@@ -139,7 +139,7 @@ export default function AutomationStack() {
           {
             icon: Lock,
             title: "Client-side share links",
-            desc: "Shareable read-only brief links compress JSON into the URL hash with zero server storage.",
+            desc: "Shareable read-only briefs embed data in the URL. Anyone holding the link can read it.",
           },
         ].map(({ icon: Icon, title, desc }, idx) => (
           <motion.div

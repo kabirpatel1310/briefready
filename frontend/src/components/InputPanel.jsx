@@ -13,7 +13,7 @@ import {
 import AnimatedBlueBg from "./AnimatedBlueBg.jsx";
 import { scrollToComposer, smoothScrollToElement } from "../utils/scroll";
 
-const MAX_CHARS = 5000;
+import { countCharacters, MAX_COMBINED_CHARS as MAX_CHARS } from "../utils/clarifications";
 
 export default function InputPanel({
   requestText,
@@ -26,13 +26,14 @@ export default function InputPanel({
 }) {
   const [inlineError, setInlineError] = useState("");
 
-  const charCount = requestText.length;
+  const charCount = countCharacters(requestText);
   const overLimit = charCount > MAX_CHARS;
   const atLimit = charCount >= MAX_CHARS;
   const isEmpty = !requestText.trim();
 
   function handleSubmit(e) {
     e.preventDefault();
+    if (loading) return;
     if (isEmpty) {
       setInlineError("Please paste a client request or choose one of the examples below.");
       return;
@@ -271,7 +272,7 @@ export default function InputPanel({
                 <p className="flex items-center gap-1.5 text-xs text-[#6d727e]">
                   <Lock className="h-3.5 w-3.5 shrink-0 text-[#6d727e]" aria-hidden="true" />
                   <span>
-                    Do not paste confidential client data. The frontend does not save text in browser storage.
+                    Use non-confidential text. Requests go to the API and may be processed by its provider.
                   </span>
                 </p>
                 <div
@@ -285,7 +286,7 @@ export default function InputPanel({
 
               <button
                 type="submit"
-                disabled={loading || isEmpty}
+                disabled={loading || isEmpty || overLimit}
                 className="inline-flex items-center justify-center gap-2 rounded-full bg-[#4580f7] px-6 py-2.5 text-sm font-semibold text-white shadow-[0_8px_22px_rgba(69,128,247,0.34)] transition duration-200 hover:-translate-y-0.5 hover:bg-[#0876ed] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed]"
               >
                 {loading ? (
@@ -332,7 +333,7 @@ export default function InputPanel({
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-white" aria-hidden="true" />
                 <div>
                   <span className="font-bold text-white">Session-only frontend.</span>{" "}
-                  Not saved in browser storage or cookies; no accounts yet.
+                  No login needed. Requests are sent to the analysis API.
                 </div>
               </div>
               <div className="flex items-start gap-2.5">

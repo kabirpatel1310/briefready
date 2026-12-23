@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { User } from "lucide-react";
 import { analyze, getExamples } from "./api";
 import AutomationStack from "./components/AutomationStack";
 import BrandLogo from "./components/BrandLogo";
@@ -17,10 +16,13 @@ import PersonaAndComparison from "./components/PersonaAndComparison";
 import PipelineShowcase from "./components/PipelineShowcase";
 import ReviewPanel from "./components/ReviewPanel";
 import ShareView from "./components/ShareView";
+import { buildEditableBrief, withFieldEdit, outputSnapshot, buildMarkdown } from "./utils/briefOutput.js";
+import BriefOutput from "./components/BriefOutput";
 import mockData from "./mock/exampleResponse.json";
 import {
   buildCombinedText,
   buildOpenTopicQuestions,
+  countCharacters,
   MAX_COMBINED_CHARS,
   MAX_REPLY_CHARS,
 } from "./utils/clarifications";
@@ -31,52 +33,6 @@ import {
   scrollToSectionAndFocus,
   smoothScrollToElement,
 } from "./utils/scroll";
-
-function buildEditableBrief(rawBrief) {
-  const fields = (rawBrief?.fields || []).map((f) => ({
-    ...f,
-    originalValue: f.value,
-    edited: false,
-  }));
-  return {
-    ...rawBrief,
-    fields,
-    checklist: (rawBrief?.checklist || []).map((c) => ({ ...c, checked: true })),
-  };
-}
-
-function mergeManualEdits(nextBrief, prevBrief) {
-  if (!nextBrief || !prevBrief) return nextBrief;
-  const editedByName = new Map();
-  for (const f of prevBrief.fields || []) {
-    if (f?.edited) {
-      const key = String(f.name || "").trim().toLowerCase();
-      if (key) {
-        editedByName.set(key, {
-          value: f.value,
-          originalValue: f.originalValue,
-        });
-      }
-    }
-  }
-  if (editedByName.size === 0) return nextBrief;
-
-  return {
-    ...nextBrief,
-    fields: (nextBrief.fields || []).map((nf) => {
-      const key = String(nf.name || "").trim().toLowerCase();
-      const prevEdit = editedByName.get(key);
-      if (!prevEdit) return nf;
-      const originalValue = prevEdit.originalValue ?? nf.value;
-      return {
-        ...nf,
-        value: prevEdit.value,
-        originalValue,
-        edited: prevEdit.value !== originalValue,
-      };
-    }),
-  };
-}
 
 export default function App() {
   const [hash, setHash] = useState(() => window.location.hash || "");
@@ -95,25 +51,27 @@ export default function App() {
   const [sourceText, setSourceText] = useState("");
   const [stepBError, setStepBError] = useState("");
   const [requestChangedNotice, setRequestChangedNotice] = useState(false);
-  const [hasManualEdits, setHasManualEdits] = useState(false);
   const [briefUpdatedNotice, setBriefUpdatedNotice] = useState("");
   const [addToBriefResetKey, setAddToBriefResetKey] = useState(0);
   const [coversAllOpenTopics, setCoversAllOpenTopics] = useState(true);
 
   const [analysis, setAnalysis] = useState(null);
   const [changes, setChanges] = useState([]);
+  const [acceptedResolutions, setAcceptedResolutions] = useState([]);
   const [brief, setBrief] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [approved, setApproved] = useState(false);
 
   const [activeNav, setActiveNav] = useState("analyze");
-  const [signInNoticeOpen, setSignInNoticeOpen] = useState(false);
-  const signInContainerRef = useRef(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const reviewOperationRef = useRef(null);
   const analyzeRequestIdRef = useRef(0);
   const analyzeAbortRef = useRef(null);
 
   useEffect(() => {
     return () => {
+      reviewOperationRef.current?.abort();
+      reviewOperationRef.current = null;
       analyzeRequestIdRef.current += 1;
       if (analyzeAbortRef.current) {
         analyzeAbortRef.current.abort();
@@ -123,7 +81,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const onHashChange = () => setHash(window.location.hash || "");
+    const onHashChange = () => {
+      const next = window.location.hash || "";
+      if (next.startsWith("#/share/")) {
+        cancelInFlightAnalyze();
+        cancelReviewOperation();
+        setLoading(false);
+        setUpdatingAnalysis(false);
+      }
+      setHash(next);
+    };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
@@ -197,23 +164,30 @@ export default function App() {
     };
   }, [hash, flowStage]);
 
-  useEffect(() => {
-    if (!signInNoticeOpen) return undefined;
-    const timer = setTimeout(() => setSignInNoticeOpen(false), 4000);
-    const handleOutsideClick = (e) => {
-      if (signInContainerRef.current && !signInContainerRef.current.contains(e.target)) {
-        setSignInNoticeOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleOutsideClick);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("mousedown", handleOutsideClick);
-    };
-  }, [signInNoticeOpen]);
-
   if (hash.startsWith("#/share/")) {
     return <ShareView hash={hash} />;
+  }
+
+  function cancelReviewOperation() {
+    reviewOperationRef.current?.abort();
+    reviewOperationRef.current = null;
+    setReviewBusy(false);
+  }
+
+  function beginReviewOperation() {
+    if (reviewOperationRef.current || analyzeAbortRef.current) return null;
+    const controller = new AbortController();
+    reviewOperationRef.current = controller;
+    setReviewBusy(true);
+    setApproved(false);
+    return controller;
+  }
+
+  function finishReviewOperation(controller) {
+    if (reviewOperationRef.current === controller) {
+      reviewOperationRef.current = null;
+      setReviewBusy(false);
+    }
   }
 
   function cancelInFlightAnalyze() {
@@ -226,6 +200,7 @@ export default function App() {
 
   function resetReviewState({ keepRequestText = false, showChangedNotice = false } = {}) {
     cancelInFlightAnalyze();
+    cancelReviewOperation();
     setLoading(false);
     setUpdatingAnalysis(false);
     if (!keepRequestText) {
@@ -240,10 +215,11 @@ export default function App() {
     setStepBError("");
     setAnalysis(null);
     setChanges([]);
+    setAcceptedResolutions([]);
     setBrief(null);
     setQuestions([]);
     setApproved(false);
-    setHasManualEdits(false);
+
     setBriefUpdatedNotice("");
     setAddToBriefResetKey((n) => n + 1);
     setCoversAllOpenTopics(true);
@@ -261,14 +237,15 @@ export default function App() {
     setRequestText(nextText);
     const hasExistingReview =
       flowStage !== "idle" || Boolean(initialAnalysis) || Boolean(analysis);
-    if (hasExistingReview && nextText.trim() !== originalTextAtAnalyze.trim()) {
+    if (hasExistingReview && nextText !== originalTextAtAnalyze) {
       resetReviewState({ keepRequestText: true, showChangedNotice: true });
     }
   }
 
   async function runAnalyzeForText(textToRun) {
-    if (!textToRun.trim() || textToRun.length > MAX_COMBINED_CHARS) return;
-    cancelInFlightAnalyze();
+    if (analyzeAbortRef.current || reviewOperationRef.current) return;
+    if (!textToRun.trim() || countCharacters(textToRun) > MAX_COMBINED_CHARS) return;
+    resetReviewState({ keepRequestText: true });
     const requestId = analyzeRequestIdRef.current;
     const controller = new AbortController();
     analyzeAbortRef.current = controller;
@@ -292,10 +269,11 @@ export default function App() {
       setInitialQuestions(openQuestions);
       setCoversAllOpenTopics(allCovered);
       setChanges(Array.isArray(data.changes) ? data.changes : []);
+      setAcceptedResolutions([]);
       setQuestionAnswers({});
       setOriginalTextAtAnalyze(textToRun);
       setApproved(false);
-      setHasManualEdits(false);
+
       setBriefUpdatedNotice("");
       setAddToBriefResetKey((n) => n + 1);
 
@@ -307,7 +285,7 @@ export default function App() {
         setFlowStage("questions");
         scrollToSectionAndFocus("clarification-questions-section", "clarification-questions-heading");
       } else {
-        const nextBrief = buildEditableBrief(data.brief);
+        const nextBrief = buildEditableBrief(data.brief, data);
         setAnalysis(data);
         setBrief(nextBrief);
         setQuestions([]);
@@ -333,28 +311,31 @@ export default function App() {
   }
 
   async function handleQuickTry(sampleText) {
-    setRequestText(sampleText);
+    if (analyzeAbortRef.current || reviewOperationRef.current) return;
+    handleRequestTextChange(sampleText);
     window.scrollTo({ top: 0, behavior: getScrollBehavior() });
     await runAnalyzeForText(sampleText);
   }
 
   function handleChangeAnswer(questionKey, value) {
+    if (analyzeAbortRef.current) return;
     if (stepBError) setStepBError("");
     setQuestionAnswers((prev) => ({ ...prev, [questionKey]: value }));
   }
 
   async function handleUpdateAnalysis() {
+    if (analyzeAbortRef.current || reviewOperationRef.current) return;
     const baseText = originalTextAtAnalyze || requestText;
     for (const [k, v] of Object.entries(questionAnswers || {})) {
       const joined = Array.isArray(v) ? v.join("; ") : String(v || "");
-      if (joined.length > MAX_REPLY_CHARS) {
+      if (countCharacters(joined) > MAX_REPLY_CHARS) {
         setStepBError(`Reply for "${k}" is too long. Shorten it to ${MAX_REPLY_CHARS} characters or fewer.`);
         return;
       }
     }
     const combinedText = buildCombinedText(baseText, initialQuestions, questionAnswers);
 
-    if (combinedText.length > MAX_COMBINED_CHARS) {
+    if (countCharacters(combinedText) > MAX_COMBINED_CHARS) {
       setStepBError("Too long to analyse. Shorten the answers or the original text.");
       return;
     }
@@ -372,16 +353,17 @@ export default function App() {
       if (requestId !== analyzeRequestIdRef.current || controller.signal.aborted) {
         return;
       }
-      const nextBrief = mergeManualEdits(buildEditableBrief(data.brief), brief);
-      const keptEdits = (nextBrief?.fields || []).some((f) => f.edited);
+      const nextBrief = buildEditableBrief(data.brief, data);
+
 
       setAnalysis(data);
       setChanges(Array.isArray(data.changes) ? data.changes : []);
+      setAcceptedResolutions([]);
       setBrief(nextBrief);
-      setQuestions(data.questions || []);
+      setQuestions(buildOpenTopicQuestions(data).questions);
       setSourceText(combinedText);
       setApproved(false);
-      setHasManualEdits(keptEdits);
+
       setBriefUpdatedNotice("");
       setAddToBriefResetKey((n) => n + 1);
       setFlowStage("analysis");
@@ -390,7 +372,7 @@ export default function App() {
       if (requestId !== analyzeRequestIdRef.current || err?.name === "AbortError") {
         return;
       }
-      setError(err?.message || "Failed to update analysis.");
+      setStepBError(err?.message || "Failed to update analysis.");
     } finally {
       if (requestId === analyzeRequestIdRef.current) {
         analyzeAbortRef.current = null;
@@ -400,18 +382,19 @@ export default function App() {
   }
 
   function handleSkipQuestions() {
-    if (!initialAnalysis) return;
+    if (!initialAnalysis || analyzeAbortRef.current) return;
     setStepBError("");
-    const nextBrief = buildEditableBrief(initialAnalysis.brief);
+    const nextBrief = buildEditableBrief(initialAnalysis.brief, initialAnalysis);
     const textUsed = originalTextAtAnalyze || requestText;
 
     setAnalysis(initialAnalysis);
     setChanges(Array.isArray(initialAnalysis.changes) ? initialAnalysis.changes : []);
+    setAcceptedResolutions([]);
     setBrief(nextBrief);
-    setQuestions(initialAnalysis.questions || []);
+    setQuestions(initialQuestions);
     setSourceText(textUsed);
     setApproved(false);
-    setHasManualEdits(false);
+
     setBriefUpdatedNotice("");
     setAddToBriefResetKey((n) => n + 1);
     setFlowStage("analysis");
@@ -419,58 +402,62 @@ export default function App() {
   }
 
   function handleEditAnswers() {
+    if (reviewOperationRef.current) return;
+    if (sourceText !== originalTextAtAnalyze || brief?.fields.some(f => f.edited)) {
+      if (!window.confirm("Returning to earlier answers will replace the current additions and manual edits. Continue?")) return;
+    }
+    setApproved(false);
     setStepBError("");
     setFlowStage("questions");
     scrollToSectionAndFocus("clarification-questions-section", "clarification-questions-heading");
   }
 
-  function handleApplyAddition({ data, sourceText: nextSourceText, wasApproved }) {
-    const nextBrief = mergeManualEdits(buildEditableBrief(data.brief), brief);
-    const keptEdits = (nextBrief?.fields || []).some((f) => f.edited);
+  function handleApplyAddition({ data, changes: additionChanges, sourceText: nextSourceText, wasApproved }) {
+    const nextBrief = buildEditableBrief(data.brief, data);
+
     setAnalysis(data);
+    setChanges(additionChanges || []);
+    setAcceptedResolutions([]);
     setBrief(nextBrief);
-    setQuestions(data.questions || []);
+    setQuestions(buildOpenTopicQuestions(data).questions);
     setSourceText(nextSourceText);
-    setHasManualEdits(keptEdits);
+
     setApproved(false);
     setBriefUpdatedNotice(wasApproved ? "Brief updated. Review and approve again." : "");
   }
 
-  function handleConflictResolved({ data, sourceText: nextSourceText }) {
-    const nextBrief = mergeManualEdits(buildEditableBrief(data.brief), brief);
-    const keptEdits = (nextBrief?.fields || []).some((f) => f.edited);
+  function handleConflictResolved({ data, sourceText: nextSourceText, resolvedChange, resolution }) {
+    // A newer scalar/multi-item clarification must not silently undo an earlier choice.
+    const nextResolutions = [...acceptedResolutions, resolution];
+    if (!nextResolutions.every(r => [...data.claims, ...data.excluded].some(c => c.topic === r.topic && c.quote === r.quote && c.label !== "unclear"))) {
+      throw new Error("This choice would undo an earlier resolution. Revise the original request and analyze again.");
+    }
+    setAcceptedResolutions(nextResolutions);
+    setChanges(prev => prev.filter(ch => ch !== resolvedChange));
+    const nextBrief = buildEditableBrief(data.brief, data);
+
     const wasApproved = approved;
     setAnalysis(data);
     setBrief(nextBrief);
-    setQuestions(data.questions || []);
+    setQuestions(buildOpenTopicQuestions(data).questions);
     setSourceText(nextSourceText);
-    setHasManualEdits(keptEdits);
+
     setApproved(false);
     setBriefUpdatedNotice(wasApproved ? "Brief updated. Review and approve again." : "");
   }
 
   function handleUpdateField(index, newValue) {
+    if (reviewOperationRef.current) return;
     setApproved(false);
     setBriefUpdatedNotice("");
-    const fallbackOriginal = analysis?.brief?.fields?.[index]?.value;
-    setBrief((prev) => {
-      if (!prev) return prev;
-      const updatedFields = prev.fields.map((f, idx) => {
-        if (idx !== index) return f;
-        const originalValue = f.originalValue ?? fallbackOriginal;
-        return {
-          ...f,
-          value: newValue,
-          originalValue,
-          edited: newValue !== originalValue,
-        };
-      });
-      setHasManualEdits(updatedFields.some((f) => f.edited));
-      return { ...prev, fields: updatedFields };
-    });
+    setBrief((prev) => prev ? {
+      ...prev,
+      fields: prev.fields.map((f, idx) => idx === index ? withFieldEdit(f, newValue) : f),
+    } : prev);
   }
 
   function handleToggleApprove() {
+    if (reviewOperationRef.current || unresolvedConflicts) return;
     const next = !approved;
     setApproved(next);
     if (next) {
@@ -478,19 +465,12 @@ export default function App() {
     }
   }
 
+  const snapshot = brief ? outputSnapshot(brief, questions) : null;
+  const unresolvedConflicts = changes.some(ch => ch.type === "contradiction" && !ch.resolution);
+  const effectiveApproved = approved && !reviewBusy && !unresolvedConflicts;
+  const edited = Boolean(brief?.fields.some((f) => f.edited));
   function formatBriefText() {
-    if (!brief) return "";
-    const lines = [brief.title || "Project brief", ""];
-    for (const f of brief.fields || []) {
-      lines.push(`${f.name}: ${f.value}`);
-    }
-    if ((brief.exclusions || []).length > 0) {
-      lines.push("", "Exclusions:");
-      for (const e of brief.exclusions) {
-        lines.push(`- ${e.text}`);
-      }
-    }
-    return lines.join("\n");
+    return snapshot ? buildMarkdown(snapshot) : "";
   }
 
   const showWorkspace = flowStage === "analysis" && Boolean(analysis && brief);
@@ -504,26 +484,7 @@ export default function App() {
             <BrandLogo size="md" />
           </a>
 
-          <div ref={signInContainerRef} className="relative order-2 flex shrink-0 items-center gap-2 lg:order-3 lg:justify-self-end">
-            <button
-              type="button"
-              onClick={() => setSignInNoticeOpen((open) => !open)}
-              aria-expanded={signInNoticeOpen}
-              className="relative flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#0f0f0f]/12 bg-white px-3.5 py-1.5 text-xs font-bold text-[#0a0a0a] shadow-2xs transition hover:border-[#4580f7]/45 hover:bg-[#4580f7]/5 focus-visible:outline-2 focus-visible:outline-[#0876ed] lg:min-h-0"
-            >
-              <User className="h-4 w-4 text-[#0a0a0a]" aria-hidden="true" />
-              <span>Sign in</span>
-            </button>
-
-            {signInNoticeOpen && (
-              <div
-                role="status"
-                className="absolute right-0 top-full z-40 mt-2 w-56 rounded-xl border border-[#0f0f0f]/10 bg-white px-3 py-2 text-xs font-semibold text-[#0a0a0a] shadow-lg"
-              >
-                Sign-in is not part of this demo yet.
-              </div>
-            )}
-          </div>
+          <span className="order-2 text-xs font-semibold text-[#434655] lg:order-3 lg:justify-self-end">No sign-in needed</span>
 
           <div className="order-3 w-full max-w-full overflow-x-auto lg:order-2 lg:w-auto lg:justify-self-center">
             <nav
@@ -622,7 +583,7 @@ export default function App() {
           requestText={requestText}
           onChangeText={handleRequestTextChange}
           examples={examples}
-          loading={loading}
+          loading={loading || updatingAnalysis || reviewBusy}
           onAnalyze={handleAnalyze}
           hasResult={flowStage !== "idle"}
           noticeMessage={
@@ -636,6 +597,8 @@ export default function App() {
         {flowStage === "questions" && initialQuestions.length > 0 && (
           <ClarificationQuestions
             originalText={originalTextAtAnalyze || requestText}
+            requestType={initialAnalysis?.request_type}
+            fallback={initialAnalysis?.mode === "rules_only"}
             questions={initialQuestions}
             answers={questionAnswers}
             loading={updatingAnalysis}
@@ -654,6 +617,9 @@ export default function App() {
               analysis={analysis}
               changes={changes}
               onConflictResolved={handleConflictResolved}
+              busy={reviewBusy}
+              beginOperation={beginReviewOperation}
+              finishOperation={finishReviewOperation}
               canEditAnswers={initialQuestions.length > 0}
               onEditAnswers={handleEditAnswers}
               showTopicsCovered={coversAllOpenTopics}
@@ -662,7 +628,10 @@ export default function App() {
             <div className="mx-auto max-w-6xl space-y-6 px-4 sm:px-6">
               <BriefEditor
                 brief={brief}
-                approved={approved}
+                approved={effectiveApproved}
+                busy={reviewBusy}
+                approvalBlocked={unresolvedConflicts}
+                snapshot={snapshot}
                 onToggleApprove={handleToggleApprove}
                 onUpdateField={handleUpdateField}
                 onExport={() => scrollToAndFocusHeading("export-heading")}
@@ -671,14 +640,22 @@ export default function App() {
                   baseText: sourceText || originalTextAtAnalyze || requestText,
                   currentRaw: analysis,
                   approved,
-                  hasManualEdits,
+                  hasManualEdits: edited,
+                  busy: reviewBusy || unresolvedConflicts,
+                  beginOperation: beginReviewOperation,
+                  finishOperation: finishReviewOperation,
                   resetKey: addToBriefResetKey,
                   onApplied: handleApplyAddition,
                   externalNotice: briefUpdatedNotice,
                 }}
               />
 
-              <ExportBar brief={brief} questions={questions} approved={approved} />
+              <ExportBar snapshot={snapshot} approved={effectiveApproved} />
+              {effectiveApproved && (
+                <div className="print-output print-only-container">
+                  <BriefOutput snapshot={snapshot} includeFields />
+                </div>
+              )}
             </div>
           </div>
         )}

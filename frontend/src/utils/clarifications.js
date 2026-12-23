@@ -1,6 +1,8 @@
 import { isSkipOption } from "../data/questionOptions";
 import { getQuestionTextForTopic } from "../data/questionText";
 
+export const countCharacters = (text) => Array.from(String(text ?? "")).length;
+
 export const MAX_COMBINED_CHARS = 5000;
 export const MAX_REPLY_CHARS = 3000;
 export const MAX_CLARIFICATION_QUESTIONS = 10;
@@ -161,10 +163,10 @@ export function buildCombinedText(originalText, questions, answers) {
   }
 
   if (lines.length === 0) {
-    return base.trimEnd();
+    return base;
   }
 
-  return `${base}\n\nClarifications from the client:\n${lines.join("\n")}`.trimEnd();
+  return `${base}\n\nClarifications from the client:\n${lines.join("\n")}`;
 }
 
 export function hasAnyAnswer(questions, answers) {

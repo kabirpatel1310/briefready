@@ -10,7 +10,7 @@ const FAQS = [
   },
   {
     q: "How does BriefReady avoid AI hallucinations?",
-    a: "The LLM only proposes candidate claims. Python code verifies every quote against the exact source text, forces hedge words ('maybe', 'might') to Unclear, forces negations ('no payments') to Excluded, and builds the brief deterministically.",
+    a: "The analysis proposes claims and the backend checks source quotes and classifies hedges and exclusions. Exact quote matching alone does not establish meaning, so review the result before approving.",
   },
   {
     q: "What happens if the LLM API is down or rate-limited?",
@@ -18,11 +18,11 @@ const FAQS = [
   },
   {
     q: "Are my requests stored or used to train models?",
-    a: "The frontend does not store pasted text in localStorage, sessionStorage, or cookies, and there are no user accounts or saved history in this demo. Requests are sent to the analysis API to generate the review.",
+    a: "The editor does not save requests to browser storage. Requests are sent to the analysis API and may be processed by a provider; server caching, logging and provider retention are not covered by a no-storage guarantee. Avoid confidential client data.",
   },
   {
     q: "Can I use BriefReady without logging in?",
-    a: "Yes. No accounts yet; sign-in is a demo notice. You can paste requests, review evidence highlights, edit briefs, check reply contradictions, and export Markdown, PDF, or read-only share links without signing in.",
+    a: "Yes. This demo does not require sign-in. You can paste requests, review evidence highlights, edit briefs, check reply contradictions, and export Markdown, PDF, or read-only share links without signing in.",
   },
 ];
 
@@ -47,7 +47,7 @@ export default function FooterAndFaq() {
             Your data. <span className="text-[#2563EB]">Your rules.</span>
           </h2>
           <p className="mt-2 text-sm text-[#6d727e]">
-            Control and clarity before scope commitment. Nothing sends without your approval.
+            Control and clarity before scope commitment. Analysis sends your request to the API; nothing is automatically sent to your client.
           </p>
         </motion.div>
 
@@ -60,8 +60,8 @@ export default function FooterAndFaq() {
             },
             {
               icon: ShieldCheck,
-              title: "Prompt-injection isolated in code",
-              desc: "Untrusted text is wrapped in tags and validated deterministically so injected commands cannot invent scope.",
+              title: "Evidence validation",
+              desc: "The backend checks candidate evidence against request text. Review every item; automated checks cannot guarantee semantic accuracy.",
             },
             {
               icon: EyeOff,
@@ -70,8 +70,8 @@ export default function FooterAndFaq() {
             },
             {
               icon: Lock,
-              title: "No accounts yet",
-              desc: "Sign-in is a demo notice only. Nothing is saved to a profile or history in this app.",
+              title: "No sign-in required",
+              desc: "Use the editor without an account. Do not paste confidential client information.",
             },
           ].map(({ icon: Icon, title, desc }, idx) => (
             <motion.div

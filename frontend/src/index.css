@@ -368,3 +368,13 @@
     break-inside: avoid;
   }
 }
+
+/* Export the exact approved artifact as wrapping text, rather than clipped input controls. */
+.print-output { display: none; }
+@media print {
+  .print-output { display: block !important; }
+  .print-output p, .print-output li, .print-only-container p, .print-only-container li {
+    overflow-wrap: anywhere;
+  }
+  .print-output h2, .print-output h3 { break-after: avoid; }
+}

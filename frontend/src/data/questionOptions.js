@@ -26,7 +26,7 @@ export const QUESTION_OPTIONS = {
       opt("Sell products online"),
       opt("Show information or portfolio"),
       opt("Collect enquiries or bookings"),
-      opt("Something else"),
+      opt("Something else (clarify with client)", SKIP),
       opt("Not sure", SKIP),
     ],
   },
@@ -74,7 +74,7 @@ export const QUESTION_OPTIONS = {
     options: [
       opt("Minimal and clean"),
       opt("Bold and colourful"),
-      opt("Copy a reference site"),
+      opt("Reference site not supplied yet", SKIP),
       opt("Not sure", SKIP),
     ],
   },
@@ -120,7 +120,7 @@ export const QUESTION_OPTIONS = {
     options: [
       opt("No maintenance", EXCL),
       opt("Monthly updates"),
-      opt("Decide later", EXCL),
+      opt("Decide later", SKIP),
     ],
   },
   payments: {
@@ -161,7 +161,7 @@ export const QUESTION_OPTIONS = {
   exclusions: {
     multi: true,
     options: [
-      opt("There are things we will not do"),
+      opt("Exclusions not specified yet", SKIP),
       opt("No exclusions", EXCL),
       opt("Not sure", SKIP),
     ],
@@ -176,8 +176,11 @@ export const QUESTION_OPTIONS = {
   },
 };
 
-export function getQuestionConfig(topic) {
+export function getQuestionConfig(topic, requestType) {
   const key = String(topic || "").trim().toLowerCase();
+  if (key === "platform" && requestType === "website") {
+    return { multi: true, options: [opt("Desktop browser"), opt("Mobile browser"), opt("Tablet browser"), opt("Not sure", SKIP)] };
+  }
   if (key && QUESTION_OPTIONS[key]) {
     return QUESTION_OPTIONS[key];
   }

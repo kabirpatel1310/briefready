@@ -52,7 +52,7 @@ const COLUMNS = [
 
 const MARQUEE_ROW_1 = [
   { icon: CheckCircle2, key: "confirmed", tag: "Confirmed", text: "Quote matched: '3-page website'" },
-  { icon: HelpCircle, key: "unclear", tag: "Unclear", text: "Hedge downgraded: 'Maybe checkout'" },
+  { icon: HelpCircle, key: "unclear", tag: "Unclear", text: "Hedge downgraded: 'maybe add a checkout'" },
   { icon: Ban, key: "excluded", tag: "Excluded", text: "Excluded: 'No online payments'" },
   { icon: MinusCircle, key: "missing", tag: "Missing", text: "Missing: Primary goal (P1)" },
   { icon: CheckCircle2, key: "confirmed", tag: "Confirmed", text: "Quote matched: 'contact form'" },

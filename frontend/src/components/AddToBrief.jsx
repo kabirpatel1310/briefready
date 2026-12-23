@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Plus, RefreshCw, X } from "lucide-react";
 import { analyze } from "../api";
-import { MAX_COMBINED_CHARS } from "../utils/clarifications";
-import ChangeCard, { isIdenticalChange } from "./ChangeCard";
+import { MAX_COMBINED_CHARS, countCharacters } from "../utils/clarifications";
+import { isIdenticalChange } from "./ChangeCard";
 
 const KIND_OPTIONS = [
   { id: "add", label: "Add a feature or requirement", prefix: "We also need: " },
@@ -51,30 +51,24 @@ export default function AddToBrief({
   baseText,
   currentRaw,
   approved,
+  busy,
+  beginOperation,
+  finishOperation,
   hasManualEdits,
   onApplied,
   externalNotice,
   rows,
   setRows,
-  changes,
-  setChanges,
-  resolutions,
-  setResolutions,
   error,
   setError,
   statusMessage,
   setStatusMessage,
 }) {
   const [loading, setLoading] = useState(false);
-  const [resolvingKey, setResolvingKey] = useState(null);
   const [confirmReplaceOpen, setConfirmReplaceOpen] = useState(false);
-  const [editingKey, setEditingKey] = useState(null);
-  const [customValue, setCustomValue] = useState("");
 
   useEffect(() => {
     setConfirmReplaceOpen(false);
-    setEditingKey(null);
-    setCustomValue("");
   }, [currentRaw]);
 
   const nonEmptyAdditions = rows
@@ -85,7 +79,7 @@ export default function AddToBrief({
     })
     .filter(Boolean);
 
-  const canSubmit = nonEmptyAdditions.length > 0 && !loading && !resolvingKey;
+  const canSubmit = nonEmptyAdditions.length > 0 && !loading && !busy;
   const atMaxRows = rows.length >= MAX_ROWS;
 
   function updateRow(rowId, patch) {
@@ -127,16 +121,22 @@ export default function AddToBrief({
   }
 
   async function executeAdd() {
-    if (nonEmptyAdditions.length === 0 || !currentRaw) return;
+    if (!canSubmit || !currentRaw) return;
+    if (rows.some((row) => countCharacters(row.details) > MAX_DETAILS_CHARS)) {
+      setError("Each addition must be 200 characters or fewer.");
+      return;
+    }
 
     const currentBase = String(baseText || "");
     const newText = `${currentBase}\n\nAdditional client input:\n${nonEmptyAdditions.join("\n")}`;
 
-    if (newText.length > MAX_COMBINED_CHARS) {
+    if (countCharacters(newText) > MAX_COMBINED_CHARS) {
       setError("Too long to add. Shorten the entries.");
       return;
     }
 
+    const controller = beginOperation();
+    if (!controller) return;
     setConfirmReplaceOpen(false);
     setLoading(true);
     setError("");
@@ -144,17 +144,16 @@ export default function AddToBrief({
 
     try {
       // Step 6a — One call for all additions to find conflicts/updates
-      const diffResponse = await analyze(currentBase, nonEmptyAdditions, currentRaw);
+      const diffResponse = await analyze(currentBase, nonEmptyAdditions, currentRaw, controller.signal);
+      if (controller.signal.aborted) return;
       const rawChanges = Array.isArray(diffResponse?.changes) ? diffResponse.changes : [];
       const visibleChanges = rawChanges.filter((ch) => !isIdenticalChange(ch));
 
       // Step 6b — One call to update the brief using { request_text: newText } ONLY
-      const updatedResponse = await analyze(newText);
+      const updatedResponse = await analyze(newText, null, null, controller.signal);
+      if (controller.signal.aborted) return;
       const wasApproved = approved;
 
-      setChanges(visibleChanges);
-      setResolutions({});
-      setEditingKey(null);
       setRows([createEmptyAdditionRow()]);
       setStatusMessage(
         wasApproved
@@ -163,14 +162,17 @@ export default function AddToBrief({
       );
       onApplied({
         data: updatedResponse,
+        changes: visibleChanges,
         sourceText: newText,
         wasApproved,
       });
     } catch (err) {
+      if (controller.signal.aborted) return;
       setStatusMessage("");
       setError(err?.message || "Failed to update brief.");
     } finally {
       setLoading(false);
+      finishOperation(controller);
     }
   }
 
@@ -179,7 +181,7 @@ export default function AddToBrief({
     if (!canSubmit) return;
 
     const previewText = `${String(baseText || "")}\n\nAdditional client input:\n${nonEmptyAdditions.join("\n")}`;
-    if (previewText.length > MAX_COMBINED_CHARS) {
+    if (countCharacters(previewText) > MAX_COMBINED_CHARS) {
       setError("Too long to add. Shorten the entries.");
       return;
     }
@@ -191,50 +193,6 @@ export default function AddToBrief({
     }
 
     executeAdd();
-  }
-
-  async function handleResolve(changeKey, topic, choiceLabel, resolvedValue) {
-    const valueText = String(resolvedValue || "").trim();
-    if (!valueText) return;
-
-    const actionWord = choiceLabel === "Keep old" ? "keep" : "use";
-    const resolutionLine = `Resolved (${topic}): ${actionWord} ${valueText}`;
-    const newCombinedText = `${String(baseText || "")}\n\n${resolutionLine}`;
-
-    if (newCombinedText.length > MAX_COMBINED_CHARS) {
-      setError("Too long to add. Shorten the entries.");
-      return;
-    }
-
-    setResolvingKey(changeKey);
-    setError("");
-    setStatusMessage("Applying conflict resolution...");
-
-    try {
-      const updatedResponse = await analyze(newCombinedText);
-      const wasApproved = approved;
-
-      setResolutions((prev) => ({
-        ...prev,
-        [changeKey]: { choice: choiceLabel, value: valueText },
-      }));
-      setEditingKey(null);
-      setStatusMessage(
-        wasApproved
-          ? "Brief updated. Review and approve again."
-          : "Conflict resolved and brief updated."
-      );
-      onApplied({
-        data: updatedResponse,
-        sourceText: newCombinedText,
-        wasApproved,
-      });
-    } catch (err) {
-      setStatusMessage("");
-      setError(err?.message || "Failed to apply resolution.");
-    } finally {
-      setResolvingKey(null);
-    }
   }
 
   function handleKeyDown(e) {
@@ -270,7 +228,7 @@ export default function AddToBrief({
             <button
               key={qf.label}
               type="button"
-              disabled={loading || Boolean(resolvingKey)}
+              disabled={loading || busy}
               onClick={() => applyQuickFill(qf)}
               className="cursor-pointer rounded-full border border-[#E2E8F0] bg-white px-3 py-1 text-xs font-medium text-[#191B23] transition hover:border-[#2563EB]/50 hover:text-[#2563EB] disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
             >
@@ -303,7 +261,7 @@ export default function AddToBrief({
                       id={kindId}
                       value={row.kind}
                       onChange={(e) => updateRow(row.id, { kind: e.target.value })}
-                      disabled={loading || Boolean(resolvingKey)}
+                      disabled={loading || busy}
                       className="min-h-[44px] w-full rounded-[10px] border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#191B23] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15"
                     >
                       {KIND_OPTIONS.map((opt) => (
@@ -340,7 +298,7 @@ export default function AddToBrief({
                       maxLength={MAX_DETAILS_CHARS}
                       value={row.details}
                       onChange={(e) => updateRow(row.id, { details: e.target.value })}
-                      disabled={loading || Boolean(resolvingKey)}
+                      disabled={loading || busy}
                       placeholder="e.g. online payments, product search, deadline 1 Jan"
                       className="min-h-[44px] w-full rounded-[10px] border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm text-[#191B23] placeholder:text-[#64748B]/70 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15"
                     />
@@ -350,7 +308,7 @@ export default function AddToBrief({
                     <button
                       type="button"
                       onClick={() => removeRow(row.id)}
-                      disabled={loading || Boolean(resolvingKey)}
+                      disabled={loading || busy}
                       aria-label="Remove this addition"
                       className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-[10px] bg-white px-3 text-[#64748B] transition hover:text-[#111827] disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] md:w-[44px] md:shrink-0"
                     >
@@ -368,7 +326,7 @@ export default function AddToBrief({
               <button
                 type="button"
                 onClick={addRow}
-                disabled={atMaxRows || loading || Boolean(resolvingKey)}
+                disabled={atMaxRows || loading || busy}
                 className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full bg-transparent px-3 py-1.5 text-xs font-semibold text-[#191B23] transition hover:bg-[#F8FAFC] hover:text-[#2563EB] disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -436,6 +394,7 @@ export default function AddToBrief({
             <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
+                disabled={busy || loading}
                 onClick={executeAdd}
                 style={{
                   backgroundColor: "var(--cat-excluded)",
@@ -456,39 +415,6 @@ export default function AddToBrief({
           </div>
         )}
 
-        {/* Detected change cards */}
-        <div aria-live="polite">
-          {changes.length > 0 && (
-            <div className="mt-5 space-y-3">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
-                Detected changes ({changes.length})
-              </h4>
-
-              {changes.map((ch, idx) => {
-                const key = `add-${ch.topic}-${idx}`;
-                return (
-                  <ChangeCard
-                    key={key}
-                    change={ch}
-                    changeKey={key}
-                    chosen={resolutions[key]}
-                    disabled={loading || Boolean(resolvingKey)}
-                    isResolvingThis={resolvingKey === key}
-                    isEditing={editingKey === key}
-                    customValue={customValue}
-                    onCustomValueChange={setCustomValue}
-                    onStartEdit={(k, val) => {
-                      setEditingKey(k);
-                      setCustomValue(val);
-                    }}
-                    onCancelEdit={() => setEditingKey(null)}
-                    onResolve={handleResolve}
-                  />
-                );
-              })}
-            </div>
-          )}
-        </div>
       </div>
     </div>
   );

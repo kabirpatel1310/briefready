@@ -8,6 +8,7 @@ import {
   Lock,
   ShieldCheck,
 } from "lucide-react";
+import BriefOutput from "./BriefOutput";
 import AddToBrief, { createEmptyAdditionRow } from "./AddToBrief";
 
 const PANEL_ID = "add-to-brief-panel";
@@ -48,6 +49,9 @@ function getFieldTheme(status) {
 export default function BriefEditor({
   brief,
   approved,
+  busy,
+  approvalBlocked,
+  snapshot,
   onToggleApprove,
   onUpdateField,
   onExport,
@@ -55,12 +59,12 @@ export default function BriefEditor({
   addToBriefProps,
 }) {
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState("");
+  useEffect(() => { setCopied(false); setCopyError(""); }, [brief, approved]);
 
   // Add-more panel open state & preserved row/change state live in the parent
   const [addMoreOpen, setAddMoreOpen] = useState(false);
   const [rows, setRows] = useState(() => [createEmptyAdditionRow()]);
-  const [changes, setChanges] = useState([]);
-  const [resolutions, setResolutions] = useState({});
   const [error, setError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
 
@@ -73,8 +77,6 @@ export default function BriefEditor({
   useEffect(() => {
     setAddMoreOpen(false);
     setRows([createEmptyAdditionRow()]);
-    setChanges([]);
-    setResolutions({});
     setError("");
     setStatusMessage("");
   }, [resetKey]);
@@ -100,14 +102,14 @@ export default function BriefEditor({
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Clipboard fallback ignored if denied
+      setCopyError("Clipboard unavailable. Use Download Markdown in the export section.");
     }
   }
 
   return (
     <section
       aria-labelledby="brief-heading"
-      className="instantly-shadow animate-fade-slide-up rounded-[24px] border border-[#E2E8F0] bg-white p-5 sm:p-7 print-only-container"
+      className="instantly-shadow animate-fade-slide-up rounded-[24px] border border-[#E2E8F0] bg-white p-5 sm:p-7 no-print"
     >
       {/* Header (mesh background: badge + heading + deterministic note only) */}
       <div className="mesh-panel rounded-[18px] p-5 sm:p-6">
@@ -145,11 +147,11 @@ export default function BriefEditor({
         >
           Project brief
         </h2>
-        {brief.title && brief.title.toLowerCase() !== "project brief" && (
-          <p className="mt-1 text-sm font-bold text-white">{brief.title}</p>
+        {snapshot.title && snapshot.title.toLowerCase() !== "project brief" && (
+          <p className="mt-1 text-sm font-bold text-white">{snapshot.title}</p>
         )}
         <p className="no-print mt-1 text-xs leading-relaxed text-white/90 sm:text-[13px]">
-          Built deterministically from confirmed claims. Any edit after approval resets to draft.
+          Review confirmed claims and your edits before approval. Any edit after approval resets to draft.
         </p>
       </div>
 
@@ -184,7 +186,7 @@ export default function BriefEditor({
                     }}
                     className="inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold capitalize"
                   >
-                    {field.status}
+                    {field.edited ? "User-edited" : field.status}
                   </span>
                 </div>
 
@@ -192,6 +194,8 @@ export default function BriefEditor({
                   id={inputId}
                   type="text"
                   value={field.value}
+                  disabled={busy || approvalBlocked}
+                  maxLength={5000}
                   onChange={(e) => onUpdateField(idx, e.target.value)}
                   style={{
                     color:
@@ -206,7 +210,7 @@ export default function BriefEditor({
               </div>
 
               {field.edited ? (
-                <p className="mt-2 text-xs font-medium opacity-100">(edited by you)</p>
+                <p className="mt-2 text-xs font-medium opacity-100">(edited by you; not source-confirmed)</p>
               ) : (
                 field.quote && (
                   <p className="mt-2 text-xs font-medium opacity-100">
@@ -219,6 +223,12 @@ export default function BriefEditor({
         })}
       </div>
 
+      <div className="mt-6 rounded-[18px] border border-slate-200 p-4 sm:p-5">
+        <BriefOutput snapshot={snapshot} />
+      </div>
+      {approvalBlocked && <p role="status" className="mt-3 text-sm font-semibold text-amber-800">Resolve the conflicts in Evidence Review before approving or adding more scope.</p>}
+      {copyError && <p role="alert" className="mt-3 text-sm text-red-700">{copyError}</p>}
+
       {/* Collapsible "Add more to this brief" panel — hidden by default, zero height when closed */}
       {addToBriefProps && (
         <AddToBrief
@@ -229,10 +239,6 @@ export default function BriefEditor({
           selectRef={selectRef}
           rows={rows}
           setRows={setRows}
-          changes={changes}
-          setChanges={setChanges}
-          resolutions={resolutions}
-          setResolutions={setResolutions}
           error={error}
           setError={setError}
           statusMessage={statusMessage}
@@ -250,6 +256,7 @@ export default function BriefEditor({
               type="button"
               aria-expanded={addMoreOpen}
               aria-controls={PANEL_ID}
+              disabled={busy || approvalBlocked}
               onClick={() => setAddMoreOpen((prev) => !prev)}
               className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[#C3C6D7] bg-white px-4 py-2 text-xs font-semibold text-[#191B23] transition hover:border-[#2563EB]/50 hover:bg-[#F8FAFC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] md:min-h-[40px] md:w-auto"
             >
@@ -302,6 +309,7 @@ export default function BriefEditor({
         {/* Right group: Approve brief */}
         <button
           type="button"
+          disabled={busy || approvalBlocked}
           onClick={onToggleApprove}
           style={
             approved

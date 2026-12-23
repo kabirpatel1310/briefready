@@ -1,89 +1,23 @@
 import { useEffect, useState } from "react";
-import LZString from "lz-string";
+import { buildMarkdown } from "../utils/briefOutput.js";
+import { encodeSharePayload } from "../utils/sharePayload.js";
 import { Check, ClipboardCopy, Download, Link2, Printer, ShieldAlert } from "lucide-react";
 
-function buildChecklistFromFields(brief) {
-  return (brief?.fields || [])
-    .filter((f) => f.status === "confirmed")
-    .map((f) => {
-      const val = String(f.value || "").trim();
-      if (!val || val.toLowerCase() === "to be confirmed") return null;
-      return { item: `${f.name}: ${val}`, checked: true };
-    })
-    .filter(Boolean);
-}
-
-function buildMarkdown(brief, questions, checklist) {
-  const lines = [`# ${brief.title || "Project brief"}`, ""];
-
-  lines.push("## Confirmed Scope");
-  const confirmedFields = (brief.fields || []).filter((f) => f.status === "confirmed");
-  if (confirmedFields.length === 0) {
-    lines.push("- None confirmed yet.");
-  } else {
-    for (const f of confirmedFields) {
-      const evidence = f.edited
-        ? " (edited by you)"
-        : f.quote
-          ? ` (evidence: "${f.quote}")`
-          : "";
-      lines.push(`- **${f.name}:** ${f.value}${evidence}`);
-    }
-  }
-
-  lines.push("", "## Exclusions");
-  if ((brief.exclusions || []).length === 0) {
-    lines.push("- None stated.");
-  } else {
-    for (const ex of brief.exclusions) {
-      lines.push(`- ${ex.text}${ex.quote ? ` ("${ex.quote}")` : ""}`);
-    }
-  }
-
-  lines.push("", "## Open Decisions (To be confirmed)");
-  const openFields = (brief.fields || []).filter((f) => f.status !== "confirmed");
-  if (openFields.length === 0) {
-    lines.push("- All required fields confirmed.");
-  } else {
-    for (const f of openFields) {
-      lines.push(`- **${f.name}:** ${f.value}`);
-    }
-  }
-
-  lines.push("", "## Deliverables Checklist");
-  if (checklist.length === 0) {
-    lines.push("- None confirmed yet.");
-  } else {
-    for (const c of checklist) {
-      lines.push(`- [${c.checked ?? true ? "x" : " "}] ${c.item}`);
-    }
-  }
-
-  lines.push("", "## Ranked Client Questions");
-  if (questions.length === 0) {
-    lines.push("- No open questions.");
-  } else {
-    questions.forEach((q, idx) => {
-      lines.push(`${idx + 1}. **[P${idx + 1}]** ${q.text} _(${q.why})_`);
-    });
-  }
-
-  return lines.join("\n");
-}
-
-export default function ExportBar({ brief, questions, approved }) {
+export default function ExportBar({ snapshot, approved }) {
   const [copiedMd, setCopiedMd] = useState(false);
   const [shareUrl, setShareUrl] = useState("");
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const checklist = buildChecklistFromFields(brief);
-  const markdown = buildMarkdown(brief, questions, checklist);
+  const [exportError, setExportError] = useState("");
+  const markdown = buildMarkdown(snapshot);
 
   // Clear any previously generated share link whenever the brief/questions change or approval is reset
   useEffect(() => {
     setShareUrl("");
     setCopiedLink(false);
-  }, [brief, questions, approved]);
+    setCopiedMd(false);
+    setExportError("");
+  }, [markdown, approved]);
 
   async function handleCopyMd() {
     if (!approved) return;
@@ -92,7 +26,7 @@ export default function ExportBar({ brief, questions, approved }) {
       setCopiedMd(true);
       setTimeout(() => setCopiedMd(false), 1800);
     } catch {
-      // ignore
+      setExportError("Clipboard unavailable. Download Markdown or select and copy the share URL.");
     }
   }
 
@@ -104,28 +38,18 @@ export default function ExportBar({ brief, questions, approved }) {
     a.href = url;
     a.download = "briefready-brief.md";
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   async function handleGenerateShareLink() {
     if (!approved) return;
-    const payload = {
-      title: brief.title,
-      fields: (brief.fields || []).map((f) =>
-        f.edited ? { ...f, quote: undefined } : f
-      ),
-      checklist,
-      exclusions: brief.exclusions,
-      needs_clarification: brief.needs_clarification,
-      questions: questions.map((q, idx) => ({
-        id: q.id,
-        priority: idx + 1,
-        topic: q.topic,
-        text: q.text,
-        why: q.why,
-      })),
-    };
-    const compressed = LZString.compressToEncodedURIComponent(JSON.stringify(payload));
+    let compressed;
+    try {
+      compressed = encodeSharePayload(snapshot);
+    } catch (err) {
+      setExportError(err.message);
+      return;
+    }
     const link = `${window.location.origin}/#/share/${compressed}`;
     setShareUrl(link);
     try {
@@ -133,7 +57,7 @@ export default function ExportBar({ brief, questions, approved }) {
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2000);
     } catch {
-      // ignore
+      setExportError("Share link created. Select and copy the URL manually.");
     }
   }
 
@@ -211,6 +135,7 @@ export default function ExportBar({ brief, questions, approved }) {
         </div>
       </div>
 
+      {exportError && <p role="status" className="mt-3 text-sm">{exportError}</p>}
       {shareUrl && approved && (
         <div className="relative z-10 mt-5 rounded-[16px] border border-white/20 bg-[#0B0D12]/35 p-4 text-xs backdrop-blur-sm">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -234,8 +159,7 @@ export default function ExportBar({ brief, questions, approved }) {
           <p className="mt-2.5 flex items-center gap-1.5 text-white/90">
             <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>
-              The brief is inside the link. Anyone with the link can read it. Nothing is stored on
-              our server.
+              The brief is embedded in the URL. Anyone with the link can read it; it is not private or access-controlled.
             </span>
           </p>
         </div>
