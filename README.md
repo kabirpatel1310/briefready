@@ -88,7 +88,7 @@ The backend validates candidate claims against the analyzed source text and uses
 
 ## Quality and verification
 
-**Local release candidate — 23 December 2026.** Independently tested from the integrated source at base commit [`1d6d3fa`](https://github.com/kabirpatel1310/briefready/commit/1d6d3fafa152a00777961445c596758a02054b5d) with the proposed candidate corrections applied. The candidate results below do not identify or certify the current production deployment.
+**Final local verification — 23 December 2026.** The merged implementation at [`fa8b69e`](https://github.com/kabirpatel1310/briefready/commit/fa8b69eb07e68224aae0467d2d203f7089f4c7d6) matches the independently tested backend/frontend candidate. The evaluator results include the aligned evaluator in this documentation handoff. Local test results do not identify or certify the deployed backend.
 
 | Verification | Result |
 |---|---:|
@@ -97,7 +97,7 @@ The backend validates candidate claims against the analyzed source text and uses
 | Evaluator regression tests | 24/24 passed |
 | **Core automated regression total** | **95/95 passed** |
 | Original synthetic analysis cases (rules-only; strict automated gate) | 30/30 passed |
-| Local browser workflow checks, including candidate accessibility improvements | 27/27 passed |
+| Retained local browser workflow checks, including accessibility improvements | 27/27 passed |
 | Vite production build | Passed |
 
 The 30 cases cover vague, hedged, negated, specific and mixed requests, including Unicode and multiline inputs. On the tested candidate, all cases returned valid schemas and exact evidence offsets, with no detected unsupported confirmations under the evaluated checks. Review of the sample also found no unsupported confirmed scope; this is not a general semantic accuracy percentage.
@@ -106,9 +106,11 @@ Browser verification exercised edits, approval, actual clipboard and Markdown ou
 
 An independent local performance comparison made 240 requests using controlled mock-provider timing (including warmups), all with HTTP 200, valid schemas and matching request markers. It did not consistently reproduce the earlier candidate slowdown; these are **not production capacity or real-provider latency measurements**.
 
-See [QA evaluation guide](eval/README.md), [earlier QA findings](docs/qa-report-2026-12-22.md), and [manual test plan](docs/manual-test-plan.md). The final candidate report is part of the documentation handoff and should be linked here once merged.
+See [QA evaluation guide](eval/README.md), [earlier QA findings](docs/qa-report-2026-12-22.md), and [manual test plan](docs/manual-test-plan.md). See the [final Round 2 QA report](docs/qa-final-2026-12-23.md) for fresh local regression results, retained browser/performance evidence and hosted observations.
 
-> **Release status:** candidate verification complete for the checks above; final deployment identity, live provider behavior and anonymous end-to-end submission checks are pending confirmation. The build has a bundle-size advisory, and the backend tests report two lifecycle deprecation warnings.
+**Hosted smoke test:** three ordinary synthetic analysis/update requests completed with labelled rules-only fallback. The public review workflow, Unicode highlights, clarification update, edited approval gate, clipboard Markdown, read-only share and targeted extraction fixes were checked successfully. Live AI-provider success and exact deployed backend revision remain unverified.
+
+> **Release status:** GO for final QA integration and the demonstrated fallback workflow. Before submission, verify deployment identity and public PDF/app/repository links, and acknowledge the hosted provider limitation. The build has a bundle-size advisory (531.32 kB minified JS), and backend tests report two lifecycle deprecation warnings.
 
 ## Run locally
 
