@@ -22,7 +22,12 @@ function buildMarkdown(brief, questions, checklist) {
     lines.push("- None confirmed yet.");
   } else {
     for (const f of confirmedFields) {
-      lines.push(`- **${f.name}:** ${f.value}${f.quote ? ` (evidence: "${f.quote}")` : ""}`);
+      const evidence = f.edited
+        ? " (edited by you)"
+        : f.quote
+          ? ` (evidence: "${f.quote}")`
+          : "";
+      lines.push(`- **${f.name}:** ${f.value}${evidence}`);
     }
   }
 
@@ -106,7 +111,9 @@ export default function ExportBar({ brief, questions, approved }) {
     if (!approved) return;
     const payload = {
       title: brief.title,
-      fields: brief.fields,
+      fields: (brief.fields || []).map((f) =>
+        f.edited ? { ...f, quote: undefined } : f
+      ),
       checklist,
       exclusions: brief.exclusions,
       needs_clarification: brief.needs_clarification,

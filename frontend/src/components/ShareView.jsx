@@ -86,6 +86,15 @@ export default function ShareView({ hash }) {
                 </span>
               </div>
               <div className="mt-1 text-sm font-semibold text-slate-900">{f.value}</div>
+              {f.edited ? (
+                <div className="mt-1 text-xs text-slate-500">(edited by you)</div>
+              ) : (
+                f.quote && (
+                  <div className="mt-1 text-xs text-slate-500">
+                    (evidence: &ldquo;{f.quote}&rdquo;)
+                  </div>
+                )
+              )}
             </div>
           ))}
         </div>

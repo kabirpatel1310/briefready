@@ -403,10 +403,13 @@ export default function App() {
     setApproved(false);
     setHasManualEdits(true);
     setBriefUpdatedNotice("");
+    const originalValue = analysis?.brief?.fields?.[index]?.value;
     setBrief((prev) => {
       if (!prev) return prev;
       const updatedFields = prev.fields.map((f, idx) =>
-        idx === index ? { ...f, value: newValue } : f
+        idx === index
+          ? { ...f, value: newValue, edited: newValue !== originalValue }
+          : f
       );
       return { ...prev, fields: updatedFields };
     });
