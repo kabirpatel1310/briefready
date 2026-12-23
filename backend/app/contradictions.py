@@ -135,6 +135,12 @@ def _canonical_item_phrase(quote: str) -> str:
     return " ".join(tokens) if tokens else " ".join(cleaned.split())
 
 
+def _search_feature_signature(value: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    tokens = [token for token in value.split() if token not in {"and", "with"}]
+    search_index = tokens.index("search")
+    return tuple(tokens[:search_index]), tuple(tokens[search_index + 1 :])
+
+
 def items_match_semantically(topic: TopicType, quote_a: str, quote_b: str) -> bool:
     """Return True if two claims/exclusions on the same topic refer to the same item."""
     if topic not in _MULTI_ITEM_TOPICS:
@@ -145,6 +151,10 @@ def items_match_semantically(topic: TopicType, quote_a: str, quote_b: str) -> bo
         return False
     if canon_a == canon_b:
         return True
+    if topic == "features" and ("search" in canon_a.split() or "search" in canon_b.split()):
+        if "search" not in canon_a.split() or "search" not in canon_b.split():
+            return False
+        return _search_feature_signature(canon_a) == _search_feature_signature(canon_b)
     toks_a = set(canon_a.split())
     toks_b = set(canon_b.split())
     return bool(toks_a and toks_b and (toks_a.issubset(toks_b) or toks_b.issubset(toks_a)))

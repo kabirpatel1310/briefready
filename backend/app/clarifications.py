@@ -48,6 +48,17 @@ _EXCLUSION_NONE_TOPICS: frozenset[TopicType] = frozenset(
     {"payments", "accounts", "integrations", "maintenance", "hosting", "features"}
 )
 _MULTI_ITEM_TOPICS: frozenset[TopicType] = frozenset({"features", "integrations"})
+_UNSPECIFIED_REFERENCE_RE = re.compile(
+    r"^(?:(?:copy|use|follow|match|recreate|take inspiration from|base it on)\s+)?"
+    r"(?:a|an|the|this|that|any)?\s*"
+    r"(?:reference|ref)(?:\s+(?:site|website|web\s*site|page|design|example))?"
+    r"(?:\s+(?:as\s+(?:the\s+)?style|for\s+(?:the\s+)?style))?[.!?]*$",
+    re.IGNORECASE,
+)
+
+
+def _normalized_skip_answer(answer: str) -> str:
+    return re.sub(r"[\W_]+", " ", answer.casefold(), flags=re.UNICODE).strip()
 
 
 def strip_clarification_lines_with_map(clean_text: str) -> tuple[str, list[int]]:
@@ -96,6 +107,8 @@ def remap_claims_to_clean_text(
 
 def _classify_clarification_answer(topic: TopicType, answer: str) -> tuple[ClaimLabelType, float]:
     """Classify answer deterministically using existing negation, hedge, and vague-term rules."""
+    if topic == "style" and _UNSPECIFIED_REFERENCE_RE.fullmatch(answer.strip()):
+        return "unclear", 0.8
     if answer.strip().lower() == "none" and topic in _EXCLUSION_NONE_TOPICS:
         return "excluded", 0.8
     if has_negation(answer) and not (topic == "budget" and is_non_rejecting_budget_phrase(answer)):
@@ -119,8 +132,11 @@ def parse_clarification_claims(clean_text: str) -> tuple[list[Claim], list[Claim
         topic: TopicType = raw_topic  # type: ignore[assignment]
 
         answer = match.group(2).strip()
-        ans_lower = answer.lower()
-        if not answer or (ans_lower in CLARIFICATION_SKIP_VALUES and not (ans_lower == "none" and topic in _EXCLUSION_NONE_TOPICS)):
+        normalized_answer = _normalized_skip_answer(answer)
+        if not answer or (
+            normalized_answer in CLARIFICATION_SKIP_VALUES
+            and not (normalized_answer == "none" and topic in _EXCLUSION_NONE_TOPICS)
+        ):
             continue
 
         ans_start = match.start(2)
