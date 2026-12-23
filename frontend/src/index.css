@@ -378,3 +378,20 @@
   }
   .print-output h2, .print-output h3 { break-after: avoid; }
 }
+
+/* QA: ensure placeholder contrast against the light composer surfaces. */
+#client-request-input::placeholder,
+textarea::placeholder,
+input::placeholder {
+  color: #475569 !important;
+  opacity: 1 !important;
+}
+
+/* Honor the operating-system motion preference across CSS animations. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
