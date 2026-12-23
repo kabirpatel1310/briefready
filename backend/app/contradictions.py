@@ -93,15 +93,61 @@ def parse_deadline_value(text: str) -> Optional[str]:
     return None
 
 
+def _detect_currency(text: str) -> Optional[str]:
+    """Identify canonical ISO currency code when explicitly present."""
+    lower = text.lower()
+    if "₹" in text or re.search(r"\b(?:inr|rs\.?)\b", lower):
+        return "INR"
+    if "$" in text or re.search(r"\busd\b", lower):
+        return "USD"
+    if "€" in text or re.search(r"\beur\b", lower):
+        return "EUR"
+    if "£" in text or re.search(r"\bgbp\b", lower):
+        return "GBP"
+    return None
+
+
 def parse_budget_value(text: str) -> Optional[str]:
-    """Normalize currency amount (handles '₹20,000', '$500', '25k')."""
+    """Normalize currency amount with currency tag (handles '₹20,000' vs '$20,000', '$500', '25k')."""
     m = re.search(r"(\d[\d,]*(?:\.\d+)?)\s*(k)?", text, re.IGNORECASE)
     if not m:
         return None
     raw_num = float(m.group(1).replace(",", ""))
     if m.group(2):
         raw_num *= 1000
-    return str(int(raw_num)) if raw_num.is_integer() else f"{raw_num:.2f}"
+    amount = str(int(raw_num)) if raw_num.is_integer() else f"{raw_num:.2f}"
+    currency = _detect_currency(text)
+    return f"{currency}:{amount}" if currency else amount
+
+
+_NEG_PREFIX_RE = re.compile(
+    r"^(?:no\s+need\s+for|no|not\s+(?:any|needed|required)?|without|don'?t\s+(?:need|want|include|add)|do\s+not\s+(?:need|want|include|add)|skip|exclude|excluding|excluded)\s+",
+    re.IGNORECASE,
+)
+_ITEM_FILLER = frozenset({"a", "an", "the", "any", "with", "add", "including", "include", "use", "feature"})
+_MULTI_ITEM_TOPICS: frozenset[TopicType] = frozenset({"features", "integrations"})
+
+
+def _canonical_item_phrase(quote: str) -> str:
+    cleaned = quote.strip().lower()
+    cleaned = _NEG_PREFIX_RE.sub("", cleaned).strip()
+    tokens = [tok for tok in re.findall(r"[a-z0-9-]+", cleaned) if tok not in _ITEM_FILLER]
+    return " ".join(tokens) if tokens else " ".join(cleaned.split())
+
+
+def items_match_semantically(topic: TopicType, quote_a: str, quote_b: str) -> bool:
+    """Return True if two claims/exclusions on the same topic refer to the same item."""
+    if topic not in _MULTI_ITEM_TOPICS:
+        return True
+    canon_a = _canonical_item_phrase(quote_a)
+    canon_b = _canonical_item_phrase(quote_b)
+    if not canon_a or not canon_b:
+        return False
+    if canon_a == canon_b:
+        return True
+    toks_a = set(canon_a.split())
+    toks_b = set(canon_b.split())
+    return bool(toks_a and toks_b and (toks_a.issubset(toks_b) or toks_b.issubset(toks_a)))
 
 
 def normalize_topic_value(topic: str, quote: str, text: str = "") -> str:
@@ -119,37 +165,65 @@ def normalize_topic_value(topic: str, quote: str, text: str = "") -> str:
         parsed = parse_budget_value(quote) or parse_budget_value(combined)
         if parsed is not None:
             return parsed
+    if topic in _MULTI_ITEM_TOPICS:
+        return _canonical_item_phrase(quote)
     return " ".join(quote.lower().split())
+
+
+def _safe_str_or_none(value: Any) -> Optional[str]:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return None
 
 
 def _extract_previous_state(
     previous: dict[str, Any],
-) -> tuple[dict[TopicType, dict[str, Any]], dict[TopicType, dict[str, Any]], set[TopicType]]:
-    """Index previous response claims, exclusions, and missing topics."""
-    prev_claims: dict[TopicType, dict[str, Any]] = {}
-    prev_excluded: dict[TopicType, dict[str, Any]] = {}
+) -> tuple[dict[TopicType, list[dict[str, Any]]], dict[TopicType, list[dict[str, Any]]], set[TopicType]]:
+    """Index previous response claims, exclusions, and missing topics safely (resilient to malformed data)."""
+    prev_claims: dict[TopicType, list[dict[str, Any]]] = {}
+    prev_excluded: dict[TopicType, list[dict[str, Any]]] = {}
     prev_missing: set[TopicType] = set()
 
-    for row in previous.get("claims", []) or []:
-        if not isinstance(row, dict):
-            continue
-        topic = row.get("topic")
-        if topic in _ALL_TOPICS_SET and topic not in prev_claims:
-            prev_claims[topic] = row  # type: ignore[index]
+    raw_claims = previous.get("claims")
+    if isinstance(raw_claims, list):
+        for row in raw_claims:
+            if not isinstance(row, dict):
+                continue
+            topic = row.get("topic")
+            if isinstance(topic, str) and topic in _ALL_TOPICS_SET:
+                sanitized = {
+                    "topic": topic,
+                    "label": str(row.get("label")) if isinstance(row.get("label"), str) else "unclear",
+                    "quote": _safe_str_or_none(row.get("quote")) or "",
+                    "text": _safe_str_or_none(row.get("text")) or "",
+                }
+                prev_claims.setdefault(topic, []).append(sanitized)  # type: ignore[arg-type]
 
-    for row in previous.get("excluded", []) or []:
-        if not isinstance(row, dict):
-            continue
-        topic = row.get("topic")
-        if topic in _ALL_TOPICS_SET and topic not in prev_excluded:
-            prev_excluded[topic] = row  # type: ignore[index]
+    raw_excluded = previous.get("excluded")
+    if isinstance(raw_excluded, list):
+        for row in raw_excluded:
+            if not isinstance(row, dict):
+                continue
+            topic = row.get("topic")
+            if isinstance(topic, str) and topic in _ALL_TOPICS_SET:
+                sanitized = {
+                    "topic": topic,
+                    "label": "excluded",
+                    "quote": _safe_str_or_none(row.get("quote")) or "",
+                    "text": _safe_str_or_none(row.get("text")) or "",
+                }
+                prev_excluded.setdefault(topic, []).append(sanitized)  # type: ignore[arg-type]
 
-    for row in previous.get("missing", []) or []:
-        if not isinstance(row, dict):
-            continue
-        topic = row.get("topic")
-        if topic in _ALL_TOPICS_SET:
-            prev_missing.add(topic)  # type: ignore[arg-type]
+    raw_missing = previous.get("missing")
+    if isinstance(raw_missing, list):
+        for row in raw_missing:
+            if not isinstance(row, dict):
+                continue
+            topic = row.get("topic")
+            if isinstance(topic, str) and topic in _ALL_TOPICS_SET:
+                prev_missing.add(topic)  # type: ignore[arg-type]
 
     return prev_claims, prev_excluded, prev_missing
 
@@ -159,36 +233,78 @@ def detect_changes(
     reply_claims: list[Claim],
     reply_excluded: list[Claim],
 ) -> list[Change]:
-    """Compare client reply claims/exclusions against previous analysis by topic."""
+    """Compare client reply claims/exclusions against previous analysis without losing multi-item entries."""
     if not previous or not isinstance(previous, dict):
         return []
 
     prev_claims, prev_excluded, prev_missing = _extract_previous_state(previous)
     changes: list[Change] = []
-    seen_topics: set[TopicType] = set()
+    seen_keys: set[tuple[TopicType, str, str]] = set()
 
-    # 1. Check reply excluded items against previous confirmed/unclear claims
+    # 1. Check reply excluded items against previous claims/exclusions
     for excl in reply_excluded:
         topic = excl.topic
-        if topic in seen_topics:
+        dedup_val = normalize_topic_value(topic, excl.quote, excl.text) if topic in _MULTI_ITEM_TOPICS else "__scalar__"
+        dedup_key = (topic, "excl", dedup_val)
+        if dedup_key in seen_keys:
             continue
-        if topic in prev_claims:
-            old_row = prev_claims[topic]
-            seen_topics.add(topic)
+
+        prev_claim_list = prev_claims.get(topic, [])
+        prev_excl_list = prev_excluded.get(topic, [])
+
+        if topic in _MULTI_ITEM_TOPICS:
+            matched_old = next(
+                (row for row in prev_claim_list if items_match_semantically(topic, str(row.get("quote") or ""), excl.quote)),
+                None,
+            )
+            already_excluded = any(
+                items_match_semantically(topic, str(row.get("quote") or ""), excl.quote)
+                for row in prev_excl_list
+            )
+            if matched_old is not None:
+                seen_keys.add(dedup_key)
+                changes.append(
+                    Change(
+                        topic=topic,
+                        type="contradiction",
+                        old=ChangeValue(
+                            value=str(matched_old.get("quote") or matched_old.get("text") or ""),
+                            quote=_safe_str_or_none(matched_old.get("quote")),
+                        ),
+                        new=ChangeValue(value=excl.quote, quote=excl.quote),
+                        resolution=None,
+                    )
+                )
+            elif not already_excluded:
+                seen_keys.add(dedup_key)
+                changes.append(
+                    Change(
+                        topic=topic,
+                        type="update" if topic in prev_missing else "new_info",
+                        old=ChangeValue(value="To be confirmed", quote=None) if topic in prev_missing else None,
+                        new=ChangeValue(value=excl.quote, quote=excl.quote),
+                        resolution=None,
+                    )
+                )
+            continue
+
+        if prev_claim_list:
+            old_row = prev_claim_list[0]
+            seen_keys.add(dedup_key)
             changes.append(
                 Change(
                     topic=topic,
                     type="contradiction",
                     old=ChangeValue(
                         value=str(old_row.get("quote") or old_row.get("text") or ""),
-                        quote=old_row.get("quote"),
+                        quote=_safe_str_or_none(old_row.get("quote")),
                     ),
                     new=ChangeValue(value=excl.quote, quote=excl.quote),
                     resolution=None,
                 )
             )
-        elif topic not in prev_excluded:
-            seen_topics.add(topic)
+        elif not prev_excl_list:
+            seen_keys.add(dedup_key)
             changes.append(
                 Change(
                     topic=topic,
@@ -204,20 +320,63 @@ def detect_changes(
     # 2. Check reply confirmed/unclear claims against previous state
     for claim in reply_claims:
         topic = claim.topic
-        if topic in seen_topics:
+        dedup_val = normalize_topic_value(topic, claim.quote, claim.text) if topic in _MULTI_ITEM_TOPICS else "__scalar__"
+        dedup_key = (topic, "claim", dedup_val)
+        if dedup_key in seen_keys:
+            continue
+
+        prev_claim_list = prev_claims.get(topic, [])
+        prev_excl_list = prev_excluded.get(topic, [])
+
+        if topic in _MULTI_ITEM_TOPICS:
+            matched_excl = next(
+                (row for row in prev_excl_list if items_match_semantically(topic, str(row.get("quote") or ""), claim.quote)),
+                None,
+            )
+            if matched_excl is not None:
+                seen_keys.add(dedup_key)
+                changes.append(
+                    Change(
+                        topic=topic,
+                        type="contradiction",
+                        old=ChangeValue(
+                            value=str(matched_excl.get("quote") or matched_excl.get("text") or ""),
+                            quote=_safe_str_or_none(matched_excl.get("quote")),
+                        ),
+                        new=ChangeValue(value=claim.quote, quote=claim.quote),
+                        resolution=None,
+                    )
+                )
+                continue
+
+            already_present = any(
+                items_match_semantically(topic, str(row.get("quote") or ""), claim.quote)
+                for row in prev_claim_list
+            )
+            if not already_present:
+                seen_keys.add(dedup_key)
+                changes.append(
+                    Change(
+                        topic=topic,
+                        type="update" if (topic in prev_missing or prev_claim_list) else "new_info",
+                        old=ChangeValue(value="To be confirmed", quote=None) if topic in prev_missing else None,
+                        new=ChangeValue(value=claim.quote, quote=claim.quote),
+                        resolution=None,
+                    )
+                )
             continue
 
         # Excluded before, now requested -> contradiction
-        if topic in prev_excluded:
-            old_row = prev_excluded[topic]
-            seen_topics.add(topic)
+        if prev_excl_list:
+            old_row = prev_excl_list[0]
+            seen_keys.add(dedup_key)
             changes.append(
                 Change(
                     topic=topic,
                     type="contradiction",
                     old=ChangeValue(
                         value=str(old_row.get("quote") or old_row.get("text") or ""),
-                        quote=old_row.get("quote"),
+                        quote=_safe_str_or_none(old_row.get("quote")),
                     ),
                     new=ChangeValue(value=claim.quote, quote=claim.quote),
                     resolution=None,
@@ -225,18 +384,17 @@ def detect_changes(
             )
             continue
 
-        if topic in prev_claims:
-            old_row = prev_claims[topic]
+        if prev_claim_list:
+            old_row = prev_claim_list[0]
             old_label = str(old_row.get("label", "unclear"))
             old_quote = str(old_row.get("quote") or "")
             old_text = str(old_row.get("text") or "")
 
-            # Unclear before -> clearer or confirmed now -> update
             if old_label == "unclear":
                 if normalize_topic_value(topic, old_quote, old_text) != normalize_topic_value(
                     topic, claim.quote, claim.text
                 ):
-                    seen_topics.add(topic)
+                    seen_keys.add(dedup_key)
                     changes.append(
                         Change(
                             topic=topic,
@@ -248,11 +406,10 @@ def detect_changes(
                     )
                 continue
 
-            # Both confirmed (or previously confirmed, now different)
             old_norm = normalize_topic_value(topic, old_quote, old_text)
             new_norm = normalize_topic_value(topic, claim.quote, claim.text)
             if old_norm != new_norm:
-                seen_topics.add(topic)
+                seen_keys.add(dedup_key)
                 changes.append(
                     Change(
                         topic=topic,
@@ -265,7 +422,7 @@ def detect_changes(
             continue
 
         if topic in prev_missing:
-            seen_topics.add(topic)
+            seen_keys.add(dedup_key)
             changes.append(
                 Change(
                     topic=topic,
@@ -277,7 +434,7 @@ def detect_changes(
             )
             continue
 
-        seen_topics.add(topic)
+        seen_keys.add(dedup_key)
         changes.append(
             Change(
                 topic=topic,

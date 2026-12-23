@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.auth import (
     AuthResponse,
@@ -97,8 +98,26 @@ def _is_rate_limit_enabled() -> bool:
     return os.getenv("RATE_LIMIT_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on")
 
 
+def _is_accounts_enabled() -> bool:
+    # Disabled by default to honor zero-storage / no-accounts privacy guarantees.
+    return os.getenv("ENABLE_ACCOUNTS", "false").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _is_response_cache_enabled() -> bool:
+    # Disabled by default so request-derived quotes/briefs are never retained across requests.
+    return os.getenv("ENABLE_RESPONSE_CACHE", "false").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _require_accounts_enabled() -> None:
+    if not _is_accounts_enabled():
+        raise HTTPException(
+            status_code=404,
+            detail="Account and history endpoints are disabled under zero-storage privacy policy.",
+        )
+
+
 limiter = Limiter(key_func=get_remote_address, enabled=_is_rate_limit_enabled())
-response_cache = ResponseCache(max_size=512, llm_ttl_seconds=3600, rules_ttl_seconds=60)
+response_cache = ResponseCache(max_size=512, llm_ttl_seconds=300, rules_ttl_seconds=60)
 
 app = FastAPI(
     title="BriefReady API",
@@ -119,7 +138,8 @@ app.add_middleware(
 
 @app.on_event("startup")
 def _on_startup() -> None:
-    init_auth_db()
+    if _is_accounts_enabled():
+        init_auth_db()
 
 
 def _extract_bearer_token(authorization: Optional[str]) -> str:
@@ -129,6 +149,7 @@ def _extract_bearer_token(authorization: Optional[str]) -> str:
 
 
 def get_current_user(authorization: Optional[str] = Header(default=None)) -> UserProfile:
+    _require_accounts_enabled()
     token = _extract_bearer_token(authorization)
     user_id = verify_token(token)
     if user_id is None:
@@ -154,8 +175,8 @@ async def rate_limit_handler(_request: Request, _exc: RateLimitExceeded) -> JSON
     )
 
 
-@app.exception_handler(HTTPException)
-async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse:
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
     detail = exc.detail if isinstance(exc.detail, str) else "Request failed."
     return JSONResponse(status_code=exc.status_code, content={"error": detail})
 
@@ -245,15 +266,22 @@ def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse | JSON
     verify_flag = is_verify_enabled()
 
     cache_key = ResponseCache.make_key(clean_text, clean_replies, payload.previous, verify_flag)
-    cached = response_cache.get(cache_key)
-    if cached is not None:
-        return cached
+    cache_enabled = _is_response_cache_enabled()
+    if cache_enabled:
+        cached = response_cache.get(cache_key)
+        if cached is not None:
+            return cached
 
-    # Singleflight deduplication under concurrent multi-user load
-    with response_cache.singleflight(cache_key):
-        cached_after_wait = response_cache.get(cache_key)
-        if cached_after_wait is not None:
-            return cached_after_wait
+    # Singleflight deduplication under concurrent multi-user load without post-request retention when cache is off
+    with response_cache.singleflight(cache_key) as is_leader:
+        if cache_enabled:
+            cached_after_wait = response_cache.get(cache_key)
+            if cached_after_wait is not None:
+                return cached_after_wait
+        elif not is_leader:
+            inflight_shared = response_cache.get_inflight_result(cache_key)
+            if inflight_shared is not None:
+                return inflight_shared
 
         clar_claims, clar_excluded = parse_clarification_claims(clean_text)
         base_text, orig_indices = strip_clarification_lines_with_map(clean_text)
@@ -305,13 +333,16 @@ def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse | JSON
             warnings=warnings,
         )
 
-        response_cache.set(cache_key, response)
+        response_cache.set_inflight_result(cache_key, response)
+        if cache_enabled:
+            response_cache.set(cache_key, response)
         return response
 
 
 @app.post("/auth/signup", response_model=AuthResponse)
 def auth_signup(payload: SignupRequest) -> AuthResponse | JSONResponse:
     """Create a user account with strong password validation (6+ chars, upper, lower, digit, special)."""
+    _require_accounts_enabled()
     try:
         return create_user(payload)
     except ValueError as exc:
@@ -321,6 +352,7 @@ def auth_signup(payload: SignupRequest) -> AuthResponse | JSONResponse:
 @app.post("/auth/login", response_model=AuthResponse)
 def auth_login(payload: LoginRequest) -> AuthResponse | JSONResponse:
     """Authenticate an existing user and issue a bearer token."""
+    _require_accounts_enabled()
     result = authenticate_user(payload)
     if result is None:
         return JSONResponse(status_code=401, content={"error": "Invalid email or password."})
@@ -330,6 +362,7 @@ def auth_login(payload: LoginRequest) -> AuthResponse | JSONResponse:
 @app.post("/auth/logout")
 def auth_logout(authorization: Optional[str] = Header(default=None)) -> dict[str, str]:
     """Revoke the current bearer token."""
+    _require_accounts_enabled()
     token = _extract_bearer_token(authorization)
     if token:
         revoke_token(token)
