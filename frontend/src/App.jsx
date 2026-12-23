@@ -22,6 +22,7 @@ import {
   buildCombinedText,
   buildOpenTopicQuestions,
   MAX_COMBINED_CHARS,
+  MAX_REPLY_CHARS,
 } from "./utils/clarifications";
 import {
   getScrollBehavior,
@@ -32,9 +33,48 @@ import {
 } from "./utils/scroll";
 
 function buildEditableBrief(rawBrief) {
+  const fields = (rawBrief?.fields || []).map((f) => ({
+    ...f,
+    originalValue: f.value,
+    edited: false,
+  }));
   return {
     ...rawBrief,
+    fields,
     checklist: (rawBrief?.checklist || []).map((c) => ({ ...c, checked: true })),
+  };
+}
+
+function mergeManualEdits(nextBrief, prevBrief) {
+  if (!nextBrief || !prevBrief) return nextBrief;
+  const editedByName = new Map();
+  for (const f of prevBrief.fields || []) {
+    if (f?.edited) {
+      const key = String(f.name || "").trim().toLowerCase();
+      if (key) {
+        editedByName.set(key, {
+          value: f.value,
+          originalValue: f.originalValue,
+        });
+      }
+    }
+  }
+  if (editedByName.size === 0) return nextBrief;
+
+  return {
+    ...nextBrief,
+    fields: (nextBrief.fields || []).map((nf) => {
+      const key = String(nf.name || "").trim().toLowerCase();
+      const prevEdit = editedByName.get(key);
+      if (!prevEdit) return nf;
+      const originalValue = prevEdit.originalValue ?? nf.value;
+      return {
+        ...nf,
+        value: prevEdit.value,
+        originalValue,
+        edited: prevEdit.value !== originalValue,
+      };
+    }),
   };
 }
 
@@ -69,6 +109,18 @@ export default function App() {
   const [activeNav, setActiveNav] = useState("analyze");
   const [signInNoticeOpen, setSignInNoticeOpen] = useState(false);
   const signInContainerRef = useRef(null);
+  const analyzeRequestIdRef = useRef(0);
+  const analyzeAbortRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      analyzeRequestIdRef.current += 1;
+      if (analyzeAbortRef.current) {
+        analyzeAbortRef.current.abort();
+        analyzeAbortRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const onHashChange = () => setHash(window.location.hash || "");
@@ -164,7 +216,18 @@ export default function App() {
     return <ShareView hash={hash} />;
   }
 
+  function cancelInFlightAnalyze() {
+    analyzeRequestIdRef.current += 1;
+    if (analyzeAbortRef.current) {
+      analyzeAbortRef.current.abort();
+      analyzeAbortRef.current = null;
+    }
+  }
+
   function resetReviewState({ keepRequestText = false, showChangedNotice = false } = {}) {
+    cancelInFlightAnalyze();
+    setLoading(false);
+    setUpdatingAnalysis(false);
     if (!keepRequestText) {
       setRequestText("");
     }
@@ -189,6 +252,12 @@ export default function App() {
   }
 
   function handleRequestTextChange(nextText) {
+    if (loading || updatingAnalysis || analyzeAbortRef.current) {
+      cancelInFlightAnalyze();
+      setLoading(false);
+      setUpdatingAnalysis(false);
+      setError("");
+    }
     setRequestText(nextText);
     const hasExistingReview =
       flowStage !== "idle" || Boolean(initialAnalysis) || Boolean(analysis);
@@ -198,13 +267,22 @@ export default function App() {
   }
 
   async function runAnalyzeForText(textToRun) {
-    if (!textToRun.trim()) return;
+    if (!textToRun.trim() || textToRun.length > MAX_COMBINED_CHARS) return;
+    cancelInFlightAnalyze();
+    const requestId = analyzeRequestIdRef.current;
+    const controller = new AbortController();
+    analyzeAbortRef.current = controller;
+
     setLoading(true);
+    setUpdatingAnalysis(false);
     setError("");
     setStepBError("");
     setRequestChangedNotice(false);
     try {
-      const data = await analyze(textToRun);
+      const data = await analyze(textToRun, null, null, controller.signal);
+      if (requestId !== analyzeRequestIdRef.current || controller.signal.aborted) {
+        return;
+      }
       const {
         questions: openQuestions,
         coversAllOpenTopics: allCovered,
@@ -238,9 +316,15 @@ export default function App() {
         scrollToSectionAndFocus("analysis-section", "review-heading");
       }
     } catch (err) {
+      if (requestId !== analyzeRequestIdRef.current || err?.name === "AbortError") {
+        return;
+      }
       setError(err?.message || "Failed to analyze request.");
     } finally {
-      setLoading(false);
+      if (requestId === analyzeRequestIdRef.current) {
+        analyzeAbortRef.current = null;
+        setLoading(false);
+      }
     }
   }
 
@@ -261,6 +345,13 @@ export default function App() {
 
   async function handleUpdateAnalysis() {
     const baseText = originalTextAtAnalyze || requestText;
+    for (const [k, v] of Object.entries(questionAnswers || {})) {
+      const joined = Array.isArray(v) ? v.join("; ") : String(v || "");
+      if (joined.length > MAX_REPLY_CHARS) {
+        setStepBError(`Reply for "${k}" is too long. Shorten it to ${MAX_REPLY_CHARS} characters or fewer.`);
+        return;
+      }
+    }
     const combinedText = buildCombinedText(baseText, initialQuestions, questionAnswers);
 
     if (combinedText.length > MAX_COMBINED_CHARS) {
@@ -268,12 +359,21 @@ export default function App() {
       return;
     }
 
+    cancelInFlightAnalyze();
+    const requestId = analyzeRequestIdRef.current;
+    const controller = new AbortController();
+    analyzeAbortRef.current = controller;
+
     setUpdatingAnalysis(true);
     setStepBError("");
     setError("");
     try {
-      const data = await analyze(combinedText);
-      const nextBrief = buildEditableBrief(data.brief);
+      const data = await analyze(combinedText, null, null, controller.signal);
+      if (requestId !== analyzeRequestIdRef.current || controller.signal.aborted) {
+        return;
+      }
+      const nextBrief = mergeManualEdits(buildEditableBrief(data.brief), brief);
+      const keptEdits = (nextBrief?.fields || []).some((f) => f.edited);
 
       setAnalysis(data);
       setChanges(Array.isArray(data.changes) ? data.changes : []);
@@ -281,15 +381,21 @@ export default function App() {
       setQuestions(data.questions || []);
       setSourceText(combinedText);
       setApproved(false);
-      setHasManualEdits(false);
+      setHasManualEdits(keptEdits);
       setBriefUpdatedNotice("");
       setAddToBriefResetKey((n) => n + 1);
       setFlowStage("analysis");
       scrollToSectionAndFocus("analysis-section", "review-heading");
     } catch (err) {
+      if (requestId !== analyzeRequestIdRef.current || err?.name === "AbortError") {
+        return;
+      }
       setError(err?.message || "Failed to update analysis.");
     } finally {
-      setUpdatingAnalysis(false);
+      if (requestId === analyzeRequestIdRef.current) {
+        analyzeAbortRef.current = null;
+        setUpdatingAnalysis(false);
+      }
     }
   }
 
@@ -319,37 +425,47 @@ export default function App() {
   }
 
   function handleApplyAddition({ data, sourceText: nextSourceText, wasApproved }) {
-    const nextBrief = buildEditableBrief(data.brief);
+    const nextBrief = mergeManualEdits(buildEditableBrief(data.brief), brief);
+    const keptEdits = (nextBrief?.fields || []).some((f) => f.edited);
     setAnalysis(data);
     setBrief(nextBrief);
     setQuestions(data.questions || []);
     setSourceText(nextSourceText);
-    setHasManualEdits(false);
+    setHasManualEdits(keptEdits);
     setApproved(false);
     setBriefUpdatedNotice(wasApproved ? "Brief updated. Review and approve again." : "");
   }
 
   function handleConflictResolved({ data, sourceText: nextSourceText }) {
-    const nextBrief = buildEditableBrief(data.brief);
+    const nextBrief = mergeManualEdits(buildEditableBrief(data.brief), brief);
+    const keptEdits = (nextBrief?.fields || []).some((f) => f.edited);
     const wasApproved = approved;
     setAnalysis(data);
     setBrief(nextBrief);
     setQuestions(data.questions || []);
     setSourceText(nextSourceText);
-    setHasManualEdits(false);
+    setHasManualEdits(keptEdits);
     setApproved(false);
     setBriefUpdatedNotice(wasApproved ? "Brief updated. Review and approve again." : "");
   }
 
   function handleUpdateField(index, newValue) {
     setApproved(false);
-    setHasManualEdits(true);
     setBriefUpdatedNotice("");
+    const fallbackOriginal = analysis?.brief?.fields?.[index]?.value;
     setBrief((prev) => {
       if (!prev) return prev;
-      const updatedFields = prev.fields.map((f, idx) =>
-        idx === index ? { ...f, value: newValue } : f
-      );
+      const updatedFields = prev.fields.map((f, idx) => {
+        if (idx !== index) return f;
+        const originalValue = f.originalValue ?? fallbackOriginal;
+        return {
+          ...f,
+          value: newValue,
+          originalValue,
+          edited: newValue !== originalValue,
+        };
+      });
+      setHasManualEdits(updatedFields.some((f) => f.edited));
       return { ...prev, fields: updatedFields };
     });
   }

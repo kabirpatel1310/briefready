@@ -7,7 +7,10 @@ export default function ShareView({ hash }) {
   try {
     const jsonStr = LZString.decompressFromEncodedURIComponent(encoded);
     if (jsonStr) {
-      payload = JSON.parse(jsonStr);
+      const parsed = JSON.parse(jsonStr);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        payload = parsed;
+      }
     }
   } catch {
     payload = null;
@@ -75,7 +78,7 @@ export default function ShareView({ hash }) {
         </div>
 
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          {(payload.fields || []).map((f, idx) => (
+          {(Array.isArray(payload.fields) ? payload.fields : []).map((f, idx) => (
             <div key={idx} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
@@ -86,11 +89,20 @@ export default function ShareView({ hash }) {
                 </span>
               </div>
               <div className="mt-1 text-sm font-semibold text-slate-900">{f.value}</div>
+              {f.edited ? (
+                <div className="mt-1 text-xs text-slate-500">(edited by you)</div>
+              ) : (
+                f.quote && (
+                  <div className="mt-1 text-xs text-slate-500">
+                    (evidence: &ldquo;{f.quote}&rdquo;)
+                  </div>
+                )
+              )}
             </div>
           ))}
         </div>
 
-        {(payload.checklist || []).length > 0 && (
+        {(Array.isArray(payload.checklist) ? payload.checklist : []).length > 0 && (
           <div className="mt-6">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600">
               Deliverables checklist
@@ -106,7 +118,7 @@ export default function ShareView({ hash }) {
           </div>
         )}
 
-        {(payload.exclusions || []).length > 0 && (
+        {(Array.isArray(payload.exclusions) ? payload.exclusions : []).length > 0 && (
           <div className="mt-6">
             <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600">
               <Ban className="h-3.5 w-3.5" />
@@ -120,7 +132,7 @@ export default function ShareView({ hash }) {
           </div>
         )}
 
-        {(payload.questions || []).length > 0 && (
+        {(Array.isArray(payload.questions) ? payload.questions : []).length > 0 && (
           <div className="mt-6">
             <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600">
               <HelpCircle className="h-3.5 w-3.5" />

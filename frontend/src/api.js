@@ -6,17 +6,30 @@ const API_URL = String(
 const REQUEST_TIMEOUT_MS = 30000;
 
 async function apiFetch(path, options = {}) {
+  const { signal: externalSignal, ...fetchOptions } = options;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, REQUEST_TIMEOUT_MS);
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
   const headers = {
     Accept: "application/json",
-    ...(options.body ? { "Content-Type": "application/json" } : {}),
-    ...(options.headers || {}),
+    ...(fetchOptions.body ? { "Content-Type": "application/json" } : {}),
+    ...(fetchOptions.headers || {}),
   };
 
   try {
     const res = await fetch(`${API_URL}${path}`, {
-      ...options,
+      ...fetchOptions,
       headers,
       signal: controller.signal,
     });
@@ -51,7 +64,10 @@ async function apiFetch(path, options = {}) {
     return await res.json();
   } catch (err) {
     if (err && err.name === "AbortError") {
-      throw new Error("Request timed out after 30 seconds. Please check that the backend is running and retry.");
+      if (timedOut) {
+        throw new Error("Request timed out after 30 seconds. Please check that the backend is running and retry.");
+      }
+      throw err;
     }
     if (err instanceof TypeError) {
       throw new Error(
@@ -61,6 +77,9 @@ async function apiFetch(path, options = {}) {
     throw err;
   } finally {
     clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
   }
 }
 
@@ -73,7 +92,7 @@ export async function getExamples() {
   }
 }
 
-export async function analyze(requestText, replies = null, previous = null) {
+export async function analyze(requestText, replies = null, previous = null, signal = undefined) {
   const payload = { request_text: requestText };
   if (Array.isArray(replies) && replies.length > 0) {
     payload.replies = replies;
@@ -84,5 +103,6 @@ export async function analyze(requestText, replies = null, previous = null) {
   return apiFetch("/analyze", {
     method: "POST",
     body: JSON.stringify(payload),
+    signal,
   });
 }

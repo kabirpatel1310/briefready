@@ -18,11 +18,11 @@ const FAQS = [
   },
   {
     q: "Are my requests stored or used to train models?",
-    a: "Anonymous analysis via /analyze is stateless and never logged or saved. If you create an account, only the brief sessions you choose to save in your history are stored under your account, and you can delete individual chats or your entire account anytime.",
+    a: "The frontend does not store pasted text in localStorage, sessionStorage, or cookies, and there are no user accounts or saved history in this demo. Requests are sent to the analysis API to generate the review.",
   },
   {
     q: "Can I use BriefReady without logging in?",
-    a: "Yes. You can paste requests, review evidence highlights, edit briefs, check reply contradictions, and export Markdown, PDF, or share links without signing in. Logging in unlocks saved brief history across sessions.",
+    a: "Yes. No accounts yet; sign-in is a demo notice. You can paste requests, review evidence highlights, edit briefs, check reply contradictions, and export Markdown, PDF, or read-only share links without signing in.",
   },
 ];
 
@@ -65,13 +65,13 @@ export default function FooterAndFaq() {
             },
             {
               icon: EyeOff,
-              title: "Never logged or sold",
-              desc: "Server-side keys stay in environment variables, request text is never logged, and share links store data inside the URL hash.",
+              title: "In-memory browser state",
+              desc: "The frontend keeps your request in memory only (no browser storage or cookies), and share links store data inside the URL hash.",
             },
             {
               icon: Lock,
-              title: "Password-protected profile & chat history",
-              desc: "Optional account login enforces strong passwords (6+ chars with upper, lower, digit, special) and instant account deletion.",
+              title: "No accounts yet",
+              desc: "Sign-in is a demo notice only. Nothing is saved to a profile or history in this app.",
             },
           ].map(({ icon: Icon, title, desc }, idx) => (
             <motion.div
@@ -203,7 +203,7 @@ export default function FooterAndFaq() {
               <div className="font-bold text-[#0a0a0a]">Privacy</div>
               <ul className="mt-2 space-y-1.5">
                 <li>Zero-DB share links</li>
-                <li>No request logging</li>
+                <li>In-memory session only</li>
                 <li>Human approval gate</li>
               </ul>
             </div>

@@ -205,10 +205,14 @@ export default function BriefEditor({
                 />
               </div>
 
-              {field.quote && (
-                <p className="mt-2 text-xs font-medium opacity-100">
-                  Evidence: &ldquo;{field.quote}&rdquo;
-                </p>
+              {field.edited ? (
+                <p className="mt-2 text-xs font-medium opacity-100">(edited by you)</p>
+              ) : (
+                field.quote && (
+                  <p className="mt-2 text-xs font-medium opacity-100">
+                    Evidence: &ldquo;{field.quote}&rdquo;
+                  </p>
+                )
               )}
             </div>
           );

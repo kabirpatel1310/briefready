@@ -27,6 +27,7 @@ export default function InputPanel({
   const [inlineError, setInlineError] = useState("");
 
   const charCount = requestText.length;
+  const overLimit = charCount > MAX_CHARS;
   const atLimit = charCount >= MAX_CHARS;
   const isEmpty = !requestText.trim();
 
@@ -34,6 +35,12 @@ export default function InputPanel({
     e.preventDefault();
     if (isEmpty) {
       setInlineError("Please paste a client request or choose one of the examples below.");
+      return;
+    }
+    if (overLimit) {
+      setInlineError(
+        `Request is too long (${charCount.toLocaleString()} / ${MAX_CHARS.toLocaleString()} characters). Shorten it to ${MAX_CHARS.toLocaleString()} characters or fewer.`
+      );
       return;
     }
     setInlineError("");
@@ -58,6 +65,12 @@ export default function InputPanel({
     }
     e.preventDefault();
     if (loading || isEmpty) return;
+    if (overLimit) {
+      setInlineError(
+        `Request is too long (${charCount.toLocaleString()} / ${MAX_CHARS.toLocaleString()} characters). Shorten it to ${MAX_CHARS.toLocaleString()} characters or fewer.`
+      );
+      return;
+    }
     onAnalyze();
   }
 
@@ -223,7 +236,6 @@ export default function InputPanel({
             <textarea
               id="client-request-input"
               rows={4}
-              maxLength={MAX_CHARS}
               value={requestText}
               onChange={(e) => {
                 if (inlineError) setInlineError("");
@@ -238,9 +250,10 @@ export default function InputPanel({
               Enter to analyse, Shift+Enter for a new line.
             </p>
 
-            {inlineError && (
+            {(inlineError || overLimit) && (
               <p role="alert" className="mt-2 text-xs font-semibold text-rose-600">
-                {inlineError}
+                {inlineError ||
+                  `Request is too long (${charCount.toLocaleString()} / ${MAX_CHARS.toLocaleString()} characters). Shorten it to ${MAX_CHARS.toLocaleString()} characters or fewer.`}
               </p>
             )}
 
@@ -258,8 +271,7 @@ export default function InputPanel({
                 <p className="flex items-center gap-1.5 text-xs text-[#6d727e]">
                   <Lock className="h-3.5 w-3.5 shrink-0 text-[#6d727e]" aria-hidden="true" />
                   <span>
-                    Do not paste confidential client data. Text is processed for this session and not
-                    stored.
+                    Do not paste confidential client data. The frontend does not save text in browser storage.
                   </span>
                 </p>
                 <div
@@ -319,8 +331,8 @@ export default function InputPanel({
               <div className="flex items-start gap-2.5">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-white" aria-hidden="true" />
                 <div>
-                  <span className="font-bold text-white">Your data stays yours.</span>{" "}
-                  Never logged, never used to train public AI.
+                  <span className="font-bold text-white">Session-only frontend.</span>{" "}
+                  Not saved in browser storage or cookies; no accounts yet.
                 </div>
               </div>
               <div className="flex items-start gap-2.5">

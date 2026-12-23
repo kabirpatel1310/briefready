@@ -2,6 +2,7 @@ import { isSkipOption } from "../data/questionOptions";
 import { getQuestionTextForTopic } from "../data/questionText";
 
 export const MAX_COMBINED_CHARS = 5000;
+export const MAX_REPLY_CHARS = 3000;
 export const MAX_CLARIFICATION_QUESTIONS = 10;
 
 const IMPORTANCE_RANK = {
@@ -82,7 +83,24 @@ export function buildOpenTopicQuestions(analysis) {
 
   const totalOpenTopics = sortedTopics.length;
   const coversAllOpenTopics = totalOpenTopics <= MAX_CLARIFICATION_QUESTIONS;
-  const chosenTopics = sortedTopics.slice(0, MAX_CLARIFICATION_QUESTIONS);
+  const sortedResponseQuestions = sortQuestionsByPriority(responseQuestions);
+  const chosenTopics = [];
+  const chosenKeys = new Set();
+
+  for (const q of sortedResponseQuestions) {
+    const topicKey = normalizeTopicKey(q?.topic);
+    if (!topicKey || chosenKeys.has(topicKey)) continue;
+    chosenKeys.add(topicKey);
+    chosenTopics.push({ topicKey });
+    if (chosenTopics.length >= MAX_CLARIFICATION_QUESTIONS) break;
+  }
+
+  for (const entry of sortedTopics) {
+    if (chosenTopics.length >= MAX_CLARIFICATION_QUESTIONS) break;
+    if (chosenKeys.has(entry.topicKey)) continue;
+    chosenKeys.add(entry.topicKey);
+    chosenTopics.push(entry);
+  }
 
   const questions = chosenTopics.map((entry, idx) => {
     const matched = responseQuestionByTopic.get(entry.topicKey);

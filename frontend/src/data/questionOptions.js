@@ -99,8 +99,10 @@ export const QUESTION_OPTIONS = {
   platform: {
     multi: true,
     options: [
-      opt("Desktop and mobile"),
-      opt("Mobile only"),
+      opt("Android"),
+      opt("iOS"),
+      opt("Web"),
+      opt("Cross-platform"),
       opt("Desktop only"),
       opt("Not sure", SKIP),
     ],
