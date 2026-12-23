@@ -21,7 +21,7 @@ const STEPS = [
     num: "03",
     title: "Catch contradictions and export",
     desc: "Paste client replies to compare old vs. new quotes side-by-side, then export Markdown, PDF, or share link.",
-    badge: "Zero storage",
+    badge: "Review before export",
     header: "Reply & contradiction log",
   },
 ];

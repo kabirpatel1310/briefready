@@ -4,7 +4,7 @@ import { analyze } from "../api";
 import AnalysisTabs from "./AnalysisTabs";
 import ChangeCard, { isIdenticalChange } from "./ChangeCard";
 import Legend from "./Legend";
-import { MAX_COMBINED_CHARS } from "../utils/clarifications";
+import { MAX_COMBINED_CHARS, countCharacters } from "../utils/clarifications";
 import { scrollToElement } from "../utils/scroll";
 
 const MARK_CLASSES = {
@@ -25,38 +25,23 @@ function buildHighlightSegments(text, spans) {
   const valid = [...spans]
     .filter(
       (s) =>
-        typeof s.start === "number" &&
-        typeof s.end === "number" &&
+        Number.isInteger(s.start) &&
+        Number.isInteger(s.end) &&
         s.start >= 0 &&
         s.end <= codePoints.length &&
-        s.start < s.end
+        s.start < s.end &&
+        codePoints.slice(s.start, s.end).join("") === s.quote
     )
     .sort((a, b) => a.start - b.start || a.end - b.end);
 
-  // Enforce non-overlapping spans even if an edge response has overlap
-  const clean = [];
-  let cursor = 0;
-  for (const item of valid) {
-    if (item.start < cursor) continue;
-    clean.push(item);
-    cursor = item.end;
-  }
-
+  // Split overlapping valid spans at all boundaries, preserving every source character.
+  const boundaries = [...new Set([0, codePoints.length, ...valid.flatMap(s => [s.start, s.end])])].sort((a, b) => a - b);
   const segments = [];
-  let pos = 0;
-  for (const item of clean) {
-    if (item.start > pos) {
-      segments.push({ type: "text", text: codePoints.slice(pos, item.start).join("") });
-    }
-    segments.push({
-      type: "mark",
-      text: codePoints.slice(item.start, item.end).join(""),
-      claim: item,
-    });
-    pos = item.end;
-  }
-  if (pos < codePoints.length) {
-    segments.push({ type: "text", text: codePoints.slice(pos).join("") });
+  for (let i = 1; i < boundaries.length; i++) {
+    const start = boundaries[i - 1], end = boundaries[i];
+    const claims = valid.filter(s => s.start <= start && s.end >= end);
+    const text = codePoints.slice(start, end).join("");
+    segments.push(claims.length ? { type: "mark", text, claim: claims[0], claims } : { type: "text", text });
   }
   return segments;
 }
@@ -74,6 +59,9 @@ export default function ReviewPanel({
   analysis,
   changes = [],
   onConflictResolved,
+  busy,
+  beginOperation,
+  finishOperation,
   canEditAnswers = false,
   onEditAnswers,
   showTopicsCovered = true,
@@ -164,34 +152,44 @@ export default function ReviewPanel({
     const valueText = String(resolvedValue || "").trim();
     if (!valueText) return;
 
-    const actionWord = choiceLabel === "Keep old" ? "keep" : "use";
-    const resolutionLine = `Resolved (${topic}): ${actionWord} ${valueText}`;
+    const resolutionLine = `Clarification - ${topic}: ${valueText.replace(/[\r\n]+/g, " ")}`;
     const newCombinedText = `${String(sourceText || "")}\n\n${resolutionLine}`;
 
-    if (newCombinedText.length > MAX_COMBINED_CHARS) {
+    if (countCharacters(newCombinedText) > MAX_COMBINED_CHARS) {
       setConflictError("Too long to add. Shorten the entries.");
       return;
     }
 
+    const controller = beginOperation();
+    if (!controller) return;
     setResolvingKey(changeKey);
     setConflictError("");
     try {
-      const updatedResponse = await analyze(newCombinedText);
+      const updatedResponse = await analyze(newCombinedText, null, null, controller.signal);
+      if (controller.signal.aborted) return;
+      const expected = [...(updatedResponse.claims || []), ...(updatedResponse.excluded || [])].some(
+        c => c.topic === topic && c.quote === valueText && c.label !== "unclear"
+      );
+      if (!expected) throw new Error("The chosen value could not be verified. Revise the client request and analyze again.");
+      if (typeof onConflictResolved === "function") {
+        await onConflictResolved({
+          data: updatedResponse,
+          sourceText: newCombinedText,
+          resolvedChange: visibleChanges.find((ch, idx) => `analysis-${ch.topic}-${idx}` === changeKey),
+          resolution: { topic, quote: valueText },
+        });
+      }
       setResolutions((prev) => ({
         ...prev,
         [changeKey]: { choice: choiceLabel, value: valueText },
       }));
       setEditingKey(null);
-      if (typeof onConflictResolved === "function") {
-        await onConflictResolved({
-          data: updatedResponse,
-          sourceText: newCombinedText,
-        });
-      }
     } catch (err) {
+      if (controller.signal.aborted) return;
       setConflictError(err?.message || "Failed to apply resolution.");
     } finally {
       setResolvingKey(null);
+      finishOperation(controller);
     }
   }
 
@@ -255,6 +253,7 @@ export default function ReviewPanel({
               {canEditAnswers && typeof onEditAnswers === "function" && (
                 <button
                   type="button"
+                  disabled={busy}
                   onClick={onEditAnswers}
                   className="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full bg-white px-2.5 text-[11px] font-semibold text-[#191B23] shadow-sm transition hover:bg-[#EFF6FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
@@ -335,7 +334,7 @@ export default function ReviewPanel({
               id="conflicts-found-heading"
               className="text-sm font-bold tracking-tight text-[#191B23] sm:text-base"
             >
-              Conflicts found
+              {visibleChanges.some(ch => ch.type === "contradiction") ? "Conflicts found" : "Changes found"}
             </h3>
             {conflictError && (
               <p role="alert" className="mt-2 text-xs font-semibold text-[#9F1239]">
@@ -351,7 +350,7 @@ export default function ReviewPanel({
                     change={ch}
                     changeKey={key}
                     chosen={resolutions[key]}
-                    disabled={Boolean(resolvingKey)}
+                    disabled={busy || Boolean(resolvingKey)}
                     isResolvingThis={resolvingKey === key}
                     isEditing={editingKey === key}
                     customValue={customValue}
@@ -409,14 +408,14 @@ export default function ReviewPanel({
                   if (seg.type === "text") {
                     return <span key={`txt-${idx}`}>{seg.text}</span>;
                   }
-                  const claim = seg.claim;
+                  const claim = seg.claims.find(c => c.id === focusedId) || seg.claim;
                   const markClass = MARK_CLASSES[claim.label] || MARK_CLASSES.unclear;
-                  const isFocused = focusedId === claim.id;
+                  const isFocused = seg.claims.some(c => c.id === focusedId);
                   return (
                     <mark
                       key={`mk-${claim.id}-${idx}`}
                       ref={(el) => {
-                        markRefs.current[claim.id] = el;
+                        for (const c of seg.claims) markRefs.current[c.id] = el;
                       }}
                       role="button"
                       tabIndex={0}

@@ -3,6 +3,7 @@ import { HelpCircle } from "lucide-react";
 import { getQuestionConfig } from "../data/questionOptions";
 import {
   buildCombinedText,
+  countCharacters,
   getQuestionKey,
   getSelectedArray,
   isQuestionAnswered,
@@ -14,6 +15,8 @@ const NEAR_LIMIT_CHARS = 4500;
 
 export default function ClarificationQuestions({
   originalText,
+  requestType,
+  fallback,
   questions,
   answers,
   loading,
@@ -24,7 +27,7 @@ export default function ClarificationQuestions({
 }) {
   const sectionRef = useRef(null);
   const combinedText = buildCombinedText(originalText, questions, answers);
-  const combinedLength = combinedText.length;
+  const combinedLength = countCharacters(combinedText);
   const nearLimit = combinedLength > NEAR_LIMIT_CHARS;
   const overLimit = combinedLength > MAX_COMBINED_CHARS;
 
@@ -32,7 +35,7 @@ export default function ClarificationQuestions({
     (count, q, idx) => (isQuestionAnswered(q, idx, answers) ? count + 1 : count),
     0
   );
-  const canUpdate = answeredCount >= 1 && !loading;
+  const canUpdate = answeredCount >= 1 && !loading && !overLimit;
 
   function handleSelectRadio(questionKey, label) {
     onChangeAnswer(questionKey, [label]);
@@ -114,6 +117,7 @@ export default function ClarificationQuestions({
         </div>
       </div>
 
+      {fallback && <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-900">Limited rule-based analysis. Review the original text and confirm all open decisions.</p>}
       <form onSubmit={handleSubmit} className="mt-6">
         {/* Question cards with coloured gradient header band + crisp white answer grid */}
         <div className="space-y-6 pb-28 sm:pb-24">
@@ -121,7 +125,7 @@ export default function ClarificationQuestions({
             const key = getQuestionKey(q, idx);
             const selectedList = getSelectedArray(answers, key);
             const priorityLabel = `P${typeof q.priority === "number" ? q.priority : idx + 1}`;
-            const { multi, options } = getQuestionConfig(q.topic);
+            const { multi, options } = getQuestionConfig(q.topic, requestType);
             const groupName = `clarification-group-${key}`;
 
             const selectedExclusive = multi
@@ -134,6 +138,7 @@ export default function ClarificationQuestions({
             return (
               <fieldset
                 key={key}
+                disabled={loading}
                 className="overflow-hidden rounded-[24px] border border-[#C3C6D7]/60 bg-white shadow-md transition-shadow focus-within:shadow-lg"
               >
                 {/* Coloured Mesh Header Band */}
