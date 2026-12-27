@@ -17,7 +17,4 @@
    - Request text, prompts, and API keys are never logged or printed (only safe error class and HTTP status metadata on LLM failure).
    - Share links store only SHA-256 token hashes (`hmac.compare_digest` verification), enforce visibility redaction and field hiding *before* storage, wipe snapshot JSON immediately on revoke, and purge expired rows automatically.
    - Accounts & chat-history routes (`/auth/*`, `/chats/*`) remain disabled by default (`ENABLE_ACCOUNTS=false` -> 404).
-   - `slowapi` rate-limits `POST /analyze` to `20/minute` per IP.
-   - Request text, prompts, and API keys are never logged or printed (only safe error class and HTTP status metadata on LLM failure).
-   - No database or disk persistence under default configuration (`ENABLE_ACCOUNTS=false` disables `/auth/*` and `/chats/*` with 404; `ENABLE_RESPONSE_CACHE=false` retains zero request-derived text across requests while keeping in-flight singleflight deduplication).
    - API keys reside only in environment variables (`.env` is gitignored).

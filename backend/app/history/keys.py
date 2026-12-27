@@ -46,6 +46,12 @@ def canonical_item_key(topic: str, value: str, quote: str = "", text: str = "") 
     return t
 
 
+_STYLE_FILLER_RE = re.compile(
+    r"\b(?:style|theme|look|design|color|colour|palette|aesthetic|vibe|feel|with|a|an|the|in)\b",
+    re.IGNORECASE,
+)
+
+
 def normalise_value(topic: str, text: str) -> str:
     """Normalize requirement values for deterministic comparison."""
     t = topic.strip().lower()
@@ -61,4 +67,10 @@ def normalise_value(topic: str, text: str) -> str:
         parsed = parse_budget_value(text)
         if parsed is not None:
             return parsed
+    elif t == "style":
+        cleaned = _STYLE_FILLER_RE.sub(" ", text.lower())
+        cleaned = re.sub(r"[^a-z0-9\s-]", " ", cleaned)
+        collapsed = " ".join(cleaned.split())
+        if collapsed:
+            return collapsed
     return " ".join(text.lower().split())

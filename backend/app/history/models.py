@@ -38,6 +38,12 @@ class ResolutionItem(BaseModel):
     key: str = Field(..., min_length=1, max_length=128)
     choice: ResolutionChoiceType
     value: str = Field(default="", max_length=1000)
+    label: Optional[Literal["confirmed", "unclear", "missing", "excluded"]] = None
+    text: Optional[str] = Field(default=None, max_length=1000)
+    quote: Optional[str] = Field(default=None, max_length=1000)
+    source_message: Optional[str] = Field(default=None, max_length=64)
+    start: Optional[int] = Field(default=None, ge=0)
+    end: Optional[int] = Field(default=None, ge=0)
 
 
 class Snapshot(BaseModel):
@@ -120,6 +126,7 @@ class HistoryDiffResponse(BaseModel):
     entries: list[DiffEntry] = Field(default_factory=list)
     brief_changes: list[BriefChange] = Field(default_factory=list)
     blocking: list[str] = Field(default_factory=list)
+    readiness: Optional[dict[str, Any]] = None
 
 
 class HistoryApplyRequest(BaseModel):
@@ -127,9 +134,12 @@ class HistoryApplyRequest(BaseModel):
 
     after: Snapshot
     resolutions: list[ResolutionItem] = Field(default_factory=list)
+    before: Optional[Snapshot] = None
 
 
 class HistoryApplyResponse(BaseModel):
     """Response body for POST /history/apply."""
 
     snapshot: Snapshot
+    readiness: Optional[dict[str, Any]] = None
+    decision_receipts: list[dict[str, Any]] = Field(default_factory=list)
