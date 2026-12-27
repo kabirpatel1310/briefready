@@ -5,6 +5,32 @@ const topic = (name) => norm(name).replace(/\s+/g, "_");
 const present = (f) => Boolean(norm(f?.value)) && norm(f.value) !== "to be confirmed";
 const firm = (f) => f.status === "confirmed" || f.status === "manual";
 
+function normalizePageCount(value) {
+  const m = norm(value).match(/^(\d+)\s*(?:pages?|pgs?)?$/);
+  return m ? m[1] : null;
+}
+
+function valuesEquivalent(key, beforeVal, afterVal) {
+  const a = norm(beforeVal);
+  const b = norm(afterVal);
+  if (a === b) return true;
+  if (key === "pages") {
+    const pa = normalizePageCount(a);
+    const pb = normalizePageCount(b);
+    if (pa !== null && pb !== null && pa === pb) return true;
+  }
+  return false;
+}
+
+function isExcludedIn(snapshot, key) {
+  const exclusions = snapshot?.brief?.exclusions ?? [];
+  return exclusions.some((ex) => {
+    const t = norm(ex?.topic ?? "");
+    const txt = norm(ex?.text ?? "");
+    return (t && (t === key || t.replace(/_/g, " ") === key)) || (txt && txt.includes(key));
+  });
+}
+
 function item(field, messages) {
   if (!present(field)) return null;
   const edited = Boolean(field.edited) || field.status === "manual";
@@ -21,8 +47,19 @@ export function diffSnapshots(earlier, later) {
   for (const key of new Set([...old.keys(), ...now.keys()])) {
     const before = item(old.get(key), earlier.messages);
     const after = item(now.get(key), later.messages);
-    if (norm(before?.value) === norm(after?.value) && (before?.status ?? null) === (after?.status ?? null)) continue;
-    const change = !before ? "added" : !after ? "removed" : firm(before) && firm(after) ? "conflict" : "modified";
+    if (valuesEquivalent(key, before?.value, after?.value) && (before?.status ?? null) === (after?.status ?? null)) continue;
+    const reversedExclusion =
+      (!before && after && isExcludedIn(earlier, key)) ||
+      (before && !after && isExcludedIn(later, key));
+    const change = reversedExclusion
+      ? "conflict"
+      : !before
+        ? "added"
+        : !after
+          ? "removed"
+          : firm(before) && firm(after)
+            ? "conflict"
+            : "modified";
     rows.push({ field: (now.get(key) ?? old.get(key)).name, change, before, after });
   }
   const count = (c) => rows.filter((r) => r.change === c).length;

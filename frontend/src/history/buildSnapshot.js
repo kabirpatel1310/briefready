@@ -33,6 +33,9 @@ export function buildSnapshot(previous, { sourceText, analysis, brief, approved 
       messages: toMessages(previous, sourceText),
       requirements: [...(analysis?.claims ?? []), ...(analysis?.excluded ?? [])],
       brief,
+      dependency_graph: analysis?.dependency_graph ?? previous?.dependency_graph ?? null,
+      critical_path: analysis?.critical_path ?? previous?.critical_path ?? [],
+      risks: analysis?.risks ?? previous?.risks ?? [],
     },
     projectId
   );

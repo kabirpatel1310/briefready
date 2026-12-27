@@ -1,4 +1,5 @@
 import { validAnalysis } from "./utils/analysisValidation.js";
+import { buildFilteredPayload } from "./shares/store.js";
 const API_URL = String(
   import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || "http://localhost:8000"
 )
@@ -208,8 +209,22 @@ export async function createShare({
   original_text = "",
   change_history = [],
 }) {
+  // Filter client-side with the exact same helper used by ShareDialog preview
+  // so hidden fields and their checklist items never reach the server or client.
+  const filtered = snapshot
+    ? buildFilteredPayload(snapshot, {
+        visibility,
+        version_number,
+        version_status,
+        original_text,
+        change_history,
+      })
+    : null;
   const body = {
-    snapshot: snapshotToBackendPayload(snapshot, { original_text, change_history }),
+    snapshot: snapshotToBackendPayload(filtered ?? snapshot, {
+      original_text: filtered?.original_text ?? "",
+      change_history: filtered?.change_history ?? [],
+    }),
     version_label: `v${version_number}`,
     status: version_status === "approved" ? "approved" : "draft",
     visibility: toBackendVisibility(visibility),

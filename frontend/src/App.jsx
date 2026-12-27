@@ -189,6 +189,9 @@ export default function App() {
         warnings: [],
         vague_terms: [],
         brief: latest.brief,
+        dependency_graph: latest.dependency_graph ?? null,
+        critical_path: latest.critical_path ?? [],
+        risks: latest.risks ?? [],
       };
       setInitialAnalysis(syntheticAnalysis);
       setAnalysis(syntheticAnalysis);
@@ -207,6 +210,19 @@ export default function App() {
       setFlowStage("idle");
     }
   }
+
+  // Auto-resume the active saved project on page reload (skip on share routes).
+  const resumedRef = useRef(false);
+  useEffect(() => {
+    if (resumedRef.current) return;
+    resumedRef.current = true;
+    const h = window.location.hash || "";
+    if (h.startsWith("#/s/") || h.startsWith("#/share/")) return;
+    if (listSnapshots(activeProjectId).length > 0) {
+      loadProjectIntoWorkspace(activeProjectId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function handleToggleSidebar() {
     setSidebarOpenState((prev) => {
