@@ -23,6 +23,11 @@ HEDGE_PHRASES: tuple[str, ...] = (
     "roughly",
     "around",
     "tbd",
+    "shayad",
+    "ho sakta hai",
+    "baad mein dekhenge",
+    "confirm nahi",
+    "pakka nahi",
 )
 
 # "could" is a hedge in statements like "we could add X" or "could include",
@@ -47,6 +52,9 @@ NEGATION_PATTERNS: tuple[Pattern[str], ...] = (
     re.compile(r"(?<!\w)out\s+of\s+scope\b", re.IGNORECASE),
     re.compile(r"(?<!\w)exclud(?:e|ing|ed)\s+[a-z0-9]", re.IGNORECASE),
     re.compile(r"(?<!\w)no\s+need\s+for\b", re.IGNORECASE),
+    re.compile(r"(?<!\w)(?:nahi\s+chahiye|mat\s+daalna|zaroorat\s+nahi|nahi\s+lagana)\b", re.IGNORECASE),
+    re.compile(r"(?<!\w)bina\s+[a-z0-9]", re.IGNORECASE),
+    re.compile(r"(?<!\w)(?:online\s+payments?|payments?|login|accounts?|blog)\s+nahi\b", re.IGNORECASE),
 )
 
 VAGUE_TERMS: dict[str, str] = {
@@ -69,6 +77,7 @@ VAGUE_TERMS: dict[str, str] = {
     "flexible": "What is your comfortable budget range or upper cap?",
     "nothing fancy": "Can you share 1-2 examples of simple, understated styles you like?",
     "not too fancy": "Can you share 1-2 examples of simple, understated styles you like?",
+    "jaldi": "What specific calendar target date or deadline do you need?",
 }
 
 _VAGUE_TERM_PATTERNS: list[tuple[str, Pattern[str], str]] = [
@@ -175,6 +184,7 @@ _VAGUE_TOPIC_OVERRIDES: dict[str, TopicType] = {
     "asap": "deadline",
     "soon": "deadline",
     "fast": "deadline",
+    "jaldi": "deadline",
     "flexible": "budget",
 }
 

@@ -373,6 +373,54 @@ def apply_visibility(snapshot: dict[str, Any], visibility: ShareVisibility) -> d
             kept_risks.append(risk)
         filtered["risks"] = kept_risks
 
+    # 7. Readiness checklist & decision receipts redaction
+    readiness = filtered.get("readiness")
+    if isinstance(readiness, dict):
+        for r_key in ("items", "blockers"):
+            if isinstance(readiness.get(r_key), list):
+                kept_r: list[dict[str, Any]] = []
+                for row in readiness[r_key]:
+                    if not isinstance(row, dict):
+                        continue
+                    r_topic = str(row.get("linked_topic") or "")
+                    if r_topic and _is_topic_hidden(r_topic, hidden_lower, hidden_topics):
+                        continue
+                    if not visibility.open_questions and row.get("kind") in (
+                        "open_high_priority_question",
+                        "missing_essential",
+                    ):
+                        continue
+                    if not visibility.evidence_quotes:
+                        row["quote"] = None
+                    kept_r.append(row)
+                readiness[r_key] = kept_r
+
+    if not visibility.change_history:
+        filtered.pop("decision_receipts", None)
+        filtered.pop("decision_receipt", None)
+    else:
+        for rec_list_key in ("decision_receipts",):
+            if isinstance(filtered.get(rec_list_key), list):
+                kept_recs: list[dict[str, Any]] = []
+                for rec in filtered[rec_list_key]:
+                    if not isinstance(rec, dict):
+                        continue
+                    r_topic = str(rec.get("topic") or str(rec.get("key", "")).split(":", 1)[0])
+                    if r_topic and _is_topic_hidden(r_topic, hidden_lower, hidden_topics):
+                        continue
+                    if not visibility.evidence_quotes:
+                        rec["original_quote"] = None
+                        rec["reply_quote"] = None
+                    if not visibility.original_wording:
+                        rec.pop("original_source_message", None)
+                        rec.pop("original_start", None)
+                        rec.pop("original_end", None)
+                        rec.pop("reply_source_message", None)
+                        rec.pop("reply_start", None)
+                        rec.pop("reply_end", None)
+                    kept_recs.append(rec)
+                filtered[rec_list_key] = kept_recs
+
     return filtered
 
 

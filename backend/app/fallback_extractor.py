@@ -24,9 +24,9 @@ _PAGES_RE = re.compile(
 )
 
 _BUDGET_RE = re.compile(
-    r"(?:₹|\$|€|£|rs\.?|inr|usd)\s*\d[\d,]*(?:\.\d+)?(?:\s*k)?\b"
-    r"|\b\d[\d,]*\s*(?:k\s*(?:inr|usd|rs)?|inr|usd)\b"
-    r"|\bbudget\s*(?:is|of|:|under|around|max)?\s*(?:₹|\$|€|£)?\s*\d[\d,]*(?:\s*k)?\b",
+    r"(?:₹|\$|€|£|rs\.?|inr|usd)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
+    r"|\b\d[\d,]*\s*(?:k\s*(?:inr|usd|rs)?|inr|usd|hazaar|hazar|lakh)\b"
+    r"|\bbudget\s*(?:is|of|:|under|around|max)?\s*(?:₹|\$|€|£)?\s*\d[\d,]*(?:\s*(?:k|hazaar|hazar|lakh))?\b",
     re.IGNORECASE,
 )
 
@@ -35,6 +35,7 @@ _DEADLINE_RE = re.compile(
     r"(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\s+\d{1,2}(?:,?\s+\d{4})?|"
     r"\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4}|"
     r"(?:in|within)\s+(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:days?|weeks?|months?)|"
+    r"(?:\d+|ek|do|teen|chaar|char|paanch|panch)\s+(?:days?|weeks?|months?|hafte|hafta|din|mahine|mahina)\s+(?:mein|tak|me)|"
     r"end\s+of\s+(?:the\s+)?(?:month|week|year)|q[1-4]\s+\d{4})\b",
     re.IGNORECASE,
 )
@@ -178,7 +179,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
         for c in clauses
     ) or bool(
         re.search(
-            r"\b(?:no|without|don'?t\s+need|do\s+not\s+want|skip)\s+(?:online\s+)?payments?\b",
+            r"\b(?:no|without|don'?t\s+need|do\s+not\s+want|skip)\s+(?:online\s+)?payments?\b"
+            r"|\b(?:online\s+)?payments?\s+(?:nahi\s+chahiye|nahi|mat\s+daalna|zaroorat\s+nahi)\b",
             text,
             re.IGNORECASE,
         )
@@ -489,7 +491,7 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
             m_vague = re.search(rf"(?<!\w){re.escape(term)}(?!\w)", clause, re.IGNORECASE)
             if not m_vague:
                 continue
-            if term in ("quickly", "asap", "soon", "fast"):
+            if term in ("quickly", "asap", "soon", "fast", "jaldi"):
                 topic = "deadline"
             elif term == "flexible":
                 low_clause = clause.lower()

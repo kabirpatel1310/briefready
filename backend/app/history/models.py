@@ -126,6 +126,7 @@ class HistoryDiffResponse(BaseModel):
     entries: list[DiffEntry] = Field(default_factory=list)
     brief_changes: list[BriefChange] = Field(default_factory=list)
     blocking: list[str] = Field(default_factory=list)
+    readiness: Optional[dict[str, Any]] = None
 
 
 class HistoryApplyRequest(BaseModel):
@@ -140,3 +141,5 @@ class HistoryApplyResponse(BaseModel):
     """Response body for POST /history/apply."""
 
     snapshot: Snapshot
+    readiness: Optional[dict[str, Any]] = None
+    decision_receipts: list[dict[str, Any]] = Field(default_factory=list)

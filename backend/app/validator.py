@@ -249,6 +249,12 @@ def _is_instruction_only_context(
     return bool(_INSTRUCTION_ONLY_DISCLAIMER_RE.search(next_clause))
 
 
+_POST_MODIFIER_NEG_RE = re.compile(
+    r"(?:nahi\s+chahiye|mat\s+daalna|zaroorat\s+nahi|nahi\s+lagana|nahi)$",
+    re.IGNORECASE,
+)
+
+
 def _negation_applies_to_span(
     clause: str, rel_start: int, rel_end: int, *, topic: Optional[str] = None
 ) -> bool:
@@ -263,6 +269,10 @@ def _negation_applies_to_span(
             return True
         if m_s <= rel_end and (m_s < rel_end or m_e >= rel_start):
             return True
+        # SOV / Hinglish post-negation immediately following the phrase in the same clause
+        if m_s >= rel_end and (m_s - rel_end) <= 18 and _POST_MODIFIER_NEG_RE.search(match_text.strip()):
+            if "," not in clause[rel_end:m_s] and ";" not in clause[rel_end:m_s]:
+                return True
     return False
 
 
@@ -305,6 +315,17 @@ def _extend_span_left_for_modifier(
             new_start = clause_start + closest_s
             if 0 <= new_start < start < end <= len(original_text):
                 return new_start, end, original_text[new_start:end]
+        # SOV / Hinglish trailing negation directly after phrase
+        post_spans = [
+            (m_s, m_e)
+            for m_s, m_e, txt in find_negation_match_spans(clause)
+            if m_s >= rel_e and (m_s - rel_e) <= 18 and _POST_MODIFIER_NEG_RE.search(txt.strip())
+        ]
+        if post_spans:
+            _, post_e = min(post_spans, key=lambda item: item[0])
+            new_end = clause_start + post_e
+            if 0 <= start < end < new_end <= len(original_text):
+                return start, new_end, original_text[start:new_end]
     return start, end, original_text[start:end]
 
 

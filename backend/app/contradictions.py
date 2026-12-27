@@ -21,6 +21,13 @@ _WORD_NUMBERS: dict[str, int] = {
     "ten": 10,
     "eleven": 11,
     "twelve": 12,
+    "ek": 1,
+    "do": 2,
+    "teen": 3,
+    "chaar": 4,
+    "char": 4,
+    "paanch": 5,
+    "panch": 5,
 }
 
 _MONTHS: dict[str, int] = {
@@ -92,14 +99,16 @@ def parse_deadline_value(text: str) -> Optional[str]:
 
     word_pat = "|".join(_WORD_NUMBERS.keys())
     m_rel = re.search(
-        rf"\b(?:in|within)?\s*(\d+|{word_pat})\s+(days?|weeks?|months?)\b",
+        rf"\b(?:in|within)?\s*(\d+|{word_pat})\s+(days?|weeks?|months?|hafte|hafta|din|mahine|mahina)(?:\s+(?:mein|tak|me))?\b",
         text,
         re.IGNORECASE,
     )
     if m_rel:
         raw_n = m_rel.group(1).lower()
         num = _WORD_NUMBERS.get(raw_n) if raw_n in _WORD_NUMBERS else int(raw_n)
-        unit = m_rel.group(2).lower().rstrip("s")
+        raw_unit = m_rel.group(2).lower().rstrip("s")
+        unit_map = {"hafte": "week", "hafta": "week", "din": "day", "mahine": "month", "mahina": "month"}
+        unit = unit_map.get(raw_unit, raw_unit)
         return f"rel:{num}:{unit}"
 
     return None
@@ -120,15 +129,20 @@ def _detect_currency(text: str) -> Optional[str]:
 
 
 def parse_budget_value(text: str) -> Optional[str]:
-    """Normalize currency amount with currency tag (handles '₹20,000' vs '$20,000', '$500', '25k')."""
-    m = re.search(r"(\d[\d,]*(?:\.\d+)?)\s*(k)?", text, re.IGNORECASE)
+    """Normalize currency amount with currency tag (handles '₹20,000', '$20,000', '25k', '20 hazaar')."""
+    m = re.search(r"(\d[\d,]*(?:\.\d+)?)\s*(k|hazaar|hazar|lakh)?", text, re.IGNORECASE)
     if not m:
         return None
     raw_num = float(m.group(1).replace(",", ""))
-    if m.group(2):
+    suffix = (m.group(2) or "").lower()
+    if suffix in ("k", "hazaar", "hazar"):
         raw_num *= 1000
+    elif suffix == "lakh":
+        raw_num *= 100000
     amount = str(int(raw_num)) if raw_num.is_integer() else f"{raw_num:.2f}"
     currency = _detect_currency(text)
+    if not currency and suffix in ("hazaar", "hazar", "lakh"):
+        currency = "INR"
     return f"{currency}:{amount}" if currency else amount
 
 

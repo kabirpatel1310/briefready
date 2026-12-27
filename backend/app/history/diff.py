@@ -291,11 +291,21 @@ def diff_snapshots(before: Snapshot, after: Snapshot) -> HistoryDiffResponse:
         if bv != av:
             brief_changes.append(BriefChange(field=field_name, before=bv, after=av))
 
+    from app.readiness import compute_readiness
+
+    readiness_obj = compute_readiness(
+        snapshot_status=after.status,
+        blocking_keys=blocking,
+        requirements=after.requirements,
+        diff_entries=entries,
+    ).model_dump()
+
     return HistoryDiffResponse(
         summary=summary,
         entries=entries,
         brief_changes=brief_changes,
         blocking=blocking,
+        readiness=readiness_obj,
     )
 
 
@@ -536,6 +546,10 @@ def apply_resolutions(
         if fname_topic in edited_topics:
             field["quote"] = None
 
+    from app.history.packets import build_decision_receipts
+    from app.missing import find_missing_topics
+    from app.readiness import compute_readiness
+
     new_snap = after.model_copy(
         update={
             "requirements": updated_reqs,
@@ -543,4 +557,21 @@ def apply_resolutions(
             "brief": brief_dict,
         }
     )
-    return HistoryApplyResponse(snapshot=new_snap)
+    missing_topics = find_missing_topics(req_type, claims, excluded)
+    diff_after_apply = diff_snapshots(before, new_snap) if before is not None else None
+    remaining_blocking = diff_after_apply.blocking if diff_after_apply is not None else []
+    readiness_obj = compute_readiness(
+        claims=claims,
+        excluded=excluded,
+        missing=missing_topics,
+        snapshot_status=new_snap.status,
+        blocking_keys=remaining_blocking,
+        requirements=updated_reqs,
+        diff_entries=diff_after_apply.entries if diff_after_apply is not None else (),
+    ).model_dump()
+    receipt_resp = build_decision_receipts(new_snap, before=before)
+    return HistoryApplyResponse(
+        snapshot=new_snap,
+        readiness=readiness_obj,
+        decision_receipts=[r.model_dump() for r in receipt_resp.receipts],
+    )
