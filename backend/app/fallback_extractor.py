@@ -40,7 +40,7 @@ _PLATFORM_RE = re.compile(
     re.IGNORECASE,
 )
 _HOSTING_RE = re.compile(
-    r"\b(?:vercel|netlify|aws|render|cloudflare|godaddy|hostinger|cpanel|digitalocean|custom\s+domain|self-?hosted|hosting)\b",
+    r"\b(?:vercel|netlify|aws|render|cloudflare|godaddy|hostinger|cpanel|digitalocean|custom\s+domain|self-?hosted|self-?hosting|host(?:ed|ing)?\s+it\s+ourselves|our\s+own\s+(?:hosting|server)|own\s+hosting|hosting)\b",
     re.IGNORECASE,
 )
 _MAINTENANCE_RE = re.compile(
@@ -60,29 +60,99 @@ _INTEGRATIONS_RE = re.compile(
     re.IGNORECASE,
 )
 _CONTENT_RE = re.compile(
-    r"\b(?:copy\s+and\s+photos|photos|copywriting|copy|images|text\s+content|brand\s+guidelines|logo\s+is\s+ready|logo\s+ready|we\s+will\s+provide\s+[a-z\s]+)\b",
+    r"\b(?:copy\s+and\s+photos|copy\s+is\s+ready|photos\s+(?:are\s+)?ready|photos|copywriting|copy|images|text\s+content|brand\s+guidelines|logo\s+is\s+ready|logo\s+ready|existing\s+logo|logo\s+provided|already\s+have\s+(?:our|a|the)?\s*(?:logo|copy|photos|content)|we\s+will\s+provide\s+[a-z\s]+)\b",
     re.IGNORECASE,
 )
+_EXISTING_ASSET_CLAUSE_RE = re.compile(
+    r"\b(?:ready|existing|already\s+have|we\s+have|our\s+own|provided|supplied|will\s+provide|will\s+send)\b",
+    re.IGNORECASE,
+)
+_DESIGN_ASSET_ONLY_RE = re.compile(r"^(?:logo|brand\s+identity|branding)$", re.IGNORECASE)
 _FEATURES_RE = re.compile(
-    r"\b(?:contact\s+form|hero\s+section|dark\s+mode|blog|search|filters?|booking\s+system|booking|calendar|live\s+chat|newsletter|analytics|admin\s+panel|notifications?|tracking\s+expenses|cart|wishlist|reviews?|photo\s+gallery|gallery|testimonials?)\b",
+    r"\b(?:(?:[\w-]+\s+)?search(?:\s+(?:(?:and|with)\s+)?filters?)?|"
+    r"contact\s+form|hero\s+section|dark\s+mode|blog|filters?|booking\s+system|booking|calendar|"
+    r"live\s+chat|newsletter|analytics|admin\s+panel|notifications?|cart|wishlist|reviews?|"
+    r"photo\s+gallery|gallery|testimonials?)\b",
     re.IGNORECASE,
 )
 _GOAL_RE = re.compile(
-    r"\b(?:to\s+(?:sell|attract|collect|capture|showcase|book|track|automate|increase|generate)\s+[a-z0-9\s]{3,35}|for\s+tracking\s+[a-z0-9\s]{3,30})\b",
+    r"\b(?:to\s+(?:sell|attract|collect|capture|showcase|book|track|manage|automate|increase|generate|grow|accept|receive|handle|promote|organize|schedule|help|support|educate|inform|connect|find|compare)\s+[\w][\w\s'’&/-]{2,55}|for\s+(?:tracking|managing|booking|selling|showcasing|collecting|organizing|scheduling)\s+[\w][\w\s'’&/-]{2,45})\b",
     re.IGNORECASE,
+)
+_GOAL_PREFIX_RE = re.compile(
+    r"\b(?:project\s+)?goal\s*(?:is|=|:)\s*(?P<goal>[^.!?\n;]+)",
+    re.IGNORECASE,
+)
+_GOAL_FEATURE_ACTION_RE = re.compile(
+    r"\b(?:and|also|plus)\s+"
+    r"(?:add|include|implement|build|create|provide|integrate|enable|support|offer|show|display|set\s+up)"
+    r"\b(?:\s+[\w'’\-]+)*\s*$",
+    re.IGNORECASE,
+)
+_SEARCH_QUALIFIER_STOPWORDS = frozenset(
+    {
+        "add",
+        "and",
+        "a",
+        "an",
+        "the",
+        "with",
+        "need",
+        "want",
+        "include",
+        "implement",
+        "build",
+        "create",
+        "support",
+        "use",
+        "feature",
+        "can",
+        "could",
+        "should",
+        "will",
+        "must",
+        "may",
+        "might",
+        "does",
+        "do",
+        "did",
+        "to",
+        "no",
+        "not",
+        "without",
+    }
 )
 _DOD_RE = re.compile(
     r"\b(?:mobile\s+responsive|responsive\s+design|seo\s+ready|lighthouse\s+\d+\+?|source\s+code\s+handover|gdpr\s+compliant)\b",
     re.IGNORECASE,
 )
 _AUDIENCE_RE = re.compile(
-    r"\bfor\s+(?:our|my|a)?\s*(?:small\s+businesses?|students?|tutors?|patients?|customers?|b2b\s+clients?|parents?|freelancers?|yoga\s+studio|bakery|caf[eé]|clinic|gym|agency)\b",
+    r"\bfor\s+(?:our\s+|my\s+|a\s+)?(?:small\s+businesses?|startups?|students?|tutors?|teachers?|patients?|customers?|shoppers?|users?|b2b\s+clients?|enterprise\s+clients?|parents?|freelancers?|developers?|designers?|buyers?)\b",
     re.IGNORECASE,
 )
 
 
 def _split_clauses(text: str) -> list[str]:
     return [part.strip() for part in _CLAUSE_SPLIT_RE.split(text) if part.strip()]
+
+
+def _is_existing_asset_mention(clause: str, matched: str) -> bool:
+    return bool(_DESIGN_ASSET_ONLY_RE.match(matched.strip()) and _EXISTING_ASSET_CLAUSE_RE.search(clause))
+
+
+def _trim_goal_before_feature(
+    clause: str, start: int, end: int
+) -> tuple[int, int, str]:
+    for feature in _FEATURES_RE.finditer(clause, start, end):
+        prefix = clause[start : feature.start()]
+        boundaries = list(_GOAL_FEATURE_ACTION_RE.finditer(prefix))
+        if not boundaries:
+            continue
+        end = start + boundaries[-1].start()
+        while end > start and (clause[end - 1].isspace() or clause[end - 1] in ",;:-"):
+            end -= 1
+        break
+    return start, end, clause[start:end]
 
 
 def extract_rules_claims(text: str) -> list[dict[str, Any]]:
@@ -99,6 +169,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
         for pattern, desc in _DELIVERABLE_PATTERNS:
             m = pattern.search(clause)
             if m:
+                if _is_existing_asset_mention(clause, m.group(0)):
+                    continue
                 candidates.append(
                     {
                         "topic": "deliverable",
@@ -112,14 +184,33 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                 break
 
         # 2. Goal
-        m_goal = _GOAL_RE.search(clause)
-        if m_goal:
+        prefix_goal = _GOAL_PREFIX_RE.search(clause)
+        if prefix_goal:
+            goal_start, goal_end = prefix_goal.span("goal")
+            while goal_start < goal_end and clause[goal_start].isspace():
+                goal_start += 1
+            while goal_end > goal_start and clause[goal_end - 1].isspace():
+                goal_end -= 1
+            goal_matches = [
+                _trim_goal_before_feature(clause, goal_start, goal_end)
+            ]
+        else:
+            goal_matches = [
+                _trim_goal_before_feature(clause, match.start(), match.end())
+                for match in _GOAL_RE.finditer(clause)
+            ]
+        seen_goal_quotes: set[str] = set()
+        for _goal_start, _goal_end, goal_quote in goal_matches:
+            goal_key = goal_quote.casefold()
+            if not goal_quote or goal_key in seen_goal_quotes:
+                continue
+            seen_goal_quotes.add(goal_key)
             candidates.append(
                 {
                     "topic": "goal",
-                    "label": "unclear" if hedged else "confirmed",
-                    "text": f"Goal: {m_goal.group(0)}",
-                    "quote": m_goal.group(0),
+                    "label": "excluded" if negated else ("unclear" if hedged else "confirmed"),
+                    "text": f"Goal: {goal_quote}",
+                    "quote": goal_quote,
                     "reason": "Detected project goal phrase (rules mode)",
                     "confidence": 0.74,
                 }
@@ -311,6 +402,13 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
         # 10. Features
         for m_feat in _FEATURES_RE.finditer(clause):
             feat_str = m_feat.group(0)
+            feature_words = feat_str.split()
+            if (
+                len(feature_words) >= 2
+                and feature_words[0].casefold() in _SEARCH_QUALIFIER_STOPWORDS
+                and feature_words[1].casefold() == "search"
+            ):
+                feat_str = feat_str[len(feature_words[0]) :].strip()
             candidates.append(
                 {
                     "topic": "features",

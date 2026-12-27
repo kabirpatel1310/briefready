@@ -1,0 +1,39 @@
+import { saveSnapshot } from "./store.js";
+
+// Replies are appended to the request text, so the new tail is the new message.
+function toMessages(previous, text) {
+  const messages = previous?.messages ?? [];
+  const before = previous?.sourceText;
+  if (before === text) return messages;
+  if (before && text.startsWith(before)) {
+    return [...messages, { id: `m${messages.length + 1}`, role: "client", text: text.slice(before.length).trim() }];
+  }
+  return [{ id: "m1", role: "client", text }];
+}
+
+// Analyses and replies start a new version. Edits update the draft, unless it is approved.
+// Approving an unchanged draft updates that same version in place (no duplicate version).
+export function buildSnapshot(previous, { sourceText, analysis, brief, approved }, projectId = undefined) {
+  const content = JSON.stringify(brief);
+  const sameText = previous?.sourceText === sourceText;
+  const sameContent = sameText && previous.content === content;
+  const status = approved ? "approved" : "draft";
+  if (sameContent && (previous.status === status || previous.status === "approved")) return null;
+
+  // Content changes after approval must create a new draft, never overwrite or auto-approve.
+  const effectiveStatus = previous && !sameContent && previous.status === "approved" ? "draft" : status;
+  const update = Boolean(previous && sameText && previous.status === "draft");
+  return saveSnapshot(
+    {
+      version_id: update ? previous.version_id : undefined,
+      trigger: update ? previous.trigger : !previous ? "analyze" : sameText ? "edit" : "reply",
+      status: effectiveStatus,
+      sourceText,
+      content,
+      messages: toMessages(previous, sourceText),
+      requirements: [...(analysis?.claims ?? []), ...(analysis?.excluded ?? [])],
+      brief,
+    },
+    projectId
+  );
+}

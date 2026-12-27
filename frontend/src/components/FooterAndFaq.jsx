@@ -66,7 +66,7 @@ export default function FooterAndFaq() {
             {
               icon: EyeOff,
               title: "In-memory browser state",
-              desc: "The frontend keeps your request in memory only (no browser storage or cookies), and share links store data inside the URL hash.",
+              desc: "Version history, including your request text, is saved in this browser until you clear it. Share links store data inside the URL hash.",
             },
             {
               icon: Lock,
@@ -203,7 +203,7 @@ export default function FooterAndFaq() {
               <div className="font-bold text-[#0a0a0a]">Privacy</div>
               <ul className="mt-2 space-y-1.5">
                 <li>Zero-DB share links</li>
-                <li>In-memory session only</li>
+                <li>Clearable local history</li>
                 <li>Human approval gate</li>
               </ul>
             </div>

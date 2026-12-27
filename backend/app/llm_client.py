@@ -1,9 +1,13 @@
-"""Provider-agnostic OpenAI-compatible LLM client with connection pooling and retry."""
+"""Multi-provider OpenAI-compatible LLM client with failover, circuit breaker, and daily quota guard."""
 
+import hmac
 import json
+import logging
 import os
 import re
 import threading
+import time
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 import httpx
@@ -15,13 +19,41 @@ from app.prompts import VERIFY_SYSTEM_PROMPT, build_verify_prompt
 
 load_dotenv()
 
+_LOGGER = logging.getLogger("briefready.llm")
 _FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 _CLIENT_LOCK = threading.Lock()
-_CACHED_CLIENT: Optional[tuple[str, str, OpenAI]] = None
+_CACHED_CLIENTS: dict[tuple[str, str], OpenAI] = {}
+
+_BREAKER_THRESHOLD = 3
+_BREAKER_COOLDOWN_SECONDS = 60.0
+_PER_PROVIDER_TIMEOUT = 12.0
+_TOTAL_BUDGET_SECONDS = 25.0
+
+_PROVIDER_DEFAULTS: dict[str, tuple[str, str]] = {
+    "groq": ("https://api.groq.com/openai/v1", "llama-3.1-8b-instant"),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-2.5-flash"),
+    "ollama": ("http://localhost:11434/v1", "qwen2.5:3b"),
+}
+
+_STATE_LOCK = threading.Lock()
+_FAILURE_COUNTS: dict[str, int] = {}
+_OPEN_UNTIL: dict[str, float] = {}
+_QUOTA_DAY: str = ""
+_DAILY_LLM_CALLS: int = 0
 
 
 class LLMUnavailable(Exception):
-    """Raised when the configured LLM provider is missing, unreachable, or returns invalid JSON."""
+    """Raised when configured LLM providers are missing, open-breaker, over quota, or fail."""
+
+
+def reset_llm_runtime_state() -> None:
+    """Reset circuit breakers and daily quota counter (for tests)."""
+    global _QUOTA_DAY, _DAILY_LLM_CALLS
+    with _STATE_LOCK:
+        _FAILURE_COUNTS.clear()
+        _OPEN_UNTIL.clear()
+        _QUOTA_DAY = ""
+        _DAILY_LLM_CALLS = 0
 
 
 def _strip_markdown_fences(raw: str) -> str:
@@ -31,30 +63,68 @@ def _strip_markdown_fences(raw: str) -> str:
     return cleaned
 
 
-def _get_settings() -> tuple[str, str, str, str, bool]:
-    provider = os.getenv("LLM_PROVIDER", "groq").strip().lower()
-    base_url = os.getenv("LLM_BASE_URL", "").strip()
-    api_key = os.getenv("LLM_API_KEY", "").strip()
-    model = os.getenv("LLM_MODEL", "").strip()
-    verify = os.getenv("VERIFY", "false").strip().lower() in ("1", "true", "yes", "on")
+def _configured_providers() -> list[tuple[str, str, str, str]]:
+    """Return ordered [(provider, base_url, api_key, model)] from env."""
+    raw_list = os.getenv("LLM_PROVIDERS", "").strip()
+    primary_provider = os.getenv("LLM_PROVIDER", "groq").strip().lower() or "groq"
+    names = [p.strip().lower() for p in raw_list.split(",") if p.strip()] if raw_list else [primary_provider]
 
-    if not base_url:
-        if provider == "groq":
-            base_url = "https://api.groq.com/openai/v1"
-        elif provider == "gemini":
-            base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
-        elif provider == "ollama":
-            base_url = "http://localhost:11434/v1"
+    specs: list[tuple[str, str, str, str]] = []
+    seen: set[str] = set()
+    for name in names:
+        if name in seen:
+            continue
+        seen.add(name)
+        prefix = f"LLM_{name.upper()}_"
+        is_primary = len(specs) == 0 and name == primary_provider
 
-    if not model:
-        if provider == "groq":
-            model = "llama-3.3-70b-versatile"
-        elif provider == "gemini":
-            model = "gemini-2.5-flash"
-        elif provider == "ollama":
-            model = "qwen2.5:3b"
+        base_url = os.getenv(f"{prefix}BASE_URL", "").strip()
+        if not base_url and (is_primary or not raw_list):
+            base_url = os.getenv("LLM_BASE_URL", "").strip()
+        if not base_url:
+            base_url = _PROVIDER_DEFAULTS.get(name, ("", ""))[0]
 
-    return provider, base_url, api_key, model, verify
+        api_key = os.getenv(f"{prefix}API_KEY", "").strip()
+        if not api_key and (is_primary or not raw_list):
+            api_key = os.getenv("LLM_API_KEY", "").strip()
+
+        model = os.getenv(f"{prefix}MODEL", "").strip()
+        if not model and (is_primary or not raw_list):
+            model = os.getenv("LLM_MODEL", "").strip()
+        if not model:
+            model = _PROVIDER_DEFAULTS.get(name, ("", ""))[1]
+
+        specs.append((name, base_url, api_key, model))
+    return specs
+
+
+def _get_daily_quota_limit() -> int:
+    raw = os.getenv("DAILY_LLM_QUOTA", "500").strip()
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return 500
+
+
+def _consume_daily_quota(eval_token: Optional[str] = None) -> None:
+    """Enforce global daily LLM quota unless valid X-Eval-Token is presented."""
+    global _QUOTA_DAY, _DAILY_LLM_CALLS
+    expected_eval = os.getenv("EVAL_ACCESS_TOKEN", "").strip()
+    if expected_eval and eval_token and hmac.compare_digest(eval_token, expected_eval):
+        return
+
+    limit = _get_daily_quota_limit()
+    if limit <= 0:
+        return
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    with _STATE_LOCK:
+        if _QUOTA_DAY != today:
+            _QUOTA_DAY = today
+            _DAILY_LLM_CALLS = 0
+        if _DAILY_LLM_CALLS >= limit:
+            _LOGGER.warning("Daily global LLM quota reached (%d calls).", limit)
+            raise LLMUnavailable("Daily LLM quota exhausted.")
+        _DAILY_LLM_CALLS += 1
 
 
 def is_verify_enabled() -> bool:
@@ -62,51 +132,93 @@ def is_verify_enabled() -> bool:
     return os.getenv("VERIFY", "false").strip().lower() in ("1", "true", "yes", "on")
 
 
+def get_llm_status() -> dict[str, Any]:
+    """Return safe LLM configuration metadata for /version (never returns keys)."""
+    specs = _configured_providers()
+    active = [
+        (prov, mod)
+        for prov, base, key, mod in specs
+        if base and mod and (prov == "ollama" or bool(key))
+    ]
+    if active:
+        return {
+            "provider": active[0][0],
+            "model": active[0][1],
+            "llm_configured": True,
+        }
+    first = specs[0] if specs else ("groq", "", "", "")
+    return {
+        "provider": first[0],
+        "model": first[3],
+        "llm_configured": False,
+    }
+
+
 def _get_shared_client(base_url: str, api_key: str) -> OpenAI:
-    """Reuse pooled HTTP/TLS connections across requests for lower latency under load."""
-    global _CACHED_CLIENT
+    """Reuse pooled HTTP/TLS connections per (base_url, api_key) pair."""
+    cache_key = (base_url, api_key)
     with _CLIENT_LOCK:
-        if _CACHED_CLIENT is not None and _CACHED_CLIENT[0] == base_url and _CACHED_CLIENT[1] == api_key:
-            return _CACHED_CLIENT[2]
+        existing = _CACHED_CLIENTS.get(cache_key)
+        if existing is not None:
+            return existing
         http_client = httpx.Client(
-            timeout=httpx.Timeout(18.0, connect=5.0),
+            timeout=httpx.Timeout(_PER_PROVIDER_TIMEOUT, connect=5.0),
             limits=httpx.Limits(max_connections=40, max_keepalive_connections=16),
         )
         client = OpenAI(
             base_url=base_url,
             api_key=api_key,
-            timeout=18.0,
+            timeout=_PER_PROVIDER_TIMEOUT,
             max_retries=0,
             http_client=http_client,
         )
-        _CACHED_CLIENT = (base_url, api_key, client)
+        _CACHED_CLIENTS[cache_key] = client
         return client
 
 
-def call_json(
+def _is_breaker_open(provider: str) -> bool:
+    now = time.monotonic()
+    with _STATE_LOCK:
+        until = _OPEN_UNTIL.get(provider, 0.0)
+        if until > now:
+            return True
+        if until > 0.0:
+            _OPEN_UNTIL.pop(provider, None)
+        return False
+
+
+def _record_success(provider: str) -> None:
+    with _STATE_LOCK:
+        _FAILURE_COUNTS[provider] = 0
+        _OPEN_UNTIL.pop(provider, None)
+
+
+def _record_failure(provider: str) -> None:
+    with _STATE_LOCK:
+        count = _FAILURE_COUNTS.get(provider, 0) + 1
+        _FAILURE_COUNTS[provider] = count
+        if count >= _BREAKER_THRESHOLD:
+            _OPEN_UNTIL[provider] = time.monotonic() + _BREAKER_COOLDOWN_SECONDS
+            _LOGGER.warning("Circuit breaker opened for provider=%s for %.0fs", provider, _BREAKER_COOLDOWN_SECONDS)
+
+
+def _invoke_single_provider(
+    client: Any,
+    provider: str,
+    model: str,
     system_prompt: str,
     user_prompt: str,
-    *,
-    max_tokens: int = 1100,
-    client: Optional[Any] = None,
+    max_tokens: int,
+    deadline: float,
 ) -> dict[str, Any]:
-    """Call the configured OpenAI-compatible chat completion endpoint and parse JSON.
-
-    Retries once on invalid JSON or transient exception, then raises LLMUnavailable.
-    Never logs prompt text, user input, or API keys.
-    """
-    provider, base_url, api_key, model, _ = _get_settings()
-    if client is None:
-        if provider != "ollama" and not api_key:
-            raise LLMUnavailable("LLM API key not configured.")
-        if not base_url or not model:
-            raise LLMUnavailable("LLM base URL or model not configured.")
-        client = _get_shared_client(base_url, api_key or "ollama")
-
-    last_error: Optional[Exception] = None
     use_json_mode = True
+    last_error: Optional[Exception] = None
 
     for attempt in range(2):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.2:
+            raise TimeoutError("Total failover latency budget exhausted.")
+        call_timeout = min(_PER_PROVIDER_TIMEOUT, remaining)
         try:
             kwargs: dict[str, Any] = {
                 "model": model,
@@ -116,7 +228,7 @@ def call_json(
                 ],
                 "temperature": 0,
                 "max_tokens": max_tokens,
-                "timeout": 18.0,
+                "timeout": call_timeout,
             }
             if use_json_mode:
                 kwargs["response_format"] = {"type": "json_object"}
@@ -130,10 +242,102 @@ def call_json(
             return parsed
         except Exception as exc:  # noqa: BLE001
             last_error = exc
-            if attempt == 0 and "response_format" in str(exc).lower():
-                use_json_mode = False
+            status_code = getattr(exc, "status_code", None)
+            _LOGGER.warning(
+                "LLM call failed provider=%s model=%s attempt=%d error=%s status=%s",
+                provider,
+                model,
+                attempt + 1,
+                type(exc).__name__,
+                status_code,
+            )
+            err_lower = str(exc).lower()
+            if attempt == 0 and (
+                isinstance(exc, json.JSONDecodeError)
+                or "response_format" in err_lower
+                or "json_validate_failed" in err_lower
+                or "failed to generate json" in err_lower
+                or status_code == 400
+            ):
+                if "response_format" in err_lower or "json" in err_lower or status_code == 400:
+                    use_json_mode = False
+                continue
+            break
 
-    raise LLMUnavailable(f"LLM call failed after retry ({type(last_error).__name__}).")
+    assert last_error is not None
+    raise last_error
+
+
+def call_json_with_meta(
+    system_prompt: str,
+    user_prompt: str,
+    *,
+    max_tokens: int = 1100,
+    clients: Optional[dict[str, Any]] = None,
+    eval_token: Optional[str] = None,
+) -> tuple[dict[str, Any], Optional[str]]:
+    """Call configured providers in failover order with circuit breaker and total budget.
+
+    Returns (parsed_json, failover_provider_name_if_fallback_used).
+    """
+    specs = _configured_providers()
+    usable: list[tuple[str, Any, str]] = []
+    for prov, base_url, api_key, model in specs:
+        if clients is not None and prov in clients:
+            usable.append((prov, clients[prov], model or "mock-model"))
+            continue
+        if not base_url or not model or (prov != "ollama" and not api_key):
+            continue
+        usable.append((prov, _get_shared_client(base_url, api_key or "ollama"), model))
+
+    if not usable:
+        raise LLMUnavailable("No LLM provider configured.")
+
+    if clients is None:
+        _consume_daily_quota(eval_token=eval_token)
+
+    deadline = time.monotonic() + _TOTAL_BUDGET_SECONDS
+    last_error: Optional[Exception] = None
+
+    for idx, (prov, cli, mod) in enumerate(usable):
+        if _is_breaker_open(prov):
+            _LOGGER.warning("Skipping provider=%s (circuit breaker open).", prov)
+            continue
+        if time.monotonic() >= deadline:
+            break
+        try:
+            parsed = _invoke_single_provider(cli, prov, mod, system_prompt, user_prompt, max_tokens, deadline)
+            _record_success(prov)
+            fallback_used = prov if idx > 0 else None
+            return parsed, fallback_used
+        except Exception as exc:  # noqa: BLE001
+            last_error = exc
+            _record_failure(prov)
+
+    if last_error is None:
+        raise LLMUnavailable("All LLM providers are skipped or over budget.")
+    status_code = getattr(last_error, "status_code", None)
+    status_note = f", HTTP {status_code}" if status_code is not None else ""
+    raise LLMUnavailable(f"LLM call failed across providers ({type(last_error).__name__}{status_note}).")
+
+
+def call_json(
+    system_prompt: str,
+    user_prompt: str,
+    *,
+    max_tokens: int = 1100,
+    client: Optional[Any] = None,
+) -> dict[str, Any]:
+    """Backwards-compatible single-dict wrapper around call_json_with_meta."""
+    if client is not None:
+        specs = _configured_providers()
+        prov = specs[0][0] if specs else "mock"
+        mod = specs[0][3] if specs else "mock-model"
+        return _invoke_single_provider(
+            client, prov, mod, system_prompt, user_prompt, max_tokens, time.monotonic() + _TOTAL_BUDGET_SECONDS
+        )
+    parsed, _fallback = call_json_with_meta(system_prompt, user_prompt, max_tokens=max_tokens)
+    return parsed
 
 
 def verify_confirmed_claims(

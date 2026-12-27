@@ -9,6 +9,7 @@ from app import main
 
 def _setup_temp_db(monkeypatch, tmp_path: Path) -> None:
     db_file = tmp_path / "test_auth.db"
+    monkeypatch.setenv("ENABLE_ACCOUNTS", "true")
     monkeypatch.setenv("AUTH_DB_PATH", str(db_file))
     monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-for-unit-tests")
     main.limiter.enabled = False

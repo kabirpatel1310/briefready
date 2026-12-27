@@ -54,6 +54,7 @@ def test_analyze_fallback_rules_only_contract_shape(monkeypatch) -> None:
 
 def test_analyze_llm_mode_and_cache(monkeypatch) -> None:
     _clear_state(monkeypatch)
+    monkeypatch.setenv("ENABLE_RESPONSE_CACHE", "true")
     calls = {"count": 0}
 
     def _mock_llm(_sys, _usr):
@@ -217,3 +218,101 @@ def test_task_a_rules_only_endpoint_evidence_quotes(monkeypatch) -> None:
     assert b_res["excluded"] == []
     budget_claims = [c for c in b_res["claims"] if c["topic"] == "budget"]
     assert budget_claims and budget_claims[0]["label"] != "excluded"
+
+
+def test_get_analyze_returns_error_envelope_and_privacy_defaults(monkeypatch) -> None:
+    _clear_state(monkeypatch)
+    monkeypatch.delenv("ENABLE_ACCOUNTS", raising=False)
+    monkeypatch.delenv("ENABLE_RESPONSE_CACHE", raising=False)
+
+    # GET /analyze (405) must use {"error": ...}, not FastAPI's {"detail": ...}
+    get_res = client.get("/analyze")
+    assert get_res.status_code == 405
+    assert "error" in get_res.json()
+    assert "detail" not in get_res.json()
+
+    # Auth and saved-chat routes are disabled by default (zero-storage privacy policy)
+    for method, path, payload in (
+        ("POST", "/auth/signup", {"name": "A", "email": "a@example.com", "password": "Abc1!x"}),
+        ("POST", "/auth/login", {"email": "a@example.com", "password": "Abc1!x"}),
+        ("POST", "/auth/logout", None),
+        ("GET", "/auth/me", None),
+        ("PATCH", "/auth/me", {"name": "B"}),
+        ("DELETE", "/auth/me", None),
+        ("GET", "/chats", None),
+        ("POST", "/chats", {"title": "T", "request_text": "Website"}),
+        ("PATCH", "/chats/1", {"title": "T2"}),
+        ("DELETE", "/chats/1", None),
+    ):
+        resp = client.request(method, path, json=payload)
+        assert resp.status_code == 404, f"{method} {path} returned {resp.status_code}"
+        assert "error" in resp.json()
+
+    # Response cache does NOT retain request-derived data by default
+    calls = {"count": 0}
+
+    def _mock_llm(_sys, _usr):
+        calls["count"] += 1
+        return {
+            "claims": [
+                {"topic": "deliverable", "label": "confirmed", "text": "Website", "quote": "website", "reason": "Named", "confidence": 0.95},
+            ]
+        }
+
+    monkeypatch.setattr(main, "call_json", _mock_llm)
+    r1 = client.post("/analyze", json={"request_text": "Build a website."})
+    r2 = client.post("/analyze", json={"request_text": "Build a website."})
+    assert r1.status_code == 200 and r2.status_code == 200
+    assert calls["count"] == 2
+    assert len(main.response_cache._store) == 0
+
+
+def test_qa_false_confirmations_and_missed_extractions(monkeypatch) -> None:
+    _clear_state(monkeypatch)
+    monkeypatch.setattr(main, "call_json", lambda *_a, **_kw: (_ for _ in ()).throw(LLMUnavailable("offline")))
+
+    # BR-30: logo ready -> content (NOT deliverable), cafe -> NOT audience
+    br30 = client.post("/analyze", json={"request_text": "Site for our café — logo ready; 3 pages. No user accounts."}).json()
+    confirmed30 = {c["topic"]: c["quote"] for c in br30["claims"] if c["label"] == "confirmed"}
+    assert confirmed30.get("deliverable", "").lower() == "site"
+    assert confirmed30.get("content", "").lower() == "logo ready"
+    assert "audience" not in confirmed30
+
+    # Validator also blocks LLM hallucinations of existing logo as deliverable or business identity as audience
+    main.response_cache.clear()
+    monkeypatch.setattr(
+        main,
+        "call_json",
+        lambda *_a, **_kw: {
+            "claims": [
+                {"topic": "deliverable", "label": "confirmed", "text": "Website", "quote": "Site", "reason": "Named", "confidence": 0.95},
+                {"topic": "deliverable", "label": "confirmed", "text": "Logo", "quote": "logo", "reason": "Bad", "confidence": 0.9},
+                {"topic": "audience", "label": "confirmed", "text": "Cafe", "quote": "our café", "reason": "Bad", "confidence": 0.9},
+            ]
+        },
+    )
+    br30_llm = client.post("/analyze", json={"request_text": "Site for our café — logo ready; 3 pages."}).json()
+    assert [c["quote"] for c in br30_llm["claims"] if c["topic"] == "deliverable"] == ["Site"]
+    assert all(c["topic"] != "audience" for c in br30_llm["claims"])
+
+    # BR-05 goal, BR-09 vague style, BR-23 Android platform + overlapping deliverable
+    monkeypatch.setattr(main, "call_json", lambda *_a, **_kw: (_ for _ in ()).throw(LLMUnavailable("offline")))
+    br05 = client.post("/analyze", json={"request_text": "Make a simple app for tracking expenses."}).json()
+    assert any(c["topic"] == "goal" and c["label"] == "confirmed" for c in br05["claims"])
+
+    br09 = client.post("/analyze", json={"request_text": "We need a new logo soon, nothing fancy on style."}).json()
+    assert any(c["topic"] == "style" and c["label"] == "unclear" for c in br09["claims"])
+
+    monkeypatch.setattr(
+        main,
+        "call_json",
+        lambda *_a, **_kw: {
+            "claims": [
+                {"topic": "deliverable", "label": "confirmed", "text": "Android app", "quote": "Android app", "reason": "Named", "confidence": 0.95},
+                {"topic": "platform", "label": "confirmed", "text": "Android", "quote": "Android", "reason": "Platform", "confidence": 0.95},
+            ]
+        },
+    )
+    br23 = client.post("/analyze", json={"request_text": "Build an Android app. Budget ₹50,000. Due 2 February 2027."}).json()
+    conf23 = {c["topic"] for c in br23["claims"] if c["label"] == "confirmed"}
+    assert {"deliverable", "platform"}.issubset(conf23)

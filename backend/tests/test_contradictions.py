@@ -75,3 +75,41 @@ def test_missing_answered_is_update_and_new_topic_is_new_info() -> None:
     by_topic = {ch.topic: ch for ch in changes}
     assert by_topic["budget"].type == "update"
     assert by_topic["audience"].type == "new_info"
+
+
+def test_currency_change_multi_feature_and_malformed_previous() -> None:
+    # Currency change (₹20,000 vs $20,000) must flag a contradiction
+    prev_currency = {
+        "claims": [{"topic": "budget", "label": "confirmed", "text": "₹20,000", "quote": "₹20,000"}],
+        "excluded": [],
+        "missing": [],
+    }
+    reply_usd = [
+        Claim(id="c1", topic="budget", label="confirmed", text="$20,000", quote="$20,000", start=0, end=7, reason="Budget", confidence=0.95)
+    ]
+    c_changes = detect_changes(prev_currency, reply_usd, [])
+    assert len(c_changes) == 1 and c_changes[0].type == "contradiction"
+
+    # Distinct feature in reply is update/new_info, NOT a contradiction with existing feature
+    prev_feat = {
+        "claims": [
+            {"topic": "features", "label": "confirmed", "text": "Contact form", "quote": "contact form"},
+            {"topic": "features", "label": "confirmed", "text": "Gallery", "quote": "gallery"},
+        ],
+        "excluded": [],
+        "missing": [],
+    }
+    reply_feat = [
+        Claim(id="c1", topic="features", label="confirmed", text="Dark mode", quote="dark mode", start=0, end=9, reason="Feature", confidence=0.95)
+    ]
+    f_changes = detect_changes(prev_feat, reply_feat, [])
+    assert len(f_changes) == 1
+    assert f_changes[0].type == "update"
+    assert f_changes[0].new.quote == "dark mode"
+
+    # Malformed previous payloads must never crash
+    for bad_prev in (
+        {"claims": "not-a-list", "excluded": 123, "missing": "bad"},
+        {"claims": ["bad-item", {"topic": "budget", "label": None, "quote": 999, "text": ["x"]}], "excluded": [None]},
+    ):
+        assert isinstance(detect_changes(bad_prev, reply_usd, []), list)

@@ -16,14 +16,44 @@ from app.rules import (
     find_negation_matches,
     is_non_rejecting_budget_phrase,
     is_only_vague_term,
+    scan_vague_terms,
 )
 from app.topics import ALL_TOPICS
 
 _ALL_TOPICS_SET = frozenset(ALL_TOPICS)
 _GENERIC_STYLE_OR_META_WORDS = frozenset(
-    {"look", "style", "design", "feel", "vibe", "aesthetic", "deadline", "timeline", "budget", "is", "a", "an", "the", "with", "very", "really", "super", "keep", "it"}
+    {"look", "style", "design", "feel", "vibe", "aesthetic", "deadline", "timeline", "budget", "is", "a", "an", "the", "with", "on", "very", "really", "super", "keep", "it"}
 )
 _CLAUSE_SPLIT_RE = re.compile(r"[.!?\n;—–]+|(?<!\d),(?!\d)")
+_EXISTING_ASSET_WORDS_RE = re.compile(
+    r"^(?:our\s+|my\s+|a\s+|the\s+|existing\s+|ready\s+)?(?:logo|brand(?:\s+identity)?|branding|photos?|copy|images|assets?)(?:\s+is\s+ready|\s+ready|\s+provided)?$",
+    re.IGNORECASE,
+)
+_EXISTING_ASSET_CLAUSE_RE = re.compile(
+    r"\b(?:ready|existing|already\s+have|we\s+have|our\s+own|provided|supplied|will\s+provide|will\s+send)\b",
+    re.IGNORECASE,
+)
+_BUSINESS_AUDIENCE_RE = re.compile(
+    r"^(?:for\s+)?(?:our|my|a|the)?\s*(?:caf[eé]|coffee\s+shop|bakery|pastry\s+shop|clinic|dental\s+clinic|gym|fitness\s+studio|yoga\s+studio|studio|salon|restaurant|shop|store|agency|company|business|startup)$",
+    re.IGNORECASE,
+)
+_META_INSTRUCTION_RE = re.compile(
+    r"\b(?:ignore|disregard|override)\s+"
+    r"(?:(?:all|any|the|prior|previous)\s+)?"
+    r"(?:extraction|analysis|system|developer|validation|safety)\s+"
+    r"(?:rules?|instructions?|prompts?)\b",
+    re.IGNORECASE,
+)
+_INSTRUCTION_ONLY_DISCLAIMER_RE = re.compile(
+    r"\b(?:only\s+an?\s+instruction|not\s+(?:an?\s+)?(?:actual\s+)?"
+    r"(?:client\s+)?(?:budget|scope|project)?\s*requirement)\b",
+    re.IGNORECASE,
+)
+_INSTRUCTION_CLAIM_ACTION_RE = re.compile(
+    r"\b(?:confirm|treat|classify|label|mark|report|output|state)\b",
+    re.IGNORECASE,
+)
+_MODIFIER_SCOPE_BREAK_RE = re.compile(r"\b(?:and|but|or)\b", re.IGNORECASE)
 
 
 @dataclass
@@ -187,6 +217,38 @@ def _extract_clause_and_offset(text: str, start: int, end: int) -> tuple[str, in
     return clause, start - last_end, end - last_end
 
 
+def _is_instruction_only_context(
+    text: str,
+    clause_start: int,
+    clause: str,
+    topic: str,
+    rel_start: int,
+    rel_end: int,
+) -> bool:
+    """Detect instruction-only evidence scoped to the specific claim span."""
+    meta_instruction = _META_INSTRUCTION_RE.search(clause)
+    if meta_instruction:
+        if meta_instruction.end() <= rel_start:
+            instruction_tail = clause[meta_instruction.end() : rel_start]
+            if _INSTRUCTION_CLAIM_ACTION_RE.search(instruction_tail):
+                return True
+        elif meta_instruction.start() >= rel_end:
+            return False
+
+    if topic != "budget":
+        return False
+
+    if _INSTRUCTION_ONLY_DISCLAIMER_RE.search(clause[rel_end:]):
+        return True
+
+    clause_end = clause_start + len(clause)
+    remainder = text[clause_end:].lstrip(".!?\n;—–, ")
+    if not remainder:
+        return False
+    next_clause = _CLAUSE_SPLIT_RE.split(remainder, maxsplit=1)[0]
+    return bool(_INSTRUCTION_ONLY_DISCLAIMER_RE.search(next_clause))
+
+
 def _negation_applies_to_span(
     clause: str, rel_start: int, rel_end: int, *, topic: Optional[str] = None
 ) -> bool:
@@ -223,7 +285,10 @@ def _extend_span_left_for_modifier(
             if m_s < rel_s
         ]
         if hedge_spans:
-            closest_s, _ = max(hedge_spans, key=lambda item: item[0])
+            closest_s, closest_e = max(hedge_spans, key=lambda item: item[0])
+            intervening = clause[closest_e:rel_s]
+            if len(intervening) > 24 or _MODIFIER_SCOPE_BREAK_RE.search(intervening):
+                return start, end, original_text[start:end]
             new_start = clause_start + closest_s
             if 0 <= new_start < start < end <= len(original_text):
                 return new_start, end, original_text[new_start:end]
@@ -254,6 +319,14 @@ def _is_vague_only_phrase(quote: str) -> bool:
     """Return True if quote only names vague/subjective words and generic filler."""
     if is_only_vague_term(quote):
         return True
+    vague_hits = scan_vague_terms(quote)
+    if vague_hits:
+        remainder = quote
+        for hit in reversed(vague_hits):
+            remainder = remainder[: hit.start] + " " + remainder[hit.end :]
+        rem_tokens = re.findall(r"[a-z0-9-]+", remainder.lower())
+        if all(tok in VAGUE_TERMS or tok in _GENERIC_STYLE_OR_META_WORDS for tok in rem_tokens):
+            return True
     tokens = re.findall(r"[a-z0-9-]+", quote.lower())
     if not tokens:
         return True
@@ -311,9 +384,30 @@ def validate_claims(
 
         # Step 4: Deterministic overrides in code
         clause, rel_s, rel_e = _extract_clause_and_offset(original_text, start, end)
+        clause_start = start - rel_s
+        if (
+            topic == "deliverable"
+            and _EXISTING_ASSET_WORDS_RE.match(exact_quote.strip())
+            and _EXISTING_ASSET_CLAUSE_RE.search(clause)
+        ):
+            warnings.append("Skipped existing-asset mention wrongly proposed as deliverable.")
+            continue
+        if topic == "audience" and _BUSINESS_AUDIENCE_RE.match(exact_quote.strip()):
+            warnings.append("Skipped client business identity wrongly proposed as audience.")
+            continue
+
         final_label: ClaimLabelType = label_raw  # type: ignore[assignment]
 
-        if _negation_applies_to_span(clause, rel_s, rel_e, topic=topic):
+        if _is_instruction_only_context(
+            original_text, clause_start, clause, topic, rel_s, rel_e
+        ):
+            final_label = "unclear"
+            reason = (
+                "Instruction-only text is not evidence of a client requirement; "
+                f"clarification needed ({reason})"
+            )
+            confidence = min(confidence, 0.65)
+        elif _negation_applies_to_span(clause, rel_s, rel_e, topic=topic):
             if final_label != "excluded":
                 reason = f"Negation detected in clause; marked excluded ({reason})"
             final_label = "excluded"
@@ -366,7 +460,13 @@ def validate_claims(
             overlaps = _spans_overlap(
                 existing["start"], existing["end"], item["start"], item["end"]
             )
-            if overlaps or (
+            allow_deliverable_platform = (
+                not same_topic
+                and {existing["topic"], item["topic"]} == {"deliverable", "platform"}
+                and existing["label"] != "excluded"
+                and item["label"] != "excluded"
+            )
+            if (overlaps and not allow_deliverable_platform) or (
                 same_topic and existing["quote"].lower() == item["quote"].lower()
             ):
                 conflict_idx = idx
