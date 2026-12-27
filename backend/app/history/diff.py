@@ -79,8 +79,12 @@ def diff_snapshots(before: Snapshot, after: Snapshot) -> HistoryDiffResponse:
         k = _ensure_key(req)
         after_by_key[k] = req
 
-    before_msg_ids = {m.id for m in before.messages}
-    newer_messages = [m for m in after.messages if m.id not in before_msg_ids] or after.messages[-1:]
+    before_msg_map = {m.id: m.text for m in before.messages}
+    newer_messages = [
+        m
+        for m in after.messages
+        if m.id not in before_msg_map or before_msg_map[m.id] != m.text
+    ] or after.messages[-1:]
     removal_cues = extract_removal_cues(newer_messages)
 
     all_keys = list(dict.fromkeys(list(before_by_key.keys()) + list(after_by_key.keys())))
@@ -113,7 +117,7 @@ def diff_snapshots(before: Snapshot, after: Snapshot) -> HistoryDiffResponse:
         if b_req is not None and a_req is None:
             cue = match_removal_cue(b_req, removal_cues)
             if cue is not None:
-                cue_quote, msg_id = cue
+                cue_quote, msg_id, cue_start, cue_end = cue
                 summary.removed += 1
                 entries.append(
                     DiffEntry(
@@ -126,6 +130,8 @@ def diff_snapshots(before: Snapshot, after: Snapshot) -> HistoryDiffResponse:
                             value=cue_quote,
                             quote=cue_quote,
                             source_message=msg_id,
+                            start=cue_start,
+                            end=cue_end,
                         ),
                         needs_resolution=False,
                         reason=f"Explicitly removed via '{cue_quote}'.",
@@ -293,9 +299,154 @@ def diff_snapshots(before: Snapshot, after: Snapshot) -> HistoryDiffResponse:
     )
 
 
+def _label_from_quote(quote: str, chosen_val: str) -> str:
+    from app.rules import has_hedge, has_negation
+
+    low = (quote or chosen_val).strip().lower()
+    if low.startswith(("no ", "without ", "skip ")) or has_negation(quote or chosen_val):
+        return "excluded"
+    if has_hedge(quote or chosen_val):
+        return "unclear"
+    return "confirmed"
+
+
+def _restore_keep_old_provenance(
+    req: Requirement,
+    key: str,
+    res: ResolutionItem,
+    after: Snapshot,
+    before: Optional[Snapshot],
+) -> dict[str, object]:
+    """Recover exact original label, value, text, quote, source_message, and offsets for keep_old."""
+    from app.fallback_extractor import extract_rules_claims
+    from app.validator import find_quote_span, validate_claims
+
+    chosen_val = res.value.strip()
+
+    # 1. Explicit prior Snapshot requirement match
+    if before is not None:
+        for b_req in before.requirements:
+            if _ensure_key(b_req) == key:
+                b_val = b_req.value or b_req.quote or b_req.text or chosen_val
+                if not chosen_val or normalise_value(b_req.topic, b_val) == normalise_value(b_req.topic, chosen_val):
+                    return {
+                        "key": key,
+                        "label": b_req.label,
+                        "value": chosen_val or b_req.value or b_req.quote or b_req.text,
+                        "text": b_req.text or chosen_val or b_req.value,
+                        "quote": b_req.quote,
+                        "source_message": b_req.source_message,
+                        "start": b_req.start,
+                        "end": b_req.end,
+                        "user_edited": False,
+                    }
+
+    # 2. Provenance supplied directly on ResolutionItem
+    if (
+        res.source_message
+        and res.quote is not None
+        and res.start is not None
+        and res.end is not None
+    ):
+        lbl = res.label or _label_from_quote(res.quote, chosen_val)
+        return {
+            "key": key,
+            "label": lbl,
+            "value": chosen_val or res.quote,
+            "text": res.text or chosen_val or res.quote,
+            "quote": res.quote,
+            "source_message": res.source_message,
+            "start": res.start,
+            "end": res.end,
+            "user_edited": False,
+        }
+
+    # 3. Recover from earlier messages in after.messages
+    earlier_msgs = [m for m in after.messages if req.source_message and m.id != req.source_message]
+    if not earlier_msgs and len(after.messages) > 1:
+        earlier_msgs = list(after.messages[:-1])
+    search_order = earlier_msgs + [m for m in after.messages if m not in earlier_msgs]
+
+    candidates = [c for c in (res.quote, res.value) if c and c.strip()]
+    req_norm = normalise_value(req.topic, chosen_val) if chosen_val else ""
+
+    for msg in search_order:
+        if not msg.text.strip():
+            continue
+        raw_claims = extract_rules_claims(msg.text)
+        validated, excluded_claims, _ = validate_claims(msg.text, raw_claims)
+        all_extracted = validated + excluded_claims
+
+        # First look for a validated claim matching both topic and candidate value
+        best_claim: Optional[Claim] = None
+        for c in all_extracted:
+            c_key = canonical_item_key(c.topic, c.text, c.quote, c.text)
+            if c_key != key and c.topic != req.topic:
+                continue
+            if not chosen_val:
+                best_claim = c
+                break
+            c_norm = normalise_value(c.topic, c.quote or c.text)
+            cand_low = chosen_val.lower()
+            if (
+                c_norm == req_norm
+                or cand_low in c.quote.lower()
+                or c.quote.lower() in cand_low
+                or cand_low in c.text.lower()
+            ):
+                best_claim = c
+                break
+
+        if best_claim is not None:
+            return {
+                "key": key,
+                "label": best_claim.label,
+                "value": chosen_val or best_claim.quote or best_claim.text,
+                "text": best_claim.text or chosen_val or best_claim.quote,
+                "quote": best_claim.quote,
+                "source_message": msg.id,
+                "start": best_claim.start,
+                "end": best_claim.end,
+                "user_edited": False,
+            }
+
+        # Second: direct span match for candidate text inside this message
+        for cand in candidates:
+            span = find_quote_span(msg.text, cand)
+            if span is not None:
+                s, e, exact_q, _ = span
+                lbl = res.label or _label_from_quote(exact_q, chosen_val)
+                return {
+                    "key": key,
+                    "label": lbl,
+                    "value": chosen_val or exact_q,
+                    "text": res.text or chosen_val or exact_q,
+                    "quote": exact_q,
+                    "source_message": msg.id,
+                    "start": s,
+                    "end": e,
+                    "user_edited": False,
+                }
+
+    fallback_val = chosen_val or req.value or req.text
+    fallback_lbl = res.label or _label_from_quote(req.quote or "", fallback_val)
+    return {
+        "key": key,
+        "label": fallback_lbl,
+        "value": fallback_val,
+        "text": fallback_val,
+        "quote": res.quote if res.quote is not None else fallback_val,
+        "source_message": req.source_message,
+        "start": req.start,
+        "end": req.end,
+        "user_edited": False,
+    }
+
+
 def apply_resolutions(
     after: Snapshot,
     extra_resolutions: Optional[list[ResolutionItem]] = None,
+    before: Optional[Snapshot] = None,
 ) -> HistoryApplyResponse:
     """Apply user conflict resolutions and deterministically rebuild snapshot.brief."""
     merged_res: dict[str, ResolutionItem] = {r.key: r for r in after.resolutions}
@@ -328,22 +479,11 @@ def apply_resolutions(
                 )
             )
         elif res.choice == "keep_old":
-            chosen_val = res.value.strip() or req.value
-            keep_label = "excluded" if chosen_val.lower().startswith("no ") else "confirmed"
-            updated_reqs.append(
-                req.model_copy(
-                    update={
-                        "key": key,
-                        "label": keep_label,
-                        "value": chosen_val,
-                        "text": chosen_val,
-                        "quote": chosen_val if keep_label == "excluded" or not req.user_edited else req.quote,
-                    }
-                )
-            )
+            restored = _restore_keep_old_provenance(req, key, res, after, before)
+            updated_reqs.append(req.model_copy(update=restored))
         else:  # use_new
             chosen_val = res.value.strip() or req.value
-            use_label = "excluded" if chosen_val.lower().startswith("no ") else "confirmed"
+            use_label = _label_from_quote(req.quote or "", chosen_val)
             updated_reqs.append(
                 req.model_copy(
                     update={

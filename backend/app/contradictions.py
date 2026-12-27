@@ -90,6 +90,18 @@ def parse_deadline_value(text: str) -> Optional[str]:
         year = m_mdy.group(3)
         return f"{year}-{month:02d}-{day:02d}" if year else f"{month:02d}-{day:02d}"
 
+    word_pat = "|".join(_WORD_NUMBERS.keys())
+    m_rel = re.search(
+        rf"\b(?:in|within)?\s*(\d+|{word_pat})\s+(days?|weeks?|months?)\b",
+        text,
+        re.IGNORECASE,
+    )
+    if m_rel:
+        raw_n = m_rel.group(1).lower()
+        num = _WORD_NUMBERS.get(raw_n) if raw_n in _WORD_NUMBERS else int(raw_n)
+        unit = m_rel.group(2).lower().rstrip("s")
+        return f"rel:{num}:{unit}"
+
     return None
 
 

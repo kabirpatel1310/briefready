@@ -85,6 +85,8 @@ def build_dependency_graph(
     edges: list[GraphEdge] = []
     seen_edges: set[tuple[str, str, str]] = set()
     active_kb_matches: list[tuple[KnowledgeItem, str]] = []
+    excluded_topics = {e.topic for e in excluded}
+    confirmed_topics = {c.topic for c in claims if c.label == "confirmed"}
 
     def add_node(node: GraphNode) -> None:
         if node.id in nodes_by_id:
@@ -128,6 +130,8 @@ def build_dependency_graph(
         if not matched and claim.topic in kb_by_id:
             matched = [kb_by_id[claim.topic]]
         for item in matched:
+            if item.topic in excluded_topics and item.topic not in confirmed_topics:
+                continue
             active_kb_matches.append((item, claim.quote))
             if item.id != node_id:
                 add_node(
@@ -185,12 +189,18 @@ def build_dependency_graph(
     # 4. Implied nodes from KB requires edges (traceable via implied_by to exact stating quote)
     visited_kb: set[str] = set()
     for kb_item, source_quote in active_kb_matches:
+        if kb_item.topic in excluded_topics and kb_item.topic not in confirmed_topics:
+            continue
         if kb_item.id in visited_kb:
             continue
         visited_kb.add(kb_item.id)
         for req_id in kb_item.requires:
+            if req_id in excluded_topics and req_id not in confirmed_topics:
+                continue
             req_item = kb_by_id.get(req_id)
             if not req_item:
+                continue
+            if req_item.topic in excluded_topics and req_item.topic not in confirmed_topics:
                 continue
             if req_id not in nodes_by_id:
                 add_node(

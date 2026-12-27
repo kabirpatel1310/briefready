@@ -31,7 +31,11 @@ _BUDGET_RE = re.compile(
 )
 
 _DEADLINE_RE = re.compile(
-    r"\b(?:\d{1,2}\s+(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)(?:\s+\d{4})?|(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\s+\d{1,2}(?:,?\s+\d{4})?|\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4}|(?:in|within)\s+\d+\s+(?:days?|weeks?|months?)|end\s+of\s+(?:the\s+)?(?:month|week|year)|q[1-4]\s+\d{4})\b",
+    r"\b(?:\d{1,2}\s+(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)(?:\s+\d{4})?|"
+    r"(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\s+\d{1,2}(?:,?\s+\d{4})?|"
+    r"\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4}|"
+    r"(?:in|within)\s+(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:days?|weeks?|months?)|"
+    r"end\s+of\s+(?:the\s+)?(?:month|week|year)|q[1-4]\s+\d{4})\b",
     re.IGNORECASE,
 )
 
@@ -51,12 +55,16 @@ _PAYMENTS_RE = re.compile(
     r"\b(?:online\s+payments?|payment\s+processing|payments?|checkout|stripe|razorpay|paypal|upi|subscriptions?)\b",
     re.IGNORECASE,
 )
+_CHECKOUT_PHRASE_RE = re.compile(r"\b(?:checkout|order\s+checkout|online\s+ordering|guest\s+checkout)\b", re.IGNORECASE)
 _ACCOUNTS_RE = re.compile(
-    r"\b(?:user\s+accounts?|accounts?|logins?|login|sign\s*in|signup|auth|authentication|oauth|google\s+login|role-?based\s+access)\b",
+    r"\b(?:user\s+accounts?|accounts?|email\s+login|email\s+sign[- ]?in|email\s+(?:and|or)\s+password|password\s+login|"
+    r"google\s+login|social\s+login|apple\s+sign[- ]?in|logins?|login|sign\s*in|signup|auth|authentication|oauth|role-?based\s+access)\b",
     re.IGNORECASE,
 )
 _INTEGRATIONS_RE = re.compile(
-    r"\b(?:salesforce|hubspot|zapier|slack|mailchimp|google\s+analytics|whatsapp\s+api|crm|webhooks?|api\s+integrations?|integrations?)\b",
+    r"\b(?:salesforce|hubspot|zapier|slack|mailchimp|google\s+analytics|whatsapp\s+api|"
+    r"google\s+maps?|maps|location\s+picker|external\s+apis?|third[- ]?party\s+apis?|rest\s+apis?|"
+    r"crm|webhooks?|api\s+integrations?|integrations?)\b",
     re.IGNORECASE,
 )
 _CONTENT_RE = re.compile(
@@ -70,8 +78,12 @@ _EXISTING_ASSET_CLAUSE_RE = re.compile(
 _DESIGN_ASSET_ONLY_RE = re.compile(r"^(?:logo|brand\s+identity|branding)$", re.IGNORECASE)
 _FEATURES_RE = re.compile(
     r"\b(?:(?:[\w-]+\s+)?search(?:\s+(?:(?:and|with)\s+)?filters?)?|"
-    r"contact\s+form|hero\s+section|dark\s+mode|blog|filters?|booking\s+system|booking|calendar|"
-    r"live\s+chat|newsletter|analytics|admin\s+panel|notifications?|cart|wishlist|reviews?|"
+    r"contact\s+form|hero\s+section|dark\s+mode|blog|cms|filters?|booking\s+system|booking|calendar|"
+    r"real[- ]?time\s+chat|realtime\s+chat|live\s+chat|"
+    r"file\s+uploads?|image\s+uploads?|upload\s+(?:files?|documents?|images?)|"
+    r"multilingual|multi[- ]?language|multiple\s+languages?|translations?|"
+    r"ai\s+assistants?|ai\s+chatbots?|ai\s+features?|chatbots?|"
+    r"newsletter|analytics|admin\s+panel|notifications?|cart|wishlist|reviews?|"
     r"photo\s+gallery|gallery|testimonials?)\b",
     re.IGNORECASE,
 )
@@ -123,7 +135,7 @@ _SEARCH_QUALIFIER_STOPWORDS = frozenset(
     }
 )
 _DOD_RE = re.compile(
-    r"\b(?:mobile\s+responsive|responsive\s+design|seo\s+ready|lighthouse\s+\d+\+?|source\s+code\s+handover|gdpr\s+compliant)\b",
+    r"\b(?:mobile\s+responsive|responsive\s+design|accessibility|accessible|wcag(?:\s+\d+(?:\.\d+)?)?(?:\s+a{1,3})?|seo\s+ready|lighthouse\s+\d+\+?|source\s+code\s+handover|gdpr\s+compliant)\b",
     re.IGNORECASE,
 )
 _AUDIENCE_RE = re.compile(
@@ -158,8 +170,21 @@ def _trim_goal_before_feature(
 def extract_rules_claims(text: str) -> list[dict[str, Any]]:
     """Extract candidate claims deterministically from text for rules_only mode."""
     candidates: list[dict[str, Any]] = []
+    clauses = _split_clauses(text)
+    payments_explicitly_excluded = any(
+        (m := _PAYMENTS_RE.search(c)) is not None
+        and bool(find_negation_matches(re.sub(r"(?<!\w)not\s+sure(?!\w)", "", c, flags=re.IGNORECASE)))
+        and not _CHECKOUT_PHRASE_RE.fullmatch(m.group(0).strip())
+        for c in clauses
+    ) or bool(
+        re.search(
+            r"\b(?:no|without|don'?t\s+need|do\s+not\s+want|skip)\s+(?:online\s+)?payments?\b",
+            text,
+            re.IGNORECASE,
+        )
+    )
 
-    for clause in _split_clauses(text):
+    for clause in clauses:
         negated = bool(
             find_negation_matches(re.sub(r"(?<!\w)not\s+sure(?!\w)", "", clause, flags=re.IGNORECASE))
         )
@@ -290,24 +315,37 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "confidence": 0.82,
                 }
             )
-
-        # 6. Platform
-        m_platform = _PLATFORM_RE.search(clause)
-        if m_platform and "website" not in m_platform.group(0).lower():
+        elif any(k in clause.lower() for k in ("deadline", "timeline", "launch", "schedule", "delivery")) and (
+            "flexible" in clause.lower() or hedged
+        ):
+            m_flex = re.search(r"\bflexible\b", clause, re.IGNORECASE)
             candidates.append(
                 {
-                    "topic": "platform",
-                    "label": "excluded" if negated else ("unclear" if hedged else "confirmed"),
-                    "text": f"Platform: {m_platform.group(0)}",
-                    "quote": m_platform.group(0),
-                    "reason": "Detected platform keyword (rules mode)",
-                    "confidence": 0.76,
+                    "topic": "deadline",
+                    "label": "unclear",
+                    "text": "Deadline is described as flexible/uncertain",
+                    "quote": m_flex.group(0) if m_flex else clause,
+                    "reason": "Deadline is not fixed (rules mode)",
+                    "confidence": 0.78,
                 }
             )
 
+        # 6. Platform
+        for m_platform in _PLATFORM_RE.finditer(clause):
+            if "website" not in m_platform.group(0).lower():
+                candidates.append(
+                    {
+                        "topic": "platform",
+                        "label": "excluded" if negated else ("unclear" if hedged else "confirmed"),
+                        "text": f"Platform: {m_platform.group(0)}",
+                        "quote": m_platform.group(0),
+                        "reason": "Detected platform keyword (rules mode)",
+                        "confidence": 0.76,
+                    }
+                )
+
         # 7. Hosting & Maintenance
-        m_host = _HOSTING_RE.search(clause)
-        if m_host:
+        for m_host in _HOSTING_RE.finditer(clause):
             candidates.append(
                 {
                     "topic": "hosting",
@@ -333,21 +371,36 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
             )
 
         # 8. Payments, Accounts, Integrations
-        m_pay = _PAYMENTS_RE.search(clause)
-        if m_pay:
-            candidates.append(
-                {
-                    "topic": "payments",
-                    "label": "excluded" if negated else ("unclear" if hedged else "confirmed"),
-                    "text": f"{m_pay.group(0)} excluded" if negated else f"Payments: {m_pay.group(0)}",
-                    "quote": m_pay.group(0),
-                    "reason": "Detected payment keyword (rules mode)",
-                    "confidence": 0.8,
-                }
-            )
+        for m_pay in _PAYMENTS_RE.finditer(clause):
+            pay_txt = m_pay.group(0)
+            if (
+                payments_explicitly_excluded
+                and not negated
+                and _CHECKOUT_PHRASE_RE.fullmatch(pay_txt.strip())
+            ):
+                candidates.append(
+                    {
+                        "topic": "features",
+                        "label": "unclear" if hedged else "confirmed",
+                        "text": f"Feature requested: {pay_txt}",
+                        "quote": pay_txt,
+                        "reason": "Detected checkout feature while online payments excluded (rules mode)",
+                        "confidence": 0.78,
+                    }
+                )
+            else:
+                candidates.append(
+                    {
+                        "topic": "payments",
+                        "label": "excluded" if negated else ("unclear" if hedged else "confirmed"),
+                        "text": f"{pay_txt} excluded" if negated else f"Payments: {pay_txt}",
+                        "quote": pay_txt,
+                        "reason": "Detected payment keyword (rules mode)",
+                        "confidence": 0.8,
+                    }
+                )
 
-        m_acc = _ACCOUNTS_RE.search(clause)
-        if m_acc:
+        for m_acc in _ACCOUNTS_RE.finditer(clause):
             candidates.append(
                 {
                     "topic": "accounts",
@@ -359,8 +412,7 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                 }
             )
 
-        m_int = _INTEGRATIONS_RE.search(clause)
-        if m_int:
+        for m_int in _INTEGRATIONS_RE.finditer(clause):
             candidates.append(
                 {
                     "topic": "integrations",
@@ -373,8 +425,7 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
             )
 
         # 9. Content & Definition of Done
-        m_cont = _CONTENT_RE.search(clause)
-        if m_cont:
+        for m_cont in _CONTENT_RE.finditer(clause):
             candidates.append(
                 {
                     "topic": "content",
@@ -386,8 +437,7 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                 }
             )
 
-        m_dod = _DOD_RE.search(clause)
-        if m_dod:
+        for m_dod in _DOD_RE.finditer(clause):
             candidates.append(
                 {
                     "topic": "definition_of_done",
@@ -442,7 +492,11 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
             if term in ("quickly", "asap", "soon", "fast"):
                 topic = "deadline"
             elif term == "flexible":
-                topic = "budget"
+                low_clause = clause.lower()
+                if any(k in low_clause for k in ("deadline", "timeline", "launch", "schedule", "delivery")):
+                    topic = "deadline"
+                else:
+                    topic = "budget"
             else:
                 topic = "style"
             candidates.append(

@@ -472,7 +472,7 @@ async def history_apply(request: Request, payload: HistoryApplyRequest) -> Histo
     body = await request.body()
     if len(body) > MAX_SHARE_PAYLOAD_BYTES:
         return JSONResponse(status_code=413, content={"error": "Snapshot payload exceeds 200 KB limit."})
-    return apply_resolutions(payload.after, payload.resolutions)
+    return apply_resolutions(payload.after, payload.resolutions, payload.before)
 
 
 @app.post("/shares")
