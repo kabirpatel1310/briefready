@@ -1,4 +1,4 @@
-import { ArrowLeft, Printer, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Printer, ShieldCheck } from "lucide-react";
 import { decodeSharePayload } from "../utils/sharePayload.js";
 import BriefOutput from "./BriefOutput";
 
@@ -50,6 +50,13 @@ export default function ShareView({ hash }) {
           <Printer className="h-3.5 w-3.5" />
           Print / Save PDF
         </button>
+      </div>
+
+      <div role="note" className="no-print mb-4 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-950">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+        <p>
+          <strong>Older share format:</strong> This legacy <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[11px]">#/share/</code> link embeds the brief directly in the URL and cannot be revoked or expire. Create a new <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[11px]">#/s/</code> share link for privacy controls and revocation.
+        </p>
       </div>
 
       <article className="print-only-container rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">

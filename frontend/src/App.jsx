@@ -16,8 +16,27 @@ import PersonaAndComparison from "./components/PersonaAndComparison";
 import PipelineShowcase from "./components/PipelineShowcase";
 import ReviewPanel from "./components/ReviewPanel";
 import ShareView from "./components/ShareView";
+import ClientShareView from "./components/ClientShareView";
 import { buildEditableBrief, withFieldEdit, outputSnapshot, buildMarkdown } from "./utils/briefOutput.js";
 import BriefOutput from "./components/BriefOutput";
+import VersionTimeline from "./components/VersionTimeline";
+import DependencySection from "./components/DependencySection";
+import ProjectSidebar from "./components/ProjectSidebar";
+import { buildSnapshot } from "./history/buildSnapshot.js";
+import { resolveBrief } from "./history/diff.js";
+import {
+  clearSnapshots,
+  createProject,
+  deleteProject,
+  getActiveProjectId,
+  getSidebarOpen,
+  listProjects,
+  listSnapshots,
+  renameProject,
+  setActiveProjectId,
+  setSidebarOpen,
+} from "./history/store.js";
+import { deleteSharesForProject } from "./shares/store.js";
 import mockData from "./mock/exampleResponse.json";
 import {
   buildCombinedText,
@@ -54,6 +73,7 @@ export default function App() {
   const [briefUpdatedNotice, setBriefUpdatedNotice] = useState("");
   const [addToBriefResetKey, setAddToBriefResetKey] = useState(0);
   const [coversAllOpenTopics, setCoversAllOpenTopics] = useState(true);
+  const [showAboutSections, setShowAboutSections] = useState(false);
 
   const [analysis, setAnalysis] = useState(null);
   const [changes, setChanges] = useState([]);
@@ -83,7 +103,7 @@ export default function App() {
   useEffect(() => {
     const onHashChange = () => {
       const next = window.location.hash || "";
-      if (next.startsWith("#/share/")) {
+      if (next.startsWith("#/share/") || next.startsWith("#/s/")) {
         cancelInFlightAnalyze();
         cancelReviewOperation();
         setLoading(false);
@@ -107,9 +127,151 @@ export default function App() {
     };
   }, []);
 
+  const [projects, setProjects] = useState(listProjects);
+  const [activeProjectId, setActiveProjectIdState] = useState(getActiveProjectId);
+  const [sidebarOpen, setSidebarOpenState] = useState(getSidebarOpen);
+  const [versions, setVersions] = useState(() => listSnapshots(getActiveProjectId()));
+  const [historyError, setHistoryError] = useState("");
+  const versionRef = useRef(null);
+
+  useEffect(() => {
+    if (!brief || !analysis) {
+      versionRef.current = null;
+      return;
+    }
+    if (reviewBusy) return;
+    const conflicts = changes.some((ch) => ch.type === "contradiction" && !ch.resolution);
+    const result = buildSnapshot(
+      versionRef.current,
+      { sourceText, analysis, brief, approved: approved && !conflicts },
+      activeProjectId
+    );
+    if (!result) return;
+    setHistoryError(result.ok ? "" : result.error);
+    if (result.ok) {
+      versionRef.current = result.snapshot;
+      setVersions(listSnapshots(activeProjectId));
+      setProjects(listProjects());
+    }
+  }, [sourceText, analysis, brief, approved, changes, reviewBusy, activeProjectId]);
+
+  function loadProjectIntoWorkspace(projectId) {
+    cancelInFlightAnalyze();
+    cancelReviewOperation();
+    setLoading(false);
+    setUpdatingAnalysis(false);
+    setActiveProjectId(projectId);
+    setActiveProjectIdState(projectId);
+    const projectVersions = listSnapshots(projectId);
+    setVersions(projectVersions);
+    setHistoryError("");
+    setStepBError("");
+    setError("");
+    setRequestChangedNotice(false);
+    setBriefUpdatedNotice("");
+    setAddToBriefResetKey((n) => n + 1);
+    setChanges([]);
+    setAcceptedResolutions([]);
+    setQuestions([]);
+    setInitialQuestions([]);
+    setQuestionAnswers({});
+
+    const latest = projectVersions.at(-1);
+    if (latest && latest.brief) {
+      versionRef.current = latest;
+      setRequestText(latest.sourceText || "");
+      setOriginalTextAtAnalyze(latest.sourceText || "");
+      setSourceText(latest.sourceText || "");
+      const syntheticAnalysis = {
+        claims: latest.requirements ?? [],
+        excluded: [],
+        changes: [],
+        warnings: [],
+        vague_terms: [],
+        brief: latest.brief,
+      };
+      setInitialAnalysis(syntheticAnalysis);
+      setAnalysis(syntheticAnalysis);
+      setBrief(latest.brief);
+      setApproved(latest.status === "approved");
+      setFlowStage("analysis");
+    } else {
+      versionRef.current = null;
+      setRequestText("");
+      setOriginalTextAtAnalyze("");
+      setSourceText("");
+      setInitialAnalysis(null);
+      setAnalysis(null);
+      setBrief(null);
+      setApproved(false);
+      setFlowStage("idle");
+    }
+  }
+
+  function handleToggleSidebar() {
+    setSidebarOpenState((prev) => {
+      const next = !prev;
+      setSidebarOpen(next);
+      return next;
+    });
+  }
+
+  function handleCreateProject(name) {
+    const project = createProject(name);
+    setProjects(listProjects());
+    loadProjectIntoWorkspace(project.project_id);
+  }
+
+  function handleRenameProject(projectId, name) {
+    renameProject(projectId, name);
+    setProjects(listProjects());
+  }
+
+  function handleDeleteProject(projectId) {
+    deleteSharesForProject(projectId);
+    const nextActiveId = deleteProject(projectId);
+    setProjects(listProjects());
+    loadProjectIntoWorkspace(nextActiveId);
+  }
+
+  function handleSelectProject(projectId) {
+    if (projectId === activeProjectId) return;
+    loadProjectIntoWorkspace(projectId);
+  }
+
+  function handleApplyVersionChoices(earlier, later, picks) {
+    if (reviewBusy) return "Wait for the current update to finish.";
+    if (versionRef.current?.version_id !== later.version_id) {
+      return "Only choices for the newest version on screen can be applied.";
+    }
+    setBrief(resolveBrief(earlier, later, picks));
+    setApproved(false);
+    setBriefUpdatedNotice("Conflict choices applied to the brief as a draft. Review and approve when ready.");
+    return "Choices applied to the brief.";
+  }
+
+  function handleApproveVersion(earlier, later, picks) {
+    if (reviewBusy || versionRef.current?.version_id !== later.version_id) {
+      return "Only the newest version of the brief on screen can be approved.";
+    }
+    if (changes.some((ch) => ch.type === "contradiction" && !ch.resolution)) {
+      return "Resolve the conflict cards in the results first.";
+    }
+    setBrief(resolveBrief(earlier, later, picks));
+    setApproved(true);
+    return "Approved. Your choices are now in the brief.";
+  }
+
+  function handleClearHistory() {
+    if (!clearSnapshots(activeProjectId)) return setHistoryError("Could not clear history.");
+    versionRef.current = null;
+    setVersions([]);
+    setHistoryError("");
+  }
+
   // Scroll spy: highlight menu item matching the section currently in view
   useEffect(() => {
-    if (hash.startsWith("#/share/")) return;
+    if (hash.startsWith("#/share/") || hash.startsWith("#/s/")) return;
     if (typeof IntersectionObserver !== "function") return;
 
     const sectionIds = ["hero-section", "features", "how-it-works-heading", "teams", "faq"];
@@ -164,6 +326,9 @@ export default function App() {
     };
   }, [hash, flowStage]);
 
+  if (hash.startsWith("#/s/")) {
+    return <ClientShareView hash={hash} />;
+  }
   if (hash.startsWith("#/share/")) {
     return <ShareView hash={hash} />;
   }
@@ -466,6 +631,7 @@ export default function App() {
   }
 
   const snapshot = brief ? outputSnapshot(brief, questions) : null;
+  const currentVersionNumber = versionRef.current?.number ?? versions.at(-1)?.number ?? 1;
   const unresolvedConflicts = changes.some(ch => ch.type === "contradiction" && !ch.resolution);
   const effectiveApproved = approved && !reviewBusy && !unresolvedConflicts;
   const edited = Boolean(brief?.fields.some((f) => f.edited));
@@ -474,96 +640,119 @@ export default function App() {
   }
 
   const showWorkspace = flowStage === "analysis" && Boolean(analysis && brief);
+  const showMarketing = flowStage === "idle" || showAboutSections;
 
   return (
-    <div className="min-h-screen bg-[#fbfbfc] text-[#0a0a0a]">
-      {/* Sticky header: left logo, centred menu pill, right Sign in */}
-      <header className="no-print sticky top-0 z-30 border-b border-[#0f0f0f]/8 bg-[#fbfbfc]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:gap-4">
-          <a href="#top" className="order-1 flex shrink-0 items-center lg:justify-self-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed] rounded-lg">
-            <BrandLogo size="md" />
-          </a>
+    <div className="flex min-h-screen min-w-0 bg-[#fbfbfc] text-[#0a0a0a]">
+      <ProjectSidebar
+        projects={projects}
+        activeProjectId={activeProjectId}
+        open={sidebarOpen}
+        onToggleOpen={handleToggleSidebar}
+        onSelectProject={handleSelectProject}
+        onCreateProject={handleCreateProject}
+        onRenameProject={handleRenameProject}
+        onDeleteProject={handleDeleteProject}
+        showAboutToggle={flowStage !== "idle"}
+        showAboutSections={showAboutSections}
+        onToggleAbout={() => {
+          setShowAboutSections((prev) => {
+            const next = !prev;
+            if (next) {
+              requestAnimationFrame(() => {
+                const target = document.getElementById("features");
+                if (target) smoothScrollToElement(target);
+              });
+            }
+            return next;
+          });
+        }}
+      />
 
-          <span className="order-2 text-xs font-semibold text-[#434655] lg:order-3 lg:justify-self-end">No sign-in needed</span>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Sticky page header: centered nav links only, disappears once workflow starts */}
+        {flowStage === "idle" && (
+          <header className="no-print sticky top-0 z-30 border-b border-[#0f0f0f]/8 bg-[#fbfbfc]/90 backdrop-blur-md">
+            <div className="flex w-full justify-center px-4 py-2 sm:px-6">
+              <div className="max-w-full overflow-x-auto">
+                <nav
+                  aria-label="Primary navigation"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#0f0f0f]/10 bg-white/90 p-1 shadow-[0_4px_16px_rgba(10,10,10,0.03)]"
+                >
+                  {(() => {
+                    const isAnalyzeSelected = activeNav === "analyze";
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveNav("analyze");
+                          scrollToHeroTop();
+                        }}
+                        className={`relative inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed] ${
+                          isAnalyzeSelected
+                            ? "text-white"
+                            : "text-[#6d727e] hover:bg-slate-200/70 hover:text-[#0a0a0a]"
+                        }`}
+                      >
+                        {isAnalyzeSelected && (
+                          <motion.span
+                            layoutId="nav-pill"
+                            transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                            className="absolute inset-0 rounded-full bg-[#0a0a0a] shadow-xs"
+                          />
+                        )}
+                        <span className="relative z-10">Analyze</span>
+                      </button>
+                    );
+                  })()}
 
-          <div className="order-3 w-full max-w-full overflow-x-auto lg:order-2 lg:w-auto lg:justify-self-center">
-            <nav
-              aria-label="Primary navigation"
-              className="inline-flex min-w-full items-center gap-1 rounded-full border border-[#0f0f0f]/10 bg-white/90 p-1 shadow-[0_4px_16px_rgba(10,10,10,0.03)] lg:min-w-0"
-            >
-              {(() => {
-                const isAnalyzeSelected = activeNav === "analyze";
-                return (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveNav("analyze");
-                      scrollToHeroTop();
-                    }}
-                    className={`relative inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed] ${
-                      isAnalyzeSelected
-                        ? "text-white"
-                        : "text-[#6d727e] hover:bg-slate-200/70 hover:text-[#0a0a0a]"
-                    }`}
-                  >
-                    {isAnalyzeSelected && (
-                      <motion.span
-                        layoutId="nav-pill"
-                        transition={{ type: "spring", stiffness: 360, damping: 28 }}
-                        className="absolute inset-0 rounded-full bg-[#0a0a0a] shadow-xs"
-                      />
-                    )}
-                    <span className="relative z-10">Analyze</span>
-                  </button>
-                );
-              })()}
+                  {showMarketing && [
+                    { id: "features", label: "Features" },
+                    { id: "how-it-works-heading", label: "How it works" },
+                    { id: "teams", label: "Teams" },
+                    { id: "faq", label: "FAQ" },
+                  ].map((navItem) => {
+                    const isSelected = activeNav === navItem.id;
+                    return (
+                      <a
+                        key={navItem.id}
+                        href={`#${navItem.id}`}
+                        onClick={(e) => {
+                          const target = document.getElementById(navItem.id);
+                          if (!target) return;
+                          e.preventDefault();
+                          setActiveNav(navItem.id);
+                          window.history.replaceState(null, "", `#${navItem.id}`);
+                          const scrollTarget =
+                            navItem.id === "how-it-works-heading"
+                              ? target.closest("section") || target
+                              : target;
+                          smoothScrollToElement(scrollTarget);
+                        }}
+                        className={`relative inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed] ${
+                          isSelected
+                            ? "text-white"
+                            : "text-[#6d727e] hover:bg-slate-200/70 hover:text-[#0a0a0a]"
+                        }`}
+                      >
+                        {isSelected && (
+                          <motion.span
+                            layoutId="nav-pill"
+                            transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                            className="absolute inset-0 rounded-full bg-[#0a0a0a] shadow-xs"
+                          />
+                        )}
+                        <span className="relative z-10">{navItem.label}</span>
+                      </a>
+                    );
+                  })}
+                </nav>
+              </div>
+            </div>
+          </header>
+        )}
 
-              {[
-                { id: "features", label: "Features" },
-                { id: "how-it-works-heading", label: "How it works" },
-                { id: "teams", label: "Teams" },
-                { id: "faq", label: "FAQ" },
-              ].map((navItem) => {
-                const isSelected = activeNav === navItem.id;
-                return (
-                  <a
-                    key={navItem.id}
-                    href={`#${navItem.id}`}
-                    onClick={(e) => {
-                      const target = document.getElementById(navItem.id);
-                      if (!target) return;
-                      e.preventDefault();
-                      setActiveNav(navItem.id);
-                      window.history.replaceState(null, "", `#${navItem.id}`);
-                      const scrollTarget =
-                        navItem.id === "how-it-works-heading"
-                          ? target.closest("section") || target
-                          : target;
-                      smoothScrollToElement(scrollTarget);
-                    }}
-                    className={`relative inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed] ${
-                      isSelected
-                        ? "text-white"
-                        : "text-[#6d727e] hover:bg-slate-200/70 hover:text-[#0a0a0a]"
-                    }`}
-                  >
-                    {isSelected && (
-                      <motion.span
-                        layoutId="nav-pill"
-                        transition={{ type: "spring", stiffness: 360, damping: 28 }}
-                        className="absolute inset-0 rounded-full bg-[#0a0a0a] shadow-xs"
-                      />
-                    )}
-                    <span className="relative z-10">{navItem.label}</span>
-                  </a>
-                );
-              })}
-            </nav>
-          </div>
-        </div>
-      </header>
-
-      <main id="top" className="pb-6">
+        <main id="top" className="min-w-0 flex-1 pb-6">
         <div className="mx-auto max-w-4xl px-4 pt-4 sm:px-6">
           <ErrorBanner
             message={error}
@@ -609,6 +798,18 @@ export default function App() {
           />
         )}
 
+        {flowStage !== "idle" && initialAnalysis && (
+          <DependencySection analysis={flowStage === "analysis" ? analysis : initialAnalysis} />
+        )}
+
+        <VersionTimeline
+          versions={versions}
+          error={historyError}
+          onClear={handleClearHistory}
+          onApprove={handleApproveVersion}
+          onApplyChoices={handleApplyVersionChoices}
+        />
+
         {/* Steps C & D — Analysis tabs + Conflicts -> Project brief + Add more -> Export */}
         {showWorkspace && (
           <div className="space-y-6 pb-10">
@@ -629,6 +830,7 @@ export default function App() {
               <BriefEditor
                 brief={brief}
                 approved={effectiveApproved}
+                versionNumber={currentVersionNumber}
                 busy={reviewBusy}
                 approvalBlocked={unresolvedConflicts}
                 snapshot={snapshot}
@@ -650,25 +852,46 @@ export default function App() {
                 }}
               />
 
-              <ExportBar snapshot={snapshot} approved={effectiveApproved} />
-              {effectiveApproved && (
-                <div className="print-output print-only-container">
-                  <BriefOutput snapshot={snapshot} includeFields />
+              <ExportBar
+                projectId={activeProjectId}
+                snapshot={snapshot}
+                approved={effectiveApproved}
+                versionNumber={currentVersionNumber}
+                versions={versions}
+                originalText={sourceText || originalTextAtAnalyze || requestText}
+              />
+              <div className="print-output print-only-container relative">
+                {!effectiveApproved && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none select-none fixed left-1/2 top-1/2 z-0 -translate-x-1/2 -translate-y-1/2 -rotate-30 text-8xl font-black tracking-widest text-amber-700/10"
+                  >
+                    DRAFT
+                  </div>
+                )}
+                <div className="relative z-10 mb-3 border-b border-slate-200 pb-2 text-xs font-bold text-slate-700">
+                  BriefReady · v{currentVersionNumber} · {effectiveApproved ? "Approved" : "DRAFT — Not yet approved"}
                 </div>
-              )}
+                <BriefOutput snapshot={snapshot} includeFields />
+              </div>
             </div>
           </div>
         )}
 
         {/* Showcase & marketing sections (order matches menu: Features, How it works, Teams, FAQ) */}
         {flowStage === "idle" && <PipelineShowcase onQuickTry={handleQuickTry} />}
-        <PainPoints />
-        <FeatureBento />
-        <HowItWorks />
-        <AutomationStack />
-        <PersonaAndComparison />
-        <FooterAndFaq />
+        {showMarketing && (
+          <>
+            <PainPoints />
+            <FeatureBento />
+            <HowItWorks />
+            <AutomationStack />
+            <PersonaAndComparison />
+            <FooterAndFaq />
+          </>
+        )}
       </main>
+      </div>
     </div>
   );
 }

@@ -40,7 +40,7 @@ _PLATFORM_RE = re.compile(
     re.IGNORECASE,
 )
 _HOSTING_RE = re.compile(
-    r"\b(?:vercel|netlify|aws|render|cloudflare|godaddy|hostinger|cpanel|digitalocean|custom\s+domain|self-?hosted|hosting)\b",
+    r"\b(?:vercel|netlify|aws|render|cloudflare|godaddy|hostinger|cpanel|digitalocean|custom\s+domain|self-?hosted|self-?hosting|host(?:ed|ing)?\s+it\s+ourselves|our\s+own\s+(?:hosting|server)|own\s+hosting|hosting)\b",
     re.IGNORECASE,
 )
 _MAINTENANCE_RE = re.compile(
@@ -60,7 +60,7 @@ _INTEGRATIONS_RE = re.compile(
     re.IGNORECASE,
 )
 _CONTENT_RE = re.compile(
-    r"\b(?:copy\s+and\s+photos|photos|copywriting|copy|images|text\s+content|brand\s+guidelines|logo\s+is\s+ready|logo\s+ready|existing\s+logo|logo\s+provided|already\s+have\s+(?:our|a|the)?\s*logo|we\s+will\s+provide\s+[a-z\s]+)\b",
+    r"\b(?:copy\s+and\s+photos|copy\s+is\s+ready|photos\s+(?:are\s+)?ready|photos|copywriting|copy|images|text\s+content|brand\s+guidelines|logo\s+is\s+ready|logo\s+ready|existing\s+logo|logo\s+provided|already\s+have\s+(?:our|a|the)?\s*(?:logo|copy|photos|content)|we\s+will\s+provide\s+[a-z\s]+)\b",
     re.IGNORECASE,
 )
 _EXISTING_ASSET_CLAUSE_RE = re.compile(

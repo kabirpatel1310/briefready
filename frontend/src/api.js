@@ -118,3 +118,262 @@ export async function analyze(requestText, replies = null, previous = null, sign
   if (!validAnalysis(data, requestText)) throw new Error("The analysis response was invalid or evidence did not match the request. Retry without losing your input.");
   return data;
 }
+
+// ---- Round 3 Shares API (server-backed /shares endpoints with private sender manage tokens). ----
+const SHARE_META_KEY = "briefready.shareMeta.v1";
+
+function readShareMeta() {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(SHARE_META_KEY) || "[]");
+    return Array.isArray(raw) ? raw.filter((s) => s && typeof s.share_id === "string" && typeof s.manage_token === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeShareMeta(list) {
+  try {
+    window.localStorage.setItem(SHARE_META_KEY, JSON.stringify(list));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function toBackendVisibility(vis = {}) {
+  return {
+    evidence_quotes: vis.evidence ?? vis.evidence_quotes ?? true,
+    original_wording: Boolean(vis.original_wording),
+    open_questions: vis.open_questions ?? true,
+    exclusions: vis.exclusions ?? true,
+    change_history: Boolean(vis.change_history),
+    hidden_fields: Array.isArray(vis.hidden_fields) ? vis.hidden_fields : [],
+  };
+}
+
+function mapReviewState(state) {
+  if (state === "approved") return "approved";
+  if (state === "changes" || state === "changes_requested") return "changes_requested";
+  return null;
+}
+
+function parseVersionNumber(label, fallback = 1) {
+  const m = String(label || "").match(/(\d+)/);
+  return m ? Number.parseInt(m[1], 10) : fallback;
+}
+
+function snapshotToBackendPayload(snapshot, { original_text = "", change_history = [] } = {}) {
+  return {
+    brief: {
+      title: snapshot?.title || "Project brief",
+      fields: Array.isArray(snapshot?.fields) ? snapshot.fields : [],
+      checklist: Array.isArray(snapshot?.checklist) ? snapshot.checklist : [],
+      manual_checklist: Array.isArray(snapshot?.manual_checklist) ? snapshot.manual_checklist : [],
+      exclusions: Array.isArray(snapshot?.exclusions) ? snapshot.exclusions : [],
+      needs_clarification: [],
+    },
+    questions: Array.isArray(snapshot?.questions) ? snapshot.questions : [],
+    messages: original_text ? [{ id: "m1", role: "client", text: String(original_text) }] : [],
+    changes: Array.isArray(change_history) ? change_history : [],
+    requirements: [],
+  };
+}
+
+function backendSnapshotToClientPayload(data) {
+  const snap = data?.snapshot || {};
+  const brief = snap.brief || {};
+  const messages = Array.isArray(snap.messages) ? snap.messages : [];
+  return {
+    title: brief.title || snap.title || "Shared Project Brief",
+    version_number: parseVersionNumber(data?.version_label, 1),
+    version_status: data?.status === "approved" ? "approved" : "draft",
+    fields: Array.isArray(brief.fields) ? brief.fields : [],
+    checklist: Array.isArray(brief.checklist) ? brief.checklist : [],
+    manual_checklist: Array.isArray(brief.manual_checklist) ? brief.manual_checklist : [],
+    exclusions: Array.isArray(brief.exclusions) ? brief.exclusions : [],
+    questions: Array.isArray(snap.questions) ? snap.questions : [],
+    original_text: messages.map((m) => m?.text || "").filter(Boolean).join("\n\n"),
+    change_history: Array.isArray(snap.changes) ? snap.changes : [],
+  };
+}
+
+export async function createShare({
+  project_id = null,
+  version_number = 1,
+  version_status = "draft",
+  expires_in = "7d",
+  label = "",
+  visibility = {},
+  replaces = null,
+  snapshot = null,
+  original_text = "",
+  change_history = [],
+}) {
+  const body = {
+    snapshot: snapshotToBackendPayload(snapshot, { original_text, change_history }),
+    version_label: `v${version_number}`,
+    status: version_status === "approved" ? "approved" : "draft",
+    visibility: toBackendVisibility(visibility),
+    expires_in,
+    label: String(label || "").trim().slice(0, 120),
+  };
+  const res = await apiFetch("/shares", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+
+  if (replaces) {
+    const prev = readShareMeta().find((s) => s.share_id === replaces);
+    if (prev?.manage_token) {
+      await apiFetch(`/shares/${encodeURIComponent(replaces)}/supersede`, {
+        method: "POST",
+        headers: { "X-Manage-Token": prev.manage_token },
+        body: JSON.stringify({ new_token: res.token }),
+      }).catch(() => {});
+    }
+  }
+
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const url = `${origin}/#/s/${res.token}`;
+  // Store only management metadata privately in sender's browser — never snapshot body or manage_token in URL.
+  const meta = {
+    share_id: res.share_id,
+    project_id,
+    token: res.token,
+    manage_token: res.manage_token,
+    url,
+    label: body.label,
+    version_number,
+    version_status: body.status,
+    visibility,
+    created_at: new Date().toISOString(),
+    expires_at: res.expires_at,
+  };
+  writeShareMeta([meta, ...readShareMeta()]);
+
+  return {
+    share_id: res.share_id,
+    project_id,
+    token: res.token,
+    url,
+    label: body.label,
+    version_number,
+    version_status: body.status,
+    visibility,
+    created_at: meta.created_at,
+    expires_at: res.expires_at,
+    status: "active",
+    view_count: 0,
+    client_response: null,
+  };
+}
+
+export async function lookupShares(projectId = null) {
+  const allMeta = readShareMeta();
+  const scoped = projectId ? allMeta.filter((s) => s.project_id === projectId) : allMeta;
+  if (!scoped.length) return { local: false, shares: [] };
+
+  const manageTokens = scoped.map((s) => s.manage_token).filter(Boolean);
+  const serverRows = await apiFetch("/shares/lookup", {
+    method: "POST",
+    body: JSON.stringify({ manage_tokens: manageTokens }),
+  });
+  const byId = new Map((Array.isArray(serverRows) ? serverRows : []).map((r) => [r.share_id, r]));
+  const shares = scoped.map((m) => {
+    const srv = byId.get(m.share_id);
+    if (!srv) {
+      return {
+        share_id: m.share_id,
+        project_id: m.project_id,
+        token: m.token,
+        url: m.url,
+        label: m.label,
+        version_number: m.version_number,
+        version_status: m.version_status,
+        visibility: m.visibility,
+        created_at: m.created_at,
+        expires_at: m.expires_at,
+        status: "expired",
+        view_count: 0,
+        client_response: null,
+      };
+    }
+    return {
+      share_id: srv.share_id,
+      project_id: m.project_id,
+      token: m.token,
+      url: m.url,
+      label: srv.label || m.label,
+      version_number: parseVersionNumber(srv.version_label, m.version_number),
+      version_status: srv.status === "approved" ? "approved" : "draft",
+      visibility: m.visibility,
+      created_at: srv.created_at || m.created_at,
+      expires_at: srv.expires_at || m.expires_at,
+      status: srv.state || "active",
+      view_count: srv.view_count || 0,
+      client_response: mapReviewState(srv.review?.state),
+    };
+  });
+  return { local: false, shares };
+}
+
+export async function getShareByToken(token) {
+  if (!token || typeof token !== "string") return null;
+  try {
+    const data = await apiFetch(`/shares/${encodeURIComponent(token)}`, { method: "GET" });
+    return {
+      token,
+      label: data.label || "",
+      version_number: parseVersionNumber(data.version_label, 1),
+      version_status: data.status === "approved" ? "approved" : "draft",
+      expires_at: data.expires_at,
+      status: data.superseded ? "superseded" : "active",
+      client_response: mapReviewState(data.review?.state),
+      payload: backendSnapshotToClientPayload(data),
+    };
+  } catch (err) {
+    const msg = String(err?.message || "").toLowerCase();
+    if (msg.includes("410") || msg.includes("unavailable") || msg.includes("expired") || msg.includes("revoked")) {
+      return { token, status: "revoked", payload: null };
+    }
+    return null;
+  }
+}
+
+export async function revokeShare(shareId) {
+  const meta = readShareMeta().find((s) => s.share_id === shareId);
+  if (!meta?.manage_token) throw new Error("Management token missing for this share.");
+  return apiFetch(`/shares/${encodeURIComponent(shareId)}/revoke`, {
+    method: "POST",
+    headers: { "X-Manage-Token": meta.manage_token },
+  });
+}
+
+export async function extendShare(shareId, expiresIn = "7d") {
+  const meta = readShareMeta().find((s) => s.share_id === shareId);
+  if (!meta?.manage_token) throw new Error("Management token missing for this share.");
+  const res = await apiFetch(`/shares/${encodeURIComponent(shareId)}/extend`, {
+    method: "POST",
+    headers: { "X-Manage-Token": meta.manage_token },
+    body: JSON.stringify({ expires_in: expiresIn }),
+  });
+  const updated = readShareMeta().map((s) => (s.share_id === shareId ? { ...s, expires_at: res.expires_at } : s));
+  writeShareMeta(updated);
+  return res;
+}
+
+export async function respondToShare(token, response) {
+  const decision = response === "approved" ? "approve" : "request_changes";
+  const res = await apiFetch(`/shares/${encodeURIComponent(token)}/review`, {
+    method: "POST",
+    body: JSON.stringify({ decision }),
+  });
+  const updated = await getShareByToken(token);
+  return updated || { token, status: "active", client_response: mapReviewState(res?.state), payload: null };
+}
+
+export async function computeImpact(requirements, change) {
+  return apiFetch("/impact", {
+    method: "POST",
+    body: JSON.stringify({ requirements, change }),
+  });
+}

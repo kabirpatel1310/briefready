@@ -49,6 +49,7 @@ function getFieldTheme(status) {
 export default function BriefEditor({
   brief,
   approved,
+  versionNumber = 1,
   busy,
   approvalBlocked,
   snapshot,
@@ -126,7 +127,7 @@ export default function BriefEditor({
               className="inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-xs font-bold"
             >
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              Approved
+              Approved · v{versionNumber}
             </span>
           ) : (
             <span
@@ -137,7 +138,7 @@ export default function BriefEditor({
               className="inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-xs font-bold"
             >
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              DRAFT - needs review
+              DRAFT · v{versionNumber}
             </span>
           )}
         </div>
@@ -223,9 +224,6 @@ export default function BriefEditor({
         })}
       </div>
 
-      <div className="mt-6 rounded-[18px] border border-slate-200 p-4 sm:p-5">
-        <BriefOutput snapshot={snapshot} />
-      </div>
       {approvalBlocked && <p role="status" className="mt-3 text-sm font-semibold text-amber-800">Resolve the conflicts in Evidence Review before approving or adding more scope.</p>}
       {copyError && <p role="alert" className="mt-3 text-sm text-red-700">{copyError}</p>}
 

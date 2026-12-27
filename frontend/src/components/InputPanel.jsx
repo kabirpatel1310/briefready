@@ -139,27 +139,34 @@ export default function InputPanel({
                 className="mt-6 flex flex-wrap items-center justify-center gap-3"
               >
                 <div className="relative inline-flex items-center">
-                  <svg
+                  <div
                     aria-hidden="true"
-                    className="pointer-events-none -ml-14 mr-1 hidden h-10 w-12 text-white/70 sm:block"
-                    viewBox="0 0 60 44"
-                    fill="none"
+                    className="pointer-events-none mr-1 hidden flex-col items-end sm:flex"
                   >
-                    <path
-                      d="M6 12C14 30 34 36 52 28"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                      strokeDasharray="3 3"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M46 23L53 28L47 34"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                    <span className="-mb-1 mr-3 -rotate-6 whitespace-nowrap text-[11px] font-semibold italic tracking-tight text-white/95 drop-shadow-[0_1px_2px_rgba(4,24,56,0.35)]">
+                      No sign-in needed
+                    </span>
+                    <svg
+                      className="h-9 w-12 text-white/80"
+                      viewBox="0 0 60 44"
+                      fill="none"
+                    >
+                      <path
+                        d="M6 12C14 30 34 36 52 28"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeDasharray="3 3"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M46 23L53 28L47 34"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </div>
                   <a
                     href="#request-composer"
                     onClick={(e) => {
