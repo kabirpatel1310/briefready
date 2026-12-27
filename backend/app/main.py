@@ -1,5 +1,6 @@
 """FastAPI application entrypoint for BriefReady backend."""
 
+from contextlib import asynccontextmanager
 import os
 import re
 from typing import Any, Literal, Optional
@@ -46,20 +47,56 @@ from app.clarifications import (
     strip_clarification_lines_with_map,
 )
 from app.contradictions import detect_changes
+from app.deps.graph import build_dependency_graph
+from app.deps.impact import build_critical_path, compute_change_impact, evaluate_risks
 from app.fallback_extractor import extract_rules_claims
+from app.history.diff import apply_resolutions, diff_snapshots
+from app.history.models import (
+    HistoryApplyRequest,
+    HistoryApplyResponse,
+    HistoryDiffRequest,
+    HistoryDiffResponse,
+)
 from app.llm_client import (
     LLMUnavailable,
     call_json,
+    call_json_with_meta,
+    get_llm_status,
     is_verify_enabled,
     verify_confirmed_claims,
 )
 from app.missing import compute_completeness, detect_request_type, find_missing_topics
-from app.models import AnalyzeRequest, AnalyzeResponse, Change, Claim
+from app.models import (
+    AnalyzeRequest,
+    AnalyzeResponse,
+    Change,
+    Claim,
+    ImpactRequest,
+    ImpactResponse,
+)
 from app.prompts import SYSTEM_PROMPT, build_user_prompt
 from app.questions import build_questions
 from app.rules import scan_vague_terms
+from app.shares.store import (
+    MAX_SHARE_PAYLOAD_BYTES,
+    ShareCreateRequest,
+    ShareExtendRequest,
+    ShareLookupRequest,
+    ShareReviewRequest,
+    ShareSupersedeRequest,
+    create_share,
+    extend_share,
+    fetch_share_by_token,
+    init_share_store,
+    lookup_shares,
+    purge_expired_shares,
+    revoke_share,
+    submit_share_review,
+    supersede_share,
+)
 from app.validator import validate_claims
 
+_DEFAULT_CALL_JSON = call_json
 load_dotenv()
 
 # Strip ASCII control characters except \t, \n, \r so line-ending offsets stay exact.
@@ -103,6 +140,10 @@ def _is_accounts_enabled() -> bool:
     return os.getenv("ENABLE_ACCOUNTS", "false").strip().lower() in ("1", "true", "yes", "on")
 
 
+def _is_shares_enabled() -> bool:
+    return os.getenv("ENABLE_SHARES", "true").strip().lower() in ("1", "true", "yes", "on")
+
+
 def _is_response_cache_enabled() -> bool:
     # Disabled by default so request-derived quotes/briefs are never retained across requests.
     return os.getenv("ENABLE_RESPONSE_CACHE", "false").strip().lower() in ("1", "true", "yes", "on")
@@ -116,13 +157,32 @@ def _require_accounts_enabled() -> None:
         )
 
 
+def _require_shares_enabled() -> None:
+    if not _is_shares_enabled():
+        raise HTTPException(
+            status_code=404,
+            detail="Share endpoints are currently disabled.",
+        )
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    if _is_shares_enabled():
+        init_share_store()
+        purge_expired_shares()
+    if _is_accounts_enabled():
+        init_auth_db()
+    yield
+
+
 limiter = Limiter(key_func=get_remote_address, enabled=_is_rate_limit_enabled())
 response_cache = ResponseCache(max_size=512, llm_ttl_seconds=300, rules_ttl_seconds=60)
 
 app = FastAPI(
     title="BriefReady API",
     description="Evidence-backed project requirement analyzer.",
-    version="0.2.0",
+    version="0.3.0",
+    lifespan=_lifespan,
 )
 app.state.limiter = limiter
 
@@ -132,14 +192,19 @@ app.add_middleware(
     allow_origins=_parse_allowed_origins(),
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Accept", "Authorization"],
+    allow_headers=["Content-Type", "Accept", "Authorization", "X-Manage-Token", "X-Eval-Token"],
 )
 
 
-@app.on_event("startup")
-def _on_startup() -> None:
-    if _is_accounts_enabled():
-        init_auth_db()
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Cache-Control", "no-store")
+    if request.url.path.startswith("/shares"):
+        response.headers.setdefault("X-Robots-Tag", "noindex")
+    return response
 
 
 def _extract_bearer_token(authorization: Optional[str]) -> str:
@@ -189,13 +254,25 @@ async def generic_exception_handler(_request: Request, _exc: Exception) -> JSONR
     )
 
 
-def _extract_and_validate(text: str) -> tuple[Literal["llm", "rules_only"], list[Claim], list[Claim], list[str]]:
+def _extract_and_validate(
+    text: str,
+    *,
+    eval_token: Optional[str] = None,
+) -> tuple[Literal["llm", "rules_only"], list[Claim], list[Claim], list[str]]:
     """Run LLM extraction + quote validation, falling back to rules_only on LLMUnavailable."""
     warnings: list[str] = []
     mode: Literal["llm", "rules_only"] = "llm"
 
     try:
-        llm_raw = call_json(SYSTEM_PROMPT, build_user_prompt(text))
+        if call_json is not _DEFAULT_CALL_JSON:
+            llm_raw = call_json(SYSTEM_PROMPT, build_user_prompt(text))
+            failover_provider = None
+        else:
+            llm_raw, failover_provider = call_json_with_meta(
+                SYSTEM_PROMPT, build_user_prompt(text), eval_token=eval_token
+            )
+        if failover_provider:
+            warnings.append(f"Used backup AI provider ({failover_provider}).")
         raw_claims = llm_raw.get("claims", [])
         if not isinstance(raw_claims, list):
             raise LLMUnavailable("Invalid claims payload from LLM.")
@@ -248,6 +325,22 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/version")
+def version() -> dict[str, Any]:
+    """Return deployed build revision and safe provider status (never secrets)."""
+    status = get_llm_status()
+    shares = _is_shares_enabled()
+    return {
+        "git_sha": os.getenv("RENDER_GIT_COMMIT", "local").strip() or "local",
+        "provider": status["provider"],
+        "model": status["model"],
+        "llm_configured": status["llm_configured"],
+        "shares": shares,
+        "shares_enabled": shares,
+        "accounts_enabled": _is_accounts_enabled(),
+    }
+
+
 @app.get("/examples")
 def examples() -> list[dict[str, str]]:
     """Return 3 sample client requests."""
@@ -256,7 +349,11 @@ def examples() -> list[dict[str, str]]:
 
 @app.post("/analyze", response_model=AnalyzeResponse)
 @limiter.limit("20/minute")
-def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse | JSONResponse:
+def analyze(
+    request: Request,
+    payload: AnalyzeRequest,
+    x_eval_token: Optional[str] = Header(default=None, alias="X-Eval-Token"),
+) -> AnalyzeResponse | JSONResponse:
     """Analyze a client request (and optional replies) into an evidence-backed brief."""
     clean_text = _strip_control_chars(payload.request_text)
     if not clean_text.strip():
@@ -287,7 +384,9 @@ def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse | JSON
         base_text, orig_indices = strip_clarification_lines_with_map(clean_text)
 
         if base_text.strip():
-            mode, base_claims, base_excluded, warnings = _extract_and_validate(base_text)
+            mode, base_claims, base_excluded, warnings = _extract_and_validate(
+                base_text, eval_token=x_eval_token
+            )
             base_claims = remap_claims_to_clean_text(base_claims, clean_text, orig_indices)
             base_excluded = remap_claims_to_clean_text(base_excluded, clean_text, orig_indices)
         else:
@@ -304,12 +403,18 @@ def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse | JSON
         missing = find_missing_topics(request_type, claims, excluded)
         completeness = compute_completeness(request_type, claims)
         brief = build_brief(request_type, claims, excluded)
-        questions = build_questions(claims, missing)
+
+        dependency_graph = build_dependency_graph(request_type, claims, excluded, missing)
+        questions = build_questions(claims, missing, graph=dependency_graph)
+        critical_path, _cp_meta = build_critical_path(dependency_graph, [q.topic for q in questions])
+        risks = evaluate_risks(request_type, claims, excluded, missing, dependency_graph)
 
         changes: list[Change] = list(clar_changes)
         if clean_replies:
             reply_combined = "\n".join(clean_replies)
-            _r_mode, reply_claims, reply_excluded, reply_warnings = _extract_and_validate(reply_combined)
+            _r_mode, reply_claims, reply_excluded, reply_warnings = _extract_and_validate(
+                reply_combined, eval_token=x_eval_token
+            )
             baseline: dict[str, Any] = payload.previous if payload.previous is not None else {
                 "claims": [c.model_dump() for c in claims],
                 "excluded": [e.model_dump() for e in excluded],
@@ -331,12 +436,154 @@ def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse | JSON
             brief=brief,
             changes=changes,
             warnings=warnings,
+            dependency_graph=dependency_graph.model_dump(by_alias=True),
+            critical_path=[cp.model_dump() for cp in critical_path],
+            risks=[rk.model_dump() for rk in risks],
         )
 
         response_cache.set_inflight_result(cache_key, response)
         if cache_enabled:
             response_cache.set(cache_key, response)
         return response
+
+
+@app.post("/impact", response_model=ImpactResponse)
+@limiter.limit("20/minute")
+def impact_preview(request: Request, payload: ImpactRequest) -> ImpactResponse:
+    """Compute downstream scope impact for a single changed requirement."""
+    affects, summary = compute_change_impact(payload.requirements, payload.change)
+    return ImpactResponse(affects=[a.model_dump() for a in affects], summary=summary)
+
+
+@app.post("/history/diff", response_model=HistoryDiffResponse)
+@limiter.limit("20/minute")
+async def history_diff(request: Request, payload: HistoryDiffRequest) -> HistoryDiffResponse | JSONResponse:
+    """Compare before and after snapshots with full evidence and removal/conflict detection."""
+    body = await request.body()
+    if len(body) > MAX_SHARE_PAYLOAD_BYTES:
+        return JSONResponse(status_code=413, content={"error": "Snapshot payload exceeds 200 KB limit."})
+    return diff_snapshots(payload.before, payload.after)
+
+
+@app.post("/history/apply", response_model=HistoryApplyResponse)
+@limiter.limit("20/minute")
+async def history_apply(request: Request, payload: HistoryApplyRequest) -> HistoryApplyResponse | JSONResponse:
+    """Apply conflict resolutions and rebuild snapshot brief deterministically."""
+    body = await request.body()
+    if len(body) > MAX_SHARE_PAYLOAD_BYTES:
+        return JSONResponse(status_code=413, content={"error": "Snapshot payload exceeds 200 KB limit."})
+    return apply_resolutions(payload.after, payload.resolutions)
+
+
+@app.post("/shares")
+@limiter.limit("10/hour")
+def shares_create(request: Request, payload: ShareCreateRequest) -> JSONResponse:
+    """Create a redacted, expirable, revocable share link for a brief snapshot."""
+    _require_shares_enabled()
+    try:
+        result = create_share(payload)
+        return JSONResponse(status_code=200, content=result)
+    except ValueError as exc:
+        return JSONResponse(status_code=413, content={"error": str(exc)})
+
+
+@app.post("/shares/lookup")
+@limiter.limit("60/minute")
+def shares_lookup(request: Request, payload: ShareLookupRequest) -> list[dict[str, Any]]:
+    """Return status metadata for shares owned by caller's manage tokens."""
+    _require_shares_enabled()
+    return lookup_shares(payload.manage_tokens)
+
+
+@app.get("/shares/{token}")
+@limiter.limit("60/minute")
+def shares_get(request: Request, token: str) -> dict[str, Any]:
+    """Fetch filtered snapshot by public share token (404 unknown, 410 expired or revoked)."""
+    _require_shares_enabled()
+    try:
+        data = fetch_share_by_token(token)
+    except LookupError:
+        raise HTTPException(
+            status_code=410,
+            detail="This shared brief is unavailable (expired or revoked).",
+        )
+    if data is None:
+        raise HTTPException(status_code=404, detail="Shared brief not found.")
+    return data
+
+
+@app.post("/shares/{token}/review")
+@limiter.limit("20/hour")
+def shares_review(request: Request, token: str, payload: ShareReviewRequest) -> dict[str, Any]:
+    """Submit plain-text client approval or requested changes on a shared brief."""
+    _require_shares_enabled()
+    try:
+        result = submit_share_review(token, payload)
+    except LookupError:
+        raise HTTPException(
+            status_code=410,
+            detail="This shared brief is unavailable (expired or revoked).",
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    if result is None:
+        raise HTTPException(status_code=404, detail="Shared brief not found.")
+    return result
+
+
+@app.post("/shares/{share_id}/revoke")
+@limiter.limit("60/minute")
+def shares_revoke(
+    request: Request,
+    share_id: str,
+    x_manage_token: str = Header(default="", alias="X-Manage-Token"),
+) -> dict[str, Any]:
+    """Revoke a share immediately and delete its stored snapshot payload."""
+    _require_shares_enabled()
+    try:
+        return revoke_share(share_id, x_manage_token)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.post("/shares/{share_id}/extend")
+@limiter.limit("60/minute")
+def shares_extend(
+    request: Request,
+    share_id: str,
+    payload: ShareExtendRequest,
+    x_manage_token: str = Header(default="", alias="X-Manage-Token"),
+) -> dict[str, Any]:
+    """Extend the expiry window of an active share."""
+    _require_shares_enabled()
+    try:
+        return extend_share(share_id, x_manage_token, payload.expires_in)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except LookupError as exc:
+        raise HTTPException(status_code=410, detail=str(exc))
+
+
+@app.post("/shares/{share_id}/supersede")
+@limiter.limit("60/minute")
+def shares_supersede(
+    request: Request,
+    share_id: str,
+    payload: ShareSupersedeRequest,
+    x_manage_token: str = Header(default="", alias="X-Manage-Token"),
+) -> dict[str, Any]:
+    """Mark an older share as superseded by a newer token."""
+    _require_shares_enabled()
+    try:
+        return supersede_share(share_id, x_manage_token, payload.new_token)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 @app.post("/auth/signup", response_model=AuthResponse)

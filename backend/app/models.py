@@ -111,6 +111,22 @@ class Question(BaseModel):
     why: str
     blocks: list[str] = Field(default_factory=list)
     scope_impact: str = ""
+    impact: Optional[dict[str, str]] = None
+    explanation: str = ""
+
+
+class ImpactRequest(BaseModel):
+    """Input payload for POST /impact."""
+
+    requirements: list[dict[str, Any]] = Field(default_factory=list)
+    change: dict[str, Any]
+
+
+class ImpactResponse(BaseModel):
+    """Output payload for POST /impact."""
+
+    affects: list[dict[str, Any]] = Field(default_factory=list)
+    summary: str = ""
 
 
 class BriefField(BaseModel):
@@ -186,3 +202,6 @@ class AnalyzeResponse(BaseModel):
     brief: Brief
     changes: list[Change] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    dependency_graph: Optional[dict[str, Any]] = None
+    critical_path: list[dict[str, Any]] = Field(default_factory=list)
+    risks: list[dict[str, Any]] = Field(default_factory=list)

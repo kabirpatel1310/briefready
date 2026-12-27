@@ -1,0 +1,597 @@
+{
+  "items": [
+    {
+      "id": "deliverable",
+      "label": "Deliverable type",
+      "kind": "decision",
+      "topic": "deliverable",
+      "aliases": ["website", "web app", "mobile app", "landing page", "logo", "design"],
+      "requires": [],
+      "affects": [
+        {"target": "platform", "effect": "complexity", "level": "high", "why": "Deliverable format dictates architecture and platform choices."},
+        {"target": "pages", "effect": "cost", "level": "medium", "why": "Deliverable scope determines page and screen count."},
+        {"target": "budget", "effect": "cost", "level": "high", "why": "Deliverable size anchors total project budget."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "goal",
+      "label": "Primary project goal",
+      "kind": "decision",
+      "topic": "goal",
+      "aliases": ["goal", "objective", "showcase", "track expenses", "sell online"],
+      "requires": [],
+      "affects": [
+        {"target": "pages", "effect": "content", "level": "high", "why": "Project goals determine which user flows and pages are required."},
+        {"target": "features", "effect": "complexity", "level": "high", "why": "Goals govern which interactive capabilities are essential."},
+        {"target": "audience", "effect": "content", "level": "medium", "why": "Goals clarify who the primary visitors or users will be."},
+        {"target": "definition_of_done", "effect": "timeline", "level": "medium", "why": "Clear outcomes define measurable launch approval criteria."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "audience",
+      "label": "Target audience",
+      "kind": "decision",
+      "topic": "audience",
+      "aliases": ["target audience", "small businesses", "b2b clients", "customers", "students"],
+      "requires": [],
+      "affects": [
+        {"target": "content", "effect": "content", "level": "medium", "why": "Audience expectations guide copy tone and onboarding guidance."},
+        {"target": "style", "effect": "content", "level": "medium", "why": "Visual hierarchy and aesthetic depend on who uses the product."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "pages",
+      "label": "Pages & screen count",
+      "kind": "decision",
+      "topic": "pages",
+      "aliases": ["pages", "3-page", "5 pages", "landing page", "home", "contact page"],
+      "requires": [],
+      "affects": [
+        {"target": "content", "effect": "content", "level": "medium", "why": "More pages usually require additional copy and visual assets."},
+        {"target": "budget", "effect": "cost", "level": "medium", "why": "Page count directly scales design and implementation effort."},
+        {"target": "deadline", "effect": "timeline", "level": "medium", "why": "Extra pages and content review expand the delivery schedule."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "features",
+      "label": "Core features",
+      "kind": "feature",
+      "topic": "features",
+      "aliases": ["contact form", "hero section", "filters", "gallery", "testimonials"],
+      "requires": [],
+      "affects": [
+        {"target": "budget", "effect": "cost", "level": "medium", "why": "Interactive features drive build complexity and QA scope."},
+        {"target": "deadline", "effect": "timeline", "level": "medium", "why": "Additional workflows require development and testing time."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "content",
+      "label": "Copy, photos & brand assets",
+      "kind": "decision",
+      "topic": "content",
+      "aliases": ["copy and photos", "copywriting", "brand guidelines", "logo ready", "logo is ready"],
+      "requires": [],
+      "affects": [
+        {"target": "deadline", "effect": "timeline", "level": "high", "why": "Missing client copy and imagery frequently delays launch milestones."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "style",
+      "label": "Visual style & references",
+      "kind": "decision",
+      "topic": "style",
+      "aliases": ["modern", "clean", "minimal", "premium", "dark mode"],
+      "requires": [],
+      "affects": [
+        {"target": "content", "effect": "content", "level": "low", "why": "Visual direction influences photography and layout structure."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "deadline",
+      "label": "Target launch deadline",
+      "kind": "constraint",
+      "topic": "deadline",
+      "aliases": ["deadline", "launch by", "due", "weeks", "quickly", "asap", "soon"],
+      "requires": [],
+      "affects": [
+        {"target": "features", "effect": "timeline", "level": "high", "why": "A tight or fixed deadline constrains how many features fit in v1."},
+        {"target": "content", "effect": "timeline", "level": "medium", "why": "Fixed dates require earlier client asset delivery."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "budget",
+      "label": "Approved budget range",
+      "kind": "constraint",
+      "topic": "budget",
+      "aliases": ["budget", "flexible", "no budget constraints"],
+      "requires": [],
+      "affects": [
+        {"target": "features", "effect": "cost", "level": "high", "why": "Budget limits which features and integrations can be built now."},
+        {"target": "pages", "effect": "cost", "level": "medium", "why": "Budget determines custom layout vs reusable page templates."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "platform",
+      "label": "Target platforms & devices",
+      "kind": "decision",
+      "topic": "platform",
+      "aliases": ["ios", "android", "iphone", "ipad", "flutter", "react", "wordpress", "shopify", "webflow"],
+      "requires": ["device_testing"],
+      "affects": [
+        {"target": "budget", "effect": "cost", "level": "high", "why": "Cross-platform or native targets multiply build and QA cost."},
+        {"target": "deadline", "effect": "timeline", "level": "high", "why": "Supporting mobile platforms adds build and app review lead time."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "hosting",
+      "label": "Hosting & domain setup",
+      "kind": "decision",
+      "topic": "hosting",
+      "aliases": ["vercel", "netlify", "aws", "render", "cloudflare", "hosting", "custom domain", "host it ourselves", "self-hosted"],
+      "requires": ["dns_config"],
+      "affects": [
+        {"target": "maintenance", "effect": "hosting", "level": "medium", "why": "Self-managed vs managed hosting sets ongoing maintenance effort."},
+        {"target": "deadline", "effect": "timeline", "level": "low", "why": "Domain DNS cutover and SSL checks need pre-launch coordination."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "maintenance",
+      "label": "Post-launch maintenance",
+      "kind": "decision",
+      "topic": "maintenance",
+      "aliases": ["monthly maintenance", "ongoing support", "retainer", "amc"],
+      "requires": [],
+      "affects": [
+        {"target": "hosting", "effect": "hosting", "level": "low", "why": "Support expectations clarify monitoring and backup ownership."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "accounts",
+      "label": "User accounts & authentication",
+      "kind": "feature",
+      "topic": "accounts",
+      "aliases": ["user accounts", "user login", "login", "sign in", "signup", "authentication", "oauth"],
+      "requires": ["user_database", "password_reset", "privacy_policy", "backend_hosting"],
+      "affects": [
+        {"target": "features", "effect": "complexity", "level": "high", "why": "Authentication introduces session handling, security, and recovery flows."},
+        {"target": "hosting", "effect": "hosting", "level": "medium", "why": "Accounts require server-side state and persistent database hosting."},
+        {"target": "deadline", "effect": "timeline", "level": "medium", "why": "Auth and role-testing add backend implementation and QA cycles."}
+      ],
+      "questions": [
+        {"topic": "accounts", "text": "Which sign-in methods and user roles are needed?", "why": "Role permissions and auth methods decide backend security scope."}
+      ]
+    },
+    {
+      "id": "payments",
+      "label": "Online payments & checkout",
+      "kind": "feature",
+      "topic": "payments",
+      "aliases": ["online payments", "payment processing", "payments", "checkout", "card payments", "stripe", "razorpay", "paypal", "upi", "online ordering"],
+      "requires": ["payment_provider", "product_catalog", "tax_refund_rules"],
+      "affects": [
+        {"target": "accounts", "effect": "complexity", "level": "high", "why": "Checkout flows require deciding between user accounts or guest checkout."},
+        {"target": "integrations", "effect": "compliance", "level": "high", "why": "Payment gateways introduce webhook security and PCI compliance scope."},
+        {"target": "budget", "effect": "cost", "level": "high", "why": "Gateway integration, receipts, and error recovery increase build cost."}
+      ],
+      "questions": [
+        {"topic": "payments", "text": "Which payment gateway is required, and should guests check out without an account?", "why": "Gateway onboarding and guest vs account flows shape checkout architecture."}
+      ]
+    },
+    {
+      "id": "integrations",
+      "label": "Third-party integrations",
+      "kind": "feature",
+      "topic": "integrations",
+      "aliases": ["salesforce", "hubspot", "zapier", "slack", "mailchimp", "whatsapp api", "crm", "webhooks", "api integration", "integrations"],
+      "requires": ["api_keys_management"],
+      "affects": [
+        {"target": "deadline", "effect": "timeline", "level": "medium", "why": "External API credentials, sandbox access, and rate limits add integration time."},
+        {"target": "budget", "effect": "cost", "level": "medium", "why": "Retry handling and sync failure alerts increase development scope."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "definition_of_done",
+      "label": "Acceptance & completion criteria",
+      "kind": "decision",
+      "topic": "definition_of_done",
+      "aliases": ["mobile responsive", "responsive design", "seo ready", "lighthouse", "gdpr compliant", "source code handover"],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "exclusions",
+      "label": "Explicit exclusions",
+      "kind": "constraint",
+      "topic": "exclusions",
+      "aliases": ["out of scope"],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "admin_panel",
+      "label": "Admin dashboard & panel",
+      "kind": "feature",
+      "topic": "features",
+      "aliases": ["admin panel", "admin dashboard", "backoffice"],
+      "requires": ["accounts", "backend_hosting", "content_model"],
+      "affects": [
+        {"target": "budget", "effect": "cost", "level": "high", "why": "Admin CRUD interfaces and role guards significantly expand scope."},
+        {"target": "deadline", "effect": "timeline", "level": "high", "why": "Admin workflows require extra UI and permission testing."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "mobile_app_store",
+      "label": "Mobile app distribution",
+      "kind": "technical",
+      "topic": "platform",
+      "aliases": ["ios and android", "android app", "ios app", "mobile app", "ios", "android"],
+      "requires": ["app_store_accounts", "device_testing"],
+      "affects": [
+        {"target": "deadline", "effect": "timeline", "level": "high", "why": "App Store and Play Store review cycles add external lead time."},
+        {"target": "budget", "effect": "cost", "level": "high", "why": "Cross-device mobile testing and release packaging raise cost."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "realtime_chat",
+      "label": "Real-time live chat",
+      "kind": "feature",
+      "topic": "features",
+      "aliases": ["live chat", "real-time chat", "realtime chat"],
+      "requires": ["websocket_backend", "moderation_tools", "notifications"],
+      "affects": [
+        {"target": "hosting", "effect": "hosting", "level": "high", "why": "Persistent live connections require stateful server or WebSocket infrastructure."},
+        {"target": "budget", "effect": "complexity", "level": "high", "why": "Real-time messaging, presence, and abuse moderation are complex."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "search_feature",
+      "label": "Site & product search",
+      "kind": "feature",
+      "topic": "features",
+      "aliases": ["product search", "blog search", "search filters", "search"],
+      "requires": ["search_indexing"],
+      "affects": [
+        {"target": "content", "effect": "complexity", "level": "medium", "why": "Search quality depends on structured fields, filters, and content volume."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "notifications",
+      "label": "Email or push notifications",
+      "kind": "feature",
+      "topic": "features",
+      "aliases": ["notifications", "email alerts", "push notifications"],
+      "requires": ["email_service"],
+      "affects": [
+        {"target": "accounts", "effect": "compliance", "level": "medium", "why": "Notifications require user consent, templates, and opt-out controls."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "booking_system",
+      "label": "Booking & appointment calendar",
+      "kind": "feature",
+      "topic": "features",
+      "aliases": ["booking calendar", "booking system", "appointments", "booking"],
+      "requires": ["availability_rules", "notifications"],
+      "affects": [
+        {"target": "deadline", "effect": "complexity", "level": "medium", "why": "Timezones, double-booking locks, and reminders add logic complexity."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "blog_cms",
+      "label": "Blog or CMS",
+      "kind": "feature",
+      "topic": "features",
+      "aliases": ["blog", "cms"],
+      "requires": ["content_model"],
+      "affects": [
+        {"target": "content", "effect": "content", "level": "medium", "why": "A CMS needs author ownership, categories, and editorial setup."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "multilingual",
+      "label": "Multilingual / multi-language support",
+      "kind": "feature",
+      "topic": "features",
+      "aliases": ["multilingual", "multi-language", "translations", "multiple languages"],
+      "requires": ["translation_workflow"],
+      "affects": [
+        {"target": "content", "effect": "content", "level": "high", "why": "Every string, asset, and SEO route must be translated and maintained."},
+        {"target": "budget", "effect": "cost", "level": "medium", "why": "Localization QA and layout adaptation across text lengths add effort."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "analytics_tracking",
+      "label": "Analytics & event tracking",
+      "kind": "feature",
+      "topic": "integrations",
+      "aliases": ["google analytics", "analytics", "tracking pixel"],
+      "requires": ["privacy_policy"],
+      "affects": [
+        {"target": "definition_of_done", "effect": "compliance", "level": "low", "why": "Tracking scripts require cookie notice and consent decisions."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "maps_location",
+      "label": "Interactive maps & location",
+      "kind": "feature",
+      "topic": "integrations",
+      "aliases": ["google maps", "map", "location picker"],
+      "requires": ["map_api_key"],
+      "affects": [
+        {"target": "budget", "effect": "cost", "level": "low", "why": "Map tile and geocoding providers have usage-based billing limits."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "file_upload",
+      "label": "File uploads & media storage",
+      "kind": "feature",
+      "topic": "features",
+      "aliases": ["file upload", "image upload", "upload documents"],
+      "requires": ["object_storage"],
+      "affects": [
+        {"target": "hosting", "effect": "hosting", "level": "medium", "why": "Uploads require cloud bucket storage, size limits, and file-type validation."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "social_login",
+      "label": "Social login (Google/Apple/OAuth)",
+      "kind": "feature",
+      "topic": "accounts",
+      "aliases": ["google login", "social login", "apple sign in"],
+      "requires": ["accounts", "provider_app_registration"],
+      "affects": [
+        {"target": "deadline", "effect": "complexity", "level": "medium", "why": "OAuth providers require verified redirect domains and app review."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "ai_features",
+      "label": "AI assistant or LLM features",
+      "kind": "feature",
+      "topic": "features",
+      "aliases": ["ai chatbot", "ai features", "llm", "chatgpt"],
+      "requires": ["api_keys_management", "privacy_policy"],
+      "affects": [
+        {"target": "budget", "effect": "cost", "level": "high", "why": "Model API usage creates ongoing variable per-request costs."},
+        {"target": "definition_of_done", "effect": "compliance", "level": "medium", "why": "AI outputs need fallback handling and data privacy disclosure."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "user_database",
+      "label": "User database",
+      "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "password_reset",
+      "label": "Password reset & recovery",
+      "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "privacy_policy",
+      "label": "Privacy policy & user consent",
+      "kind": "constraint",
+      "topic": null,
+      "aliases": ["privacy policy"],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "backend_hosting",
+      "label": "Backend API & persistent hosting",
+      "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "payment_provider",
+      "label": "Payment provider account",
+      "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "product_catalog",
+      "label": "Product & pricing catalogue",
+      "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "tax_refund_rules",
+      "label": "Tax, invoicing & refund rules",
+      "kind": "constraint",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "app_store_accounts",
+      "label": "App Store & Play Store accounts",
+      "kind": "constraint",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "device_testing",
+      "label": "Cross-device testing matrix",
+      "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "dns_config",
+      "label": "DNS & SSL certificate setup",
+      "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "api_keys_management",
+      "label": "API credentials & rate-limit handling",
+      "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "content_model",
+      "label": "Structured content data model",
+      "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "websocket_backend",
+      "label": "WebSocket / live server backend",
+      "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "moderation_tools",
+      "label": "Content & abuse moderation",
+      "kind": "constraint",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "search_indexing",
+      "label": "Search indexing & relevance rules",
+      "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "email_service",
+      "label": "Transactional email / notification service",
+      "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "availability_rules",
+      "label": "Availability slots & timezone rules",
+      "kind": "constraint",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "translation_workflow",
+      "label": "Translation content workflow",
+      "kind": "constraint",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "map_api_key",
+      "label": "Map provider API key & quota",
+      "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "object_storage",
+      "label": "Cloud object storage & size limits",
+      "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "provider_app_registration",
+      "label": "OAuth app registration",
+      "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    }
+  ]
+}
