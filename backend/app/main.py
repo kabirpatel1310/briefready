@@ -205,6 +205,10 @@ async def add_security_headers(request: Request, call_next):
     if request.url.path.startswith("/shares"):
         response.headers.setdefault("X-Robots-Tag", "noindex")
     return response
+@app.on_event("startup")
+def _on_startup() -> None:
+    if _is_accounts_enabled():
+        init_auth_db()
 
 
 def _extract_bearer_token(authorization: Optional[str]) -> str:

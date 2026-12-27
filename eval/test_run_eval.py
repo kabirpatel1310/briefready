@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Standard-library regression tests for eval/run_eval.py."""
+import ast
 import json
 import sys
 import unittest
 from pathlib import Path
 
 EVAL_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = EVAL_DIR.parent
 if str(EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(EVAL_DIR))
 
@@ -548,7 +550,124 @@ class EvaluateRegressionTests(unittest.TestCase):
         for case in cases:
             for key in ("expect_confirmed", "expect_unclear", "expect_excluded", "expect_missing", "must_not_confirm"):
                 for topic in case[key]:
-                    self.assertIn(topic, run_eval.PROVISIONAL_TOPICS)
+                    self.assertIn(topic, run_eval.VALID_TOPICS)
+
+    def test_evaluator_topics_match_backend_model_and_canonical_list(self):
+        def assigned_strings(path, name):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            assignment = next(
+                node
+                for node in tree.body
+                if (
+                    isinstance(node, ast.Assign)
+                    and any(
+                        isinstance(target, ast.Name) and target.id == name
+                        for target in node.targets
+                    )
+                )
+                or (
+                    isinstance(node, ast.AnnAssign)
+                    and isinstance(node.target, ast.Name)
+                    and node.target.id == name
+                )
+            )
+            value = assignment.value
+            if isinstance(value, ast.Subscript):
+                value = value.slice
+            self.assertIsInstance(value, (ast.Tuple, ast.List, ast.Set))
+            return {
+                item.value
+                for item in value.elts
+                if isinstance(item, ast.Constant) and isinstance(item.value, str)
+            }
+
+        model_topics = assigned_strings(
+            PROJECT_DIR / "backend" / "app" / "models.py", "TopicType"
+        )
+        canonical_topics = assigned_strings(
+            PROJECT_DIR / "backend" / "app" / "topics.py", "ALL_TOPICS"
+        )
+        self.assertEqual(model_topics, canonical_topics)
+        self.assertEqual(run_eval.VALID_TOPICS, model_topics)
+
+    def test_every_new_backend_topic_is_valid_in_response_sections(self):
+        added_topics = {
+            "goal",
+            "audience",
+            "hosting",
+            "maintenance",
+            "definition_of_done",
+            "exclusions",
+        }
+        source = "Build a website."
+        for topic in sorted(added_topics):
+            with self.subTest(topic=topic):
+                case = make_case(
+                    source,
+                    expect_unclear=(topic,),
+                    case_id=f"T-{topic}",
+                )
+                response = {
+                    "mode": "llm",
+                    "claims": [
+                        span_row(source, "website", "confirmed", "deliverable"),
+                        span_row(source, "website", "unclear", topic),
+                    ],
+                    "excluded": [],
+                    "missing": [{"topic": "deadline"}],
+                    "questions": [{"text": "Please clarify.", "topic": topic}],
+                    "warnings": [],
+                    "brief": {
+                        "fields": [
+                            {
+                                "topic": topic,
+                                "status": "unclear",
+                            }
+                        ],
+                        "checklist": [],
+                        "exclusions": [{"text": "Not requested", "topic": topic}],
+                        "needs_clarification": [
+                            {"text": "Clarify details", "topic": topic}
+                        ],
+                    },
+                }
+                result = run_eval.evaluate(case, response)
+                self.assertFalse(result["schema_issues"])
+                self.assertFalse(result["evidence_issues"])
+                self.assertFalse(result["checklist_issues"])
+
+    def test_unknown_topic_values_remain_rejected(self):
+        source = "Build a website."
+        invalid = "not_a_backend_topic"
+        case = make_case(source)
+        response = {
+            "mode": "llm",
+            "claims": [
+                {
+                    **span_row(source, "website", "confirmed", "deliverable"),
+                    "topic": invalid,
+                }
+            ],
+            "excluded": [],
+            "missing": [{"topic": invalid}],
+            "questions": [{"text": "Clarify.", "topic": invalid}],
+            "warnings": [],
+            "brief": {
+                "fields": [
+                    {"topic": invalid, "status": "confirmed", "quote": "website"}
+                ],
+                "checklist": [
+                    {"text": "Build a website", "topic": invalid, "quote": "website"}
+                ],
+                "exclusions": [{"text": "Not requested", "topic": invalid}],
+                "needs_clarification": [
+                    {"text": "Clarify.", "topic": invalid}
+                ],
+            },
+        }
+        result = run_eval.evaluate(case, response)
+        self.assertTrue(result["schema_issues"])
+        self.assertTrue(result["checklist_issues"])
 
     def test_unhashable_topics_do_not_crash_runner(self):
         source = "Build a website."

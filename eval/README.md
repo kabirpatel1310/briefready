@@ -1,6 +1,6 @@
 # BriefReady Evaluation Guide
 
-> **Status:** Live evaluation is **pending**. No backend exists on `origin/main` yet, and the request/response contract assumed by `eval/run_eval.py` is **provisional** until Kabir publishes and confirms `docs/api-contract.md` (and Tiya confirms the expected topic vocabulary in `eval/cases.json`).
+> **Status:** Final local verification completed on the merged implementation at `fa8b69e` plus these evaluator updates: 24/24 evaluator tests and 30/30 strict synthetic fallback cases passed. Targeted hosted workflow verification also passed in rules-only mode. The evaluator validates the current API contract and topic taxonomy defined by `docs/api-contract.md` and `backend/app/models.py`. A passing automated evaluation is not release approval.
 
 ## Contents
 
@@ -8,28 +8,28 @@
 - `eval/run_eval.py` — Standard-library-only evaluation runner targeting `POST {base}/analyze`.
 - `eval/test_run_eval.py` — Standard-library `unittest` regression suite validating the runner's automated checks and edge cases (local tests only, **not** a live backend evaluation).
 
-No live evaluation results have been recorded yet.
+See [final QA report](../docs/qa-final-2026-12-23.md) for the local benchmark and three targeted hosted analysis/update operations. The complete 30-case suite was not sent to the hosted provider. A complete live AI-provider evaluation remains outstanding.
 
-## Provisional API Contract & Assumptions
+## API Contract and Topic Taxonomy
 
-Until `docs/api-contract.md` is added and confirmed by Kabir, `run_eval.py` enforces these provisional assumptions:
+`run_eval.py` validates the documented contract. Its topic allowlist is kept aligned with `TopicType` in `backend/app/models.py` and `ALL_TOPICS` in `backend/app/topics.py`; the evaluator unit suite checks for drift.
 
 - **Endpoint:** `POST {base}/analyze` (pass the base URL without `/analyze`; the runner rejects URLs already ending in `/analyze` to prevent duplicate paths).
 - **Request JSON:** `{"request_text": "<string>"}`
 - **Response JSON:**
   - `mode`: `"llm"` or `"rules_only"`. When `"rules_only"`, `warnings` must contain at least one meaningful fallback warning (non-empty string referencing fallback/rules/limited/offline/unavailable/model/etc.).
-  - `claims`: list of objects with canonical `label` (`"confirmed"` or `"unclear"`), `topic` in the provisional taxonomy, and exact evidence span (`quote`, `start`, `end` integers with `source[start:end] == quote`).
-  - `excluded`: list of objects with `label == "excluded"`, `topic` in the provisional taxonomy, and exact evidence span.
-  - `missing`: list of objects with `topic` in the provisional taxonomy. If `label` is present, it must equal `"missing"`.
-  - `questions`: list of non-empty strings or objects with non-empty `question`/`text` (optional `topic` validated against the provisional taxonomy).
+  - `claims`: list of objects with canonical `label` (`"confirmed"` or `"unclear"`), `topic` in the backend taxonomy, and exact evidence span (`quote`, `start`, `end` integers with `source[start:end] == quote`).
+  - `excluded`: list of objects with `label == "excluded"`, `topic` in the backend taxonomy, and exact evidence span.
+  - `missing`: list of objects with `topic` in the backend taxonomy. If `label` is present, it must equal `"missing"`.
+  - `questions`: list of non-empty strings or objects with non-empty `question`/`text` (optional `topic` validated against the backend taxonomy).
   - `warnings`: list of non-empty strings.
   - `brief`: object containing lists `fields`, `checklist`, `exclusions`, and `needs_clarification`:
-    - `brief.fields`: objects requiring a canonical `status` (`"confirmed"`, `"unclear"`, `"excluded"`, `"missing"`). Optional `topic` must be in the provisional taxonomy. Confirmed fields are validated against confirmed claims using `quote` and/or `topic`; `start`/`end` are validated only if present.
+    - `brief.fields`: objects requiring a canonical `status` (`"confirmed"`, `"unclear"`, `"excluded"`, `"missing"`). Optional `topic` must be in the backend taxonomy. Confirmed fields are validated against confirmed claims using `quote` and/or `topic`; `start`/`end` are validated only if present.
     - `brief.checklist`: non-empty strings or objects (`text`/`item`/`title`). If `status`/`label` is present, it must be `"confirmed"`. Items referencing excluded or unclear/hedged claims, non-deliverable/feature topics, or unsupported content are rejected. Every passing item is still flagged for manual semantic review.
-    - `brief.exclusions` / `brief.needs_clarification`: non-empty strings or objects with optional canonical `status` and provisional `topic`.
-- **Provisional topic taxonomy (matching `eval/cases.json`):** `accounts`, `budget`, `content`, `deadline`, `deliverable`, `features`, `integrations`, `pages`, `payments`, `platform`, `style`.
+    - `brief.exclusions` / `brief.needs_clarification`: non-empty strings or objects with optional canonical `status` and canonical `topic`.
+- **Backend topic taxonomy:** `accounts`, `audience`, `budget`, `content`, `deadline`, `definition_of_done`, `deliverable`, `exclusions`, `features`, `goal`, `hosting`, `integrations`, `maintenance`, `pages`, `payments`, `platform`, `style`.
 
-Reconcile any differences once `docs/api-contract.md` is added and confirmed.
+Unknown topics and non-string topic values continue to fail validation; taxonomy alignment does not relax schema, evidence, checklist, or expected-label checks.
 
 ## Running Local Regression Tests
 
@@ -42,6 +42,8 @@ python -B -m unittest discover -s eval -p "test_*.py" -v
 ## Running a Live Backend Evaluation
 
 Run commands from the repository root using Python 3 (standard library only). Use a trusted base URL without `/analyze`, credentials, query string, or fragment.
+
+Only run against an explicitly authorized test backend. Use synthetic requests and keep the provider offline or mocked when verifying fallback. Do not stress a shared deployment.
 
 ### Smoke test (first 3 cases)
 
@@ -96,5 +98,5 @@ Even with hardened checks, automated validation cannot establish semantic truth:
 - **Exact quotes do not prove entailment:** `source[start:end] == quote` proves character provenance only, not polarity, hedging, or scope meaning. A negated/hedged claim mislabeled under an unguarded topic passes automated checks and must be caught during manual review.
 - **Topic-level contradictions across distinct spans:** Different non-overlapping quotes sharing a topic (e.g., confirmed `"contact form"` and excluded `"newsletter signup"` under `features`) are allowed and flagged for manual review rather than rejected.
 - **Checklist paraphrase matching:** Lightweight token overlap catches unrelated invented items while permitting paraphrases, so every checklist item still requires manual semantic verification against confirmed deliverable/feature claims.
-- **Provisional schema:** Exact field names and canonical topic names must be reconciled once `docs/api-contract.md` lands.
+- **Contract drift:** The evaluator regression suite compares its allowlist with the backend model and canonical topic list. Automated checks still do not establish semantic truth.
 - **UI & privacy checks:** Run a synthetic case in an incognito window to verify source quote traceability, editing, approval, copy, keyboard navigation, 375 px mobile layout, and visible `rules_only` warnings per `docs/user-testing.md` and `docs/evidence/README.md`.
