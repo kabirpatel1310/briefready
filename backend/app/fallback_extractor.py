@@ -59,9 +59,7 @@ _PAYMENTS_RE = re.compile(
 _CHECKOUT_PHRASE_RE = re.compile(r"\b(?:checkout|order\s+checkout|online\s+ordering|guest\s+checkout)\b", re.IGNORECASE)
 _ACCOUNTS_RE = re.compile(
     r"\b(?:user\s+accounts?|accounts?|email\s+login|email\s+sign[- ]?in|email\s+(?:and|or)\s+password|password\s+login|"
-    r"google\s+login|social\s+login|apple\s+sign[- ]?in|"
-    r"(?:google|apple|facebook|github)(?=\s+(?:and|or)\s+(?:email|password|social|google|apple|facebook|github)\s+(?:login|sign[- ]?in))|"
-    r"logins?|login|sign\s*in|signup|auth|authentication|oauth|role-?based\s+access)\b",
+    r"google\s+login|social\s+login|apple\s+sign[- ]?in|logins?|login|sign\s*in|signup|auth|authentication|oauth|role-?based\s+access)\b",
     re.IGNORECASE,
 )
 _INTEGRATIONS_RE = re.compile(
@@ -82,7 +80,7 @@ _DESIGN_ASSET_ONLY_RE = re.compile(r"^(?:logo|brand\s+identity|branding)$", re.I
 _FEATURES_RE = re.compile(
     r"\b(?:(?:[\w-]+\s+)?search(?:\s+(?:(?:and|with)\s+)?filters?)?|"
     r"contact\s+form|hero\s+section|dark\s+mode|blog|cms|filters?|booking\s+system|booking|calendar|"
-    r"real[- ]?time\s+chat|realtime\s+chat|live\s+chat|chat|"
+    r"real[- ]?time\s+chat|realtime\s+chat|live\s+chat|"
     r"file\s+uploads?|image\s+uploads?|upload\s+(?:files?|documents?|images?)|"
     r"multilingual|multi[- ]?language|multiple\s+languages?|translations?|"
     r"ai\s+assistants?|ai\s+chatbots?|ai\s+features?|chatbots?|"
