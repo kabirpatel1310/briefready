@@ -92,6 +92,8 @@ def test_q06_template_questions_never_become_confirmed_scope(
     _offline(monkeypatch)
     prompts = [
         "Build a website.\n[Question to confirm — Website]: Is a CMS or blog needed, or are pages static?",
+        "Build a website.\nIs a CMS or blog needed, or are pages static?",
+        "Build a website.\n- Is a CMS or blog needed, or are pages static?",
         "Build a website.\n[Question to confirm — E-commerce]: Are online payments included at launch, or is it inquiry/COD only?",
         "Build a website.\n[Question to confirm — Mobile App]: Which platforms are required at launch: Android, iOS, or both?",
         "Build a website.\n[Question to confirm — SaaS]: Are SSO, audit logs, or invite flows needed at launch?",
@@ -195,13 +197,22 @@ def test_q14_x9_x10_x11_later_scope_instructions_reconciled(
     contact_claims = [c for c in x10["claims"] if c["topic"] == "features" and "contact" in c["quote"].lower()]
     assert len(contact_claims) == 1
 
-    # X11: A blog is optional. A blog is now compulsory. -> blog confirmed + update change
+    # X11: Optional -> compulsory (both "is now compulsory" and "Actually, make notifications compulsory.")
     x11 = client.post(
         "/analyze",
         json={"request_text": "Build a website. A blog is optional. A blog is now compulsory."},
     ).json()
     assert any(c["topic"] == "features" and c["label"] == "confirmed" and "blog" in c["quote"].lower() for c in x11["claims"])
     assert any(ch["topic"] == "features" and ch["type"] == "update" for ch in x11["changes"])
+
+    x11_make = client.post(
+        "/analyze",
+        json={"request_text": "Notifications are optional. Actually, make notifications compulsory."},
+    ).json()
+    notif_claims = [c for c in x11_make["claims"] if c["topic"] == "features" and "notification" in c["quote"].lower()]
+    assert len(notif_claims) == 1
+    assert notif_claims[0]["label"] == "confirmed"
+    assert any(ch["topic"] == "features" and ch["type"] == "update" for ch in x11_make["changes"])
 
 
 def test_q15_d8_generic_maps_and_no_flexible_budget_node(
