@@ -20,12 +20,23 @@ import {
   buildVersionedJson,
   buildVersionedMarkdown,
   safeExportFilename,
+  sanitizeExportSnapshot,
 } from "../src/utils/exportFormats.js";
 import {
   PROJECT_TEMPLATES,
   buildTemplatePromptSnippet,
+  filterTemplateGroupsByCoverage,
   getProjectTemplate,
+  inferTemplatePromptTopic,
 } from "../src/data/projectTemplates.js";
+import {
+  buildOpenTopicQuestions,
+  canonicalQuestionSignature,
+} from "../src/utils/clarifications.js";
+import {
+  classifyInputIntentLocal,
+  isRejectedIntentResponse,
+} from "../src/utils/inputIntent.js";
 import { inspectGraphIntegrity } from "../src/utils/graphChecks.js";
 import {
   addResponsibility,
@@ -533,4 +544,145 @@ test("phase 7: exports respect client_ready vs internal visibility, responsibili
     safeExportFilename("Bakery Site", 3, true, "html"),
     "briefready-bakery-site-v3.html"
   );
+});
+
+test("phase 8: canonicalQuestionSignature deduplicates paraphrases and buildOpenTopicQuestions suppresses covered/excluded", () => {
+  assert.equal(
+    canonicalQuestionSignature({ topic: "blog", text: "Do you need a blog?" }),
+    canonicalQuestionSignature({ topic: "cms", text: "Should we include a CMS?" })
+  );
+  assert.equal(
+    canonicalQuestionSignature({ topic: "features", text: "Is a CMS or blog needed?" }),
+    "topic:blog_cms"
+  );
+
+  const res = buildOpenTopicQuestions({
+    missing: [
+      { topic: "budget", importance: "high" },
+      { topic: "deadline", importance: "high" },
+      { topic: "blog", importance: "low" },
+    ],
+    claims: [{ topic: "payments", label: "unclear", quote: "maybe payments" }],
+    questions: [
+      { id: "q1", topic: "blog", text: "Need a blog?", priority: 1 },
+      { id: "q2", topic: "cms", text: "Need a CMS?", priority: 2 },
+      { id: "q3", topic: "budget", text: "What is the budget?", priority: 3 },
+    ],
+    requirement_coverage: [
+      { topic: "blog", status: "excluded", suppress_question: true },
+      { topic: "budget", status: "covered", suppress_question: true },
+      { topic: "deadline", status: "partially_covered", suppress_question: false, targeted_question: "Which exact launch date?" },
+    ],
+  });
+  const topics = res.questions.map((q) => q.topic);
+  assert.ok(!topics.includes("blog"), "excluded blog must be suppressed");
+  assert.ok(!topics.includes("budget"), "covered budget must be suppressed");
+  assert.ok(topics.includes("deadline"), "partially_covered deadline must stay");
+  assert.equal(res.questions.find((q) => q.topic === "deadline").text, "Which exact launch date?");
+});
+
+test("phase 8: filterTemplateGroupsByCoverage hides covered/excluded/asked prompts and infers topics", () => {
+  assert.equal(inferTemplatePromptTopic("Is a CMS or blog needed, or are pages static?"), "blog");
+  assert.equal(inferTemplatePromptTopic("Are online payments included at launch?"), "online_payments");
+  assert.equal(inferTemplatePromptTopic("Which platforms are required at launch: Android, iOS, or both?"), "platforms");
+  const website = getProjectTemplate("website");
+  const filtered = filterTemplateGroupsByCoverage(
+    website,
+    { requirement_coverage: [{ topic: "blog", status: "excluded", suppress_question: true }] },
+    [{ topic: "deadline" }]
+  );
+  const allPrompts = filtered.flatMap((g) => g.prompts);
+  assert.ok(!allPrompts.some((p) => /CMS or blog/i.test(p)));
+  assert.ok(!allPrompts.some((p) => /launch date/i.test(p)));
+  assert.ok(allPrompts.length > 0);
+});
+
+test("phase 8: classifyInputIntentLocal rejects non-project inputs and accepts valid briefs", () => {
+  const math = classifyInputIntentLocal("3 + 3");
+  assert.equal(math.accepted, false);
+  assert.equal(math.computed_answer, "6");
+
+  assert.equal(classifyInputIntentLocal("Hello").accepted, false);
+  assert.equal(classifyInputIntentLocal("Tell me a joke").accepted, false);
+  assert.equal(classifyInputIntentLocal("Write me a poem about rain").accepted, false);
+  assert.equal(classifyInputIntentLocal("asdfghjkl").accepted, false);
+  assert.equal(classifyInputIntentLocal("😀🔥🎉").accepted, false);
+  assert.equal(classifyInputIntentLocal("3 + 3", { isFollowup: true }).accepted, false);
+  assert.equal(classifyInputIntentLocal("No blog", { isFollowup: true }).accepted, true);
+  assert.equal(classifyInputIntentLocal("Build a 3-page website for a bakery with login.").accepted, true);
+  assert.equal(isRejectedIntentResponse({ intent: { accepted: false } }), true);
+  assert.equal(isRejectedIntentResponse({ intent: { accepted: true } }), false);
+});
+
+test("phase 8: diffSnapshots treats blue/blue style and 3 weeks/in three weeks as equivalent (Q17)", () => {
+  const mk = (id, num, fields) => ({
+    version_id: id,
+    number: num,
+    status: "draft",
+    messages: [],
+    brief: { fields, checklist: [], exclusions: [] },
+  });
+  const d1 = diffSnapshots(
+    mk("v1", 1, [
+      { name: "Style", value: "blue", status: "confirmed", quote: "blue", edited: false },
+      { name: "Deadline", value: "3 weeks", status: "confirmed", quote: "3 weeks", edited: false },
+      { name: "Pages", value: "3-page", status: "confirmed", quote: "3-page", edited: false },
+      { name: "Budget", value: "₹20,000", status: "confirmed", quote: "₹20,000", edited: false },
+    ]),
+    mk("v2", 2, [
+      { name: "Style", value: "blue style", status: "confirmed", quote: "blue style", edited: false },
+      { name: "Deadline", value: "in three weeks", status: "confirmed", quote: "in three weeks", edited: false },
+      { name: "Pages", value: "3 pages", status: "confirmed", quote: "3 pages", edited: false },
+      { name: "Budget", value: "₹50,000", status: "confirmed", quote: "₹50,000", edited: false },
+    ])
+  );
+  assert.equal(d1.rows.length, 1, `expected only Budget conflict, got ${d1.rows.map((r) => r.field)}`);
+  assert.equal(d1.rows[0].field, "Budget");
+  assert.equal(d1.rows[0].change, "conflict");
+});
+
+test("phase 8: resolveBrief keep_earlier restores removed fields, checklist, and exclusions (Q18)", () => {
+  const earlier = {
+    brief: {
+      fields: [{ name: "Features", value: "Search bar", status: "confirmed", quote: "Search bar", edited: false }],
+      checklist: [{ item: "Search bar", topic: "features", status: "confirmed" }],
+      exclusions: [{ topic: "payments", text: "No online payments", quote: "No online payments" }],
+    },
+  };
+  const later = {
+    brief: {
+      fields: [{ name: "Payments", value: "Stripe", status: "confirmed", quote: "Stripe", edited: false }],
+      checklist: [{ item: "Stripe", topic: "payments", status: "confirmed" }],
+      exclusions: [],
+    },
+  };
+  const resolved = resolveBrief(earlier, later, {
+    Features: { choice: "keep_earlier" },
+    Payments: { choice: "keep_earlier" },
+  });
+  assert.ok(resolved.fields.some((f) => f.name === "Features" && f.value === "Search bar"));
+  assert.ok(resolved.checklist.some((c) => c.item === "Search bar"));
+  assert.ok(resolved.exclusions.some((e) => /No online payments/i.test(e.text)));
+  assert.ok(!resolved.fields.some((f) => f.name === "Payments"));
+});
+
+test("phase 8: sanitizeExportSnapshot drops confirmed/excluded scalar questions and deduplicates", () => {
+  const out = sanitizeExportSnapshot(
+    {
+      title: "Demo",
+      fields: [{ name: "Budget", value: "₹30,000", status: "confirmed", quote: "₹30,000", edited: false }],
+      checklist: [],
+      manual_checklist: [],
+      exclusions: [{ topic: "blog", text: "No blog", quote: "No blog" }],
+      questions: [
+        { topic: "budget", text: "What is your budget?", priority: 1 },
+        { topic: "blog", text: "Include a blog?", priority: 2 },
+        { topic: "deadline", resolves: "deadline", text: "When to launch?", priority: 3 },
+        { topic: "deadline", resolves: "deadline", text: "Target launch date?", priority: 4 },
+      ],
+    },
+    "client_ready"
+  );
+  assert.equal(out.questions.length, 1);
+  assert.equal(out.questions[0].topic, "deadline");
 });
