@@ -25,13 +25,17 @@ export default function ReadinessPanel({
   blockingKeys = EMPTY_ARRAY,
   allowOverride = false,
   onReadinessChange,
+  onReadinessKey,
+  inputKey,
 }) {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const reqIdRef = useRef(0);
   const onChangeRef = useRef(onReadinessChange);
+  const onKeyRef = useRef(onReadinessKey);
   onChangeRef.current = onReadinessChange;
+  onKeyRef.current = onReadinessKey;
 
   const payloadKey = analysis
     ? JSON.stringify({
@@ -44,15 +48,17 @@ export default function ReadinessPanel({
         approved: Boolean(approved),
         blockingKeys,
         allowOverride: Boolean(allowOverride),
+        inputKey: inputKey ?? null,
       })
     : "";
   const latestPayloadRef = useRef(null);
-  latestPayloadRef.current = { analysis, questions, changes, approved, blockingKeys, allowOverride };
+  latestPayloadRef.current = { analysis, questions, changes, approved, blockingKeys, allowOverride, inputKey };
 
   const runCheck = useCallback(async () => {
     const snap = latestPayloadRef.current;
     if (!snap?.analysis) return;
     const reqId = ++reqIdRef.current;
+    onKeyRef.current?.(null);
     setLoading(true);
     setError("");
     try {
@@ -71,6 +77,7 @@ export default function ReadinessPanel({
       if (reqId !== reqIdRef.current) return;
       setResult(data);
       onChangeRef.current?.(data);
+      onKeyRef.current?.(snap.inputKey);
     } catch (err) {
       if (reqId !== reqIdRef.current) return;
       setResult(null);
@@ -160,7 +167,7 @@ export default function ReadinessPanel({
                 }`}
               >
                 {result.can_approve ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />}
-                {result.can_approve ? "Ready to approve" : "Approval blocked"}
+                {result.can_approve ? "Ready to approve" : result.stage === "ready_to_discuss" ? "Open decisions — acknowledgment required" : "Approval blocked"}
               </span>
 
               <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-[#434655]">

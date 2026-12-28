@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, FileCheck2, ShieldAlert, X } from "lucide-react";
 import { generateDecisionReceipt } from "../api";
 
@@ -12,6 +12,14 @@ export default function DecisionReceiptPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState(null);
+  const activeRef = useRef(true);
+
+  useEffect(() => {
+    activeRef.current = true;
+    return () => {
+      activeRef.current = false;
+    };
+  }, []);
 
   if (!currentVersion) return null;
 
@@ -37,15 +45,17 @@ export default function DecisionReceiptPanel({
         resolutions: effectiveResolutions,
         ledger_events: ledgerEvents,
       });
+      if (!activeRef.current) return;
       setReceipt({
         ...data,
         version_id: currentVersion.version_id || null,
       });
       onReceiptGenerated?.(data);
     } catch (err) {
+      if (!activeRef.current) return;
       setError(err?.message || "Could not generate decision receipt.");
     } finally {
-      setLoading(false);
+      if (activeRef.current) setLoading(false);
     }
   }
 
@@ -142,6 +152,16 @@ export default function DecisionReceiptPanel({
                   {(item.source || item.quote) && (
                     <p className="mt-0.5 text-[11px] text-[#475569]">
                       Source: {item.source || `"${item.quote}"`}
+                    </p>
+                  )}
+                  {item.original_quote && (
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      Earlier evidence: &ldquo;{item.original_quote}&rdquo; ({item.original_source_message ?? "source"})
+                    </p>
+                  )}
+                  {item.reply_quote && (
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      Selected evidence: &ldquo;{item.reply_quote}&rdquo; ({item.reply_source_message ?? "source"})
                     </p>
                   )}
                 </li>
