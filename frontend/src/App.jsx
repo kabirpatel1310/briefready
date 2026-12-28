@@ -232,6 +232,8 @@ export default function App() {
         excluded: latest.excluded ?? [],
         missing: latest.missing ?? [],
         requirement_coverage: latest.requirement_coverage ?? [],
+        request_type: latest.request_type ?? "other",
+        mode: latest.mode ?? undefined,
         changes: Array.isArray(latest.changes) ? latest.changes : [],
         warnings: [],
         vague_terms: [],

@@ -61,6 +61,8 @@ export function buildSnapshot(
       missing: analysis?.missing ?? previous?.missing ?? [],
       excluded: analysis?.excluded ?? previous?.excluded ?? [],
       requirement_coverage: analysis?.requirement_coverage ?? previous?.requirement_coverage ?? [],
+      request_type: analysis?.request_type ?? previous?.request_type ?? null,
+      mode: analysis?.mode ?? previous?.mode ?? null,
       changes: changes !== undefined ? changes : analysis?.changes ?? previous?.changes ?? [],
       resolutions: nextResolutions,
       unresolved_conflicts: nextConflicts,

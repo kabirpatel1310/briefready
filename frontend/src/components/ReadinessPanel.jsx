@@ -15,12 +15,14 @@ const ITEM_BADGE = {
   ready: { label: "Ready", cls: "border-emerald-300 bg-emerald-50 text-emerald-900", Icon: CheckCircle2 },
 };
 
+const EMPTY_ARRAY = [];
+
 export default function ReadinessPanel({
   analysis,
-  questions = [],
-  changes = [],
+  questions = EMPTY_ARRAY,
+  changes = EMPTY_ARRAY,
   approved = false,
-  blockingKeys = [],
+  blockingKeys = EMPTY_ARRAY,
   allowOverride = false,
   onReadinessChange,
 }) {
@@ -28,44 +30,64 @@ export default function ReadinessPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const reqIdRef = useRef(0);
+  const onChangeRef = useRef(onReadinessChange);
+  onChangeRef.current = onReadinessChange;
+
+  const payloadKey = analysis
+    ? JSON.stringify({
+        claims: analysis.claims ?? EMPTY_ARRAY,
+        excluded: analysis.excluded ?? EMPTY_ARRAY,
+        missing: analysis.missing ?? EMPTY_ARRAY,
+        requirement_coverage: analysis.requirement_coverage ?? EMPTY_ARRAY,
+        questions,
+        changes,
+        approved: Boolean(approved),
+        blockingKeys,
+        allowOverride: Boolean(allowOverride),
+      })
+    : "";
+  const latestPayloadRef = useRef(null);
+  latestPayloadRef.current = { analysis, questions, changes, approved, blockingKeys, allowOverride };
 
   const runCheck = useCallback(async () => {
-    if (!analysis) return;
+    const snap = latestPayloadRef.current;
+    if (!snap?.analysis) return;
     const reqId = ++reqIdRef.current;
     setLoading(true);
     setError("");
     try {
       const data = await checkReadiness({
-        claims: analysis.claims ?? [],
-        excluded: analysis.excluded ?? [],
-        missing: analysis.missing ?? [],
-        questions,
-        changes,
-        snapshot_status: approved ? "approved" : "draft",
-        blocking_keys: blockingKeys,
-        requirements: [...(analysis.claims ?? []), ...(analysis.excluded ?? [])],
-        requirement_coverage: analysis.requirement_coverage ?? [],
-        allow_override: Boolean(allowOverride),
+        claims: snap.analysis.claims ?? EMPTY_ARRAY,
+        excluded: snap.analysis.excluded ?? EMPTY_ARRAY,
+        missing: snap.analysis.missing ?? EMPTY_ARRAY,
+        questions: snap.questions,
+        changes: snap.changes,
+        snapshot_status: snap.approved ? "approved" : "draft",
+        blocking_keys: snap.blockingKeys,
+        requirements: [...(snap.analysis.claims ?? EMPTY_ARRAY), ...(snap.analysis.excluded ?? EMPTY_ARRAY)],
+        requirement_coverage: snap.analysis.requirement_coverage ?? EMPTY_ARRAY,
+        allow_override: Boolean(snap.allowOverride),
       });
       if (reqId !== reqIdRef.current) return;
       setResult(data);
-      onReadinessChange?.(data);
+      onChangeRef.current?.(data);
     } catch (err) {
       if (reqId !== reqIdRef.current) return;
       setResult(null);
       setError(err?.message || "Could not check readiness right now.");
-      onReadinessChange?.(null);
+      onChangeRef.current?.(null);
     } finally {
       if (reqId === reqIdRef.current) setLoading(false);
     }
-  }, [analysis, questions, changes, approved, blockingKeys, allowOverride, onReadinessChange]);
+  }, []);
 
   useEffect(() => {
+    if (!payloadKey) return;
     runCheck();
     return () => {
       reqIdRef.current += 1;
     };
-  }, [runCheck]);
+  }, [payloadKey, runCheck]);
 
   if (!analysis) return null;
 
