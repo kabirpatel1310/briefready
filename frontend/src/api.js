@@ -443,12 +443,20 @@ export function toBackendHistorySnapshot(localSnapshot) {
         }))
     : [];
 
+  const fullSource = typeof s.sourceText === "string" ? s.sourceText : null;
+  const sourcePoints = fullSource === null ? [] : Array.from(fullSource);
   const rawReqs = Array.isArray(s.requirements) ? s.requirements : [];
   const requirements = rawReqs
     .filter((r) => r && r.topic)
     .slice(0, 100)
     .map((r) => {
       const label = VALID_REQ_LABELS.has(r.label) ? r.label : "unclear";
+      const hasValidSpan =
+        fullSource !== null &&
+        Number.isInteger(r.start) &&
+        Number.isInteger(r.end) &&
+        r.start >= 0 &&
+        sourcePoints.slice(r.start, r.end).join("") === r.quote;
       return {
         key: r.key ? String(r.key).slice(0, 128) : null,
         topic: String(r.topic).slice(0, 64),
@@ -456,7 +464,11 @@ export function toBackendHistorySnapshot(localSnapshot) {
         value: String(r.value ?? r.quote ?? r.text ?? "").slice(0, 1000),
         text: String(r.text ?? r.value ?? r.quote ?? "").slice(0, 1000),
         quote: r.quote != null ? String(r.quote).slice(0, 1000) : null,
-        source_message: r.source_message ? String(r.source_message).slice(0, 64) : null,
+        source_message: hasValidSpan
+          ? "source"
+          : r.source_message
+            ? String(r.source_message).slice(0, 64)
+            : null,
         start: Number.isInteger(r.start) && r.start >= 0 ? r.start : null,
         end: Number.isInteger(r.end) && r.end >= 0 ? r.end : null,
         user_edited: Boolean(r.user_edited || r.edited),
@@ -470,7 +482,7 @@ export function toBackendHistorySnapshot(localSnapshot) {
     trigger: TRIGGER_TO_BACKEND[s.trigger] || "initial",
     status: s.status === "approved" ? "approved" : "draft",
     approved_at: s.approved_at ? String(s.approved_at).slice(0, 64) : null,
-    messages,
+    messages: fullSource !== null ? [{ id: "source", role: "client", text: fullSource }] : messages,
     requirements,
     resolutions: Array.isArray(s.resolutions) ? s.resolutions.slice(0, 100) : [],
     brief: s.brief && typeof s.brief === "object" ? s.brief : {},

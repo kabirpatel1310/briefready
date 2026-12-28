@@ -31,15 +31,20 @@ export function buildSnapshot(
   const sameText = previous?.sourceText === sourceText;
   const sameContent = sameText && previous.content === content;
   const status = approved ? "approved" : "draft";
+  const analysisState = Object.fromEntries(
+    Object.entries(analysis ?? {}).filter(([k]) => !["restored", "brief", "changes"].includes(k))
+  );
   const nextConflicts =
     unresolvedConflicts !== undefined
       ? unresolvedConflicts
       : previous?.unresolved_conflicts ?? [];
   const nextResolutions =
     resolutions !== undefined ? resolutions : previous?.resolutions ?? [];
+  const nextChanges = changes !== undefined ? changes : analysis?.changes ?? previous?.changes ?? [];
   const sameMeta =
     JSON.stringify(nextConflicts) === JSON.stringify(previous?.unresolved_conflicts ?? []) &&
-    JSON.stringify(nextResolutions) === JSON.stringify(previous?.resolutions ?? []);
+    JSON.stringify(nextResolutions) === JSON.stringify(previous?.resolutions ?? []) &&
+    JSON.stringify(previous?.analysisState ?? analysisState) === JSON.stringify(analysisState);
   if (!forceNew && sameContent && sameMeta && (previous.status === status || previous.status === "approved")) {
     return null;
   }
@@ -52,18 +57,20 @@ export function buildSnapshot(
       version_id: update ? previous.version_id : undefined,
       trigger: update ? previous.trigger : !previous ? "analyze" : sameText ? "edit" : "reply",
       status: effectiveStatus,
+      approved_at: effectiveStatus === "approved" ? (previous?.approved_at || new Date().toISOString()) : null,
       sourceText,
       content,
       messages: toMessages(previous, sourceText),
       requirements: [...(analysis?.claims ?? []), ...(analysis?.excluded ?? [])],
       brief,
+      analysisState,
       questions: analysis?.questions ?? previous?.questions ?? [],
       missing: analysis?.missing ?? previous?.missing ?? [],
       excluded: analysis?.excluded ?? previous?.excluded ?? [],
       requirement_coverage: analysis?.requirement_coverage ?? previous?.requirement_coverage ?? [],
       request_type: analysis?.request_type ?? previous?.request_type ?? null,
       mode: analysis?.mode ?? previous?.mode ?? null,
-      changes: changes !== undefined ? changes : analysis?.changes ?? previous?.changes ?? [],
+      changes: nextChanges,
       resolutions: nextResolutions,
       unresolved_conflicts: nextConflicts,
       dependency_graph: analysis?.dependency_graph ?? previous?.dependency_graph ?? null,

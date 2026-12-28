@@ -24,16 +24,21 @@ const WORD_NUMBERS = {
   thirty: "30",
 };
 
-function semanticallyEqual(a, b) {
-  const clean = (v) =>
-    norm(v)
+function semanticallyEqual(a, b, field = "") {
+  const clean = (v) => {
+    let text = norm(v);
+    // Narrow style rule: only strip filler words "style" / "theme", keeping meaningful words like "with".
+    if (field === "style") {
+      text = text.replace(/\b(?:style|theme)\b/g, " ");
+    }
+    return text
       .replace(/[-–—]+/g, " ")
       .replace(/\s+/g, " ")
       .replace(/^(?:in|within|about|around|approx\.?|approximately)\s+/i, "")
       .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|fifteen|twenty|thirty)\b/g, (w) => WORD_NUMBERS[w] || w)
-      .replace(/\s+style$/i, "")
       .replace(/(\d+)\s+([a-z]+)s\b/g, "$1 $2")
       .trim();
+  };
   return clean(a) === clean(b);
 }
 
@@ -60,9 +65,23 @@ export function diffSnapshots(earlier, later) {
   const now = byName(later);
   const rows = [];
   for (const key of new Set([...old.keys(), ...now.keys()])) {
-    const before = item(old.get(key), earlier.messages);
-    const after = item(now.get(key), later.messages);
-    if (semanticallyEqual(before?.value, after?.value) && (before?.status ?? null) === (after?.status ?? null)) continue;
+    let before = item(old.get(key), earlier.messages);
+    let after = item(now.get(key), later.messages);
+    const conflict = later.changes?.find(
+      (c) => c.type === "contradiction" && !c.resolution && topic(c.topic) === topic(key)
+    );
+    if (conflict) {
+      const toItem = (c, snap) => ({
+        value: c?.value || c?.quote || "",
+        quote: c?.quote ?? null,
+        status: "confirmed",
+        edited: false,
+        message_id: [...(snap.messages ?? [])].reverse().find((m) => c?.quote && m.text.includes(c.quote))?.id ?? null,
+      });
+      before = toItem(conflict.old, earlier);
+      after = toItem(conflict.new, later);
+    }
+    if (semanticallyEqual(before?.value, after?.value, key) && (before?.status ?? null) === (after?.status ?? null)) continue;
     const previouslyExcluded = !before && after && isExcludedIn(earlier, key);
     const nowExcluded = before && !after && isExcludedIn(later, key);
     const change = previouslyExcluded || nowExcluded
