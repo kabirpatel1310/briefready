@@ -37,6 +37,12 @@ import {
   classifyInputIntentLocal,
   isRejectedIntentResponse,
 } from "../src/utils/inputIntent.js";
+import {
+  approvalReason,
+  hasOpposingEvidence,
+  proposalIsStale,
+  restoreAnalysis,
+} from "../src/utils/workspaceSafety.js";
 import { inspectGraphIntegrity } from "../src/utils/graphChecks.js";
 import {
   addResponsibility,
@@ -685,4 +691,75 @@ test("phase 8: sanitizeExportSnapshot drops confirmed/excluded scalar questions 
   );
   assert.equal(out.questions.length, 1);
   assert.equal(out.questions[0].topic, "deadline");
+});
+
+test("harsh merge: narrow style normalization keeps 'with red accent' distinct from 'red accent'", () => {
+  const make = (name, value) => ({
+    version_id: value,
+    number: 1,
+    status: "draft",
+    brief: { fields: [{ name, value, status: "confirmed" }], exclusions: [], checklist: [] },
+    messages: [],
+  });
+  assert.equal(diffSnapshots(make("Style", "blue"), make("Style", "blue style")).rows.length, 0);
+  assert.equal(diffSnapshots(make("Style", "minimal"), make("Style", "minimal theme")).rows.length, 0);
+  assert.equal(
+    diffSnapshots(make("Style", "blue with red accent"), make("Style", "blue red accent")).summary.conflicts,
+    1,
+    "narrow style rule must not strip meaningful words like 'with'"
+  );
+  assert.equal(diffSnapshots(make("Deadline", "3 weeks"), make("Deadline", "in three weeks")).rows.length, 0);
+  assert.equal(diffSnapshots(make("Deadline", "3 weeks"), make("Deadline", "4 weeks")).summary.conflicts, 1);
+});
+
+test("harsh merge: proposalIsStale matches both version id and content revision", () => {
+  const p = { base_version_id: "v1", base_revision: "old" };
+  assert.equal(proposalIsStale(p, "v1", "old"), false);
+  assert.equal(proposalIsStale(p, "v1", "new"), true);
+  assert.equal(proposalIsStale(p, "v2", "old"), true);
+  assert.equal(proposalIsStale({}, null, ""), true);
+});
+
+test("harsh merge: workspaceSafety detects opposing evidence, blocks approval, and restores legacy safely", () => {
+  const opposing = {
+    claims: [{ topic: "payments", label: "confirmed", quote: "online payments" }],
+    excluded: [{ topic: "payments", quote: "No online payments" }],
+  };
+  assert.equal(hasOpposingEvidence(opposing), true);
+  assert.match(approvalReason({ analysis: opposing, changes: [], readiness: { can_approve: true } }), /overlaps/i);
+  assert.match(approvalReason({ analysis: {}, changes: [], readiness: null, historyError: "disk full" }), /history/i);
+  assert.match(approvalReason({ analysis: { legacyReviewRequired: true }, changes: [], readiness: { can_approve: true } }), /older snapshot/i);
+  const restored = restoreAnalysis({
+    requirements: [{ topic: "payments", label: "excluded", quote: "No online payments" }],
+    brief: { fields: [] },
+    questions: [],
+  });
+  assert.equal(restored.legacyReviewRequired, true);
+  assert.equal(restored.excluded.length, 1);
+  assert.equal(restored.claims.length, 0);
+});
+
+test("harsh merge: keep_earlier restores removed field, checklist item, and earlier exclusion", () => {
+  const f = { name: "Features", value: "Contact form", status: "confirmed" };
+  const early = {
+    brief: {
+      fields: [f],
+      checklist: [{ topic: "features", item: "Contact form", status: "confirmed" }],
+      exclusions: [{ topic: "payments", text: "Online payments excluded" }],
+    },
+  };
+  const late = {
+    brief: {
+      fields: [{ name: "Payments", value: "Online payments", status: "confirmed" }],
+      checklist: [],
+      exclusions: [],
+    },
+  };
+  const fixed = resolveBrief(early, late, {
+    Features: { choice: "keep_earlier" },
+    Payments: { choice: "keep_earlier" },
+  });
+  assert.equal(fixed.fields[0].name, "Features");
+  assert.equal(fixed.checklist.length, 1);
+  assert.equal(fixed.exclusions.length, 1);
 });
