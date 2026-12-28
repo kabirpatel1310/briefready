@@ -70,7 +70,7 @@ export default function ShareManager({ shares, onRefresh, onReplace }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-extrabold text-[#0A0A0A]">Share Manager</h3>
         <span className="text-[11px] font-medium text-[#434655]">
-          {shares.length} link{shares.length === 1 ? "" : "s"} tracked in this browser
+          {shares.length} server-backed link{shares.length === 1 ? "" : "s"} (management tokens stored in this browser)
         </span>
       </div>
 
@@ -143,6 +143,21 @@ export default function ShareManager({ shares, onRefresh, onReplace }) {
                     </span>
                   )}
                 </p>
+
+                {(s.review_name || s.review_comments?.length > 0) && (
+                  <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-[#434655]">
+                    {s.review_name && (
+                      <p className="font-semibold text-[#191B23]">
+                        Reviewer (self-reported, unverified): {s.review_name}
+                      </p>
+                    )}
+                    {s.review_comments?.map((c, idx) => (
+                      <p key={idx} className="mt-0.5">
+                        <strong>{c.item}:</strong> {c.text}
+                      </p>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 shrink-0">

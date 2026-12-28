@@ -1,7 +1,7 @@
 import { validAnalysis } from "./utils/analysisValidation.js";
 import { buildFilteredPayload } from "./shares/store.js";
 const API_URL = String(
-  import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || "http://localhost:8000"
+  import.meta.env?.VITE_API_BASE_URL || import.meta.env?.VITE_API_URL || "http://localhost:8000"
 )
   .trim()
   .replace(/\/+$/, "");
@@ -138,6 +138,12 @@ function writeShareMeta(list) {
   } catch {
     // ignore storage errors
   }
+}
+
+export function deleteShareMetaForProject(projectId) {
+  if (!projectId) return;
+  const kept = readShareMeta().filter((s) => s.project_id !== projectId);
+  writeShareMeta(kept);
 }
 
 function toBackendVisibility(vis = {}) {
@@ -326,6 +332,8 @@ export async function lookupShares(projectId = null) {
       status: srv.state || "active",
       view_count: srv.view_count || 0,
       client_response: mapReviewState(srv.review?.state),
+      review_name: srv.review?.name || null,
+      review_comments: Array.isArray(srv.review?.comments) ? srv.review.comments : [],
     };
   });
   return { local: false, shares };
@@ -343,6 +351,8 @@ export async function getShareByToken(token) {
       expires_at: data.expires_at,
       status: data.superseded ? "superseded" : "active",
       client_response: mapReviewState(data.review?.state),
+      review_name: data.review?.name || null,
+      review_comments: Array.isArray(data.review?.comments) ? data.review.comments : [],
       payload: backendSnapshotToClientPayload(data),
     };
   } catch (err) {
@@ -376,11 +386,23 @@ export async function extendShare(shareId, expiresIn = "7d") {
   return res;
 }
 
-export async function respondToShare(token, response) {
+export async function respondToShare(token, response, { name = "", comments = [] } = {}) {
   const decision = response === "approved" ? "approve" : "request_changes";
+  const body = { decision };
+  const cleanName = String(name || "").trim().slice(0, 80);
+  if (cleanName) body.name = cleanName;
+  if (Array.isArray(comments) && comments.length > 0) {
+    body.comments = comments
+      .filter((c) => c && String(c.item || "").trim() && String(c.text || "").trim())
+      .slice(0, 10)
+      .map((c) => ({
+        item: String(c.item).trim().slice(0, 80),
+        text: String(c.text).trim().slice(0, 500),
+      }));
+  }
   const res = await apiFetch(`/shares/${encodeURIComponent(token)}/review`, {
     method: "POST",
-    body: JSON.stringify({ decision }),
+    body: JSON.stringify(body),
   });
   const updated = await getShareByToken(token);
   return updated || { token, status: "active", client_response: mapReviewState(res?.state), payload: null };
@@ -391,4 +413,184 @@ export async function computeImpact(requirements, change) {
     method: "POST",
     body: JSON.stringify({ requirements, change }),
   });
+}
+
+// ---- Phase 1 Round 3 backend integrations ----
+const TRIGGER_TO_BACKEND = {
+  analyze: "initial",
+  reply: "client_reply",
+  edit: "manual_edit",
+  initial: "initial",
+  client_reply: "client_reply",
+  clarification: "clarification",
+  manual_edit: "manual_edit",
+  restore: "restore",
+};
+
+const VALID_REQ_LABELS = new Set(["confirmed", "unclear", "missing", "excluded"]);
+
+export function toBackendHistorySnapshot(localSnapshot) {
+  const s = localSnapshot || {};
+  const messages = Array.isArray(s.messages)
+    ? s.messages
+        .filter((m) => m && typeof m.text === "string")
+        .slice(0, 50)
+        .map((m, idx) => ({
+          id: String(m.id || `m${idx + 1}`).slice(0, 64),
+          role: String(m.role || "client").slice(0, 32),
+          text: String(m.text).slice(0, 5000),
+        }))
+    : [];
+
+  const rawReqs = Array.isArray(s.requirements) ? s.requirements : [];
+  const requirements = rawReqs
+    .filter((r) => r && r.topic)
+    .slice(0, 100)
+    .map((r) => {
+      const label = VALID_REQ_LABELS.has(r.label) ? r.label : "unclear";
+      return {
+        key: r.key ? String(r.key).slice(0, 128) : null,
+        topic: String(r.topic).slice(0, 64),
+        label,
+        value: String(r.value ?? r.quote ?? r.text ?? "").slice(0, 1000),
+        text: String(r.text ?? r.value ?? r.quote ?? "").slice(0, 1000),
+        quote: r.quote != null ? String(r.quote).slice(0, 1000) : null,
+        source_message: r.source_message ? String(r.source_message).slice(0, 64) : null,
+        start: Number.isInteger(r.start) && r.start >= 0 ? r.start : null,
+        end: Number.isInteger(r.end) && r.end >= 0 ? r.end : null,
+        user_edited: Boolean(r.user_edited || r.edited),
+      };
+    });
+
+  return {
+    version_id: String(s.version_id || `v${s.number || 1}`).slice(0, 64),
+    number: Number.isInteger(s.number) && s.number >= 1 ? s.number : 1,
+    created_at: String(s.created_at || "").slice(0, 64),
+    trigger: TRIGGER_TO_BACKEND[s.trigger] || "initial",
+    status: s.status === "approved" ? "approved" : "draft",
+    approved_at: s.approved_at ? String(s.approved_at).slice(0, 64) : null,
+    messages,
+    requirements,
+    resolutions: Array.isArray(s.resolutions) ? s.resolutions.slice(0, 100) : [],
+    brief: s.brief && typeof s.brief === "object" ? s.brief : {},
+  };
+}
+
+export async function checkReadiness({
+  claims = [],
+  excluded = [],
+  missing = [],
+  questions = [],
+  changes = [],
+  snapshot_status = "draft",
+  blocking_keys = [],
+  requirements = [],
+} = {}) {
+  const data = await apiFetch("/readiness", {
+    method: "POST",
+    body: JSON.stringify({
+      claims,
+      excluded,
+      missing,
+      questions,
+      changes,
+      snapshot_status: snapshot_status === "approved" ? "approved" : "draft",
+      blocking_keys,
+      requirements,
+    }),
+  });
+  if (!data || typeof data.stage !== "string" || typeof data.can_approve !== "boolean") {
+    throw new Error("Readiness endpoint returned an unexpected response.");
+  }
+  return data;
+}
+
+export async function parseIntakeTranscript({ raw_text, filename = null } = {}) {
+  if (typeof raw_text !== "string" || !raw_text.trim()) {
+    throw new Error("Paste a conversation or transcript before parsing.");
+  }
+  if (raw_text.length > 12000) {
+    throw new Error("Transcript must be 12,000 characters or fewer.");
+  }
+  const data = await apiFetch("/intake/parse", {
+    method: "POST",
+    body: JSON.stringify({ raw_text, filename: filename || null }),
+  });
+  if (!data || !Array.isArray(data.messages) || typeof data.combined_text !== "string") {
+    throw new Error("Transcript parser returned an unexpected response.");
+  }
+  return data;
+}
+
+export async function previewImpactSandbox({
+  claims = [],
+  excluded = [],
+  action = "add",
+  topic,
+  value,
+  baseline_status = "draft",
+  request_type = null,
+} = {}) {
+  if (!topic || !String(value || "").trim()) {
+    throw new Error("Choose a topic and enter a hypothetical requirement value.");
+  }
+  const data = await apiFetch("/impact/sandbox", {
+    method: "POST",
+    body: JSON.stringify({
+      claims,
+      excluded,
+      action,
+      topic,
+      value: String(value).trim().slice(0, 200),
+      baseline_status: baseline_status === "approved" ? "approved" : "draft",
+      request_type: request_type || null,
+    }),
+  });
+  if (!data || data.hypothetical !== true || data.mutates_snapshot !== false) {
+    throw new Error("Impact sandbox returned an unexpected response.");
+  }
+  return data;
+}
+
+export async function generateChangePacket({
+  before,
+  after,
+  proposed_cost = null,
+  proposed_time = null,
+  reviewer_decision = "pending",
+} = {}) {
+  if (!before || !after) {
+    throw new Error("Select two versions to generate a change packet.");
+  }
+  const data = await apiFetch("/history/change-packet", {
+    method: "POST",
+    body: JSON.stringify({
+      before: toBackendHistorySnapshot(before),
+      after: toBackendHistorySnapshot(after),
+      proposed_cost: proposed_cost?.trim() || null,
+      proposed_time: proposed_time?.trim() || null,
+      reviewer_decision,
+    }),
+  });
+  if (!data || typeof data.markdown !== "string") {
+    throw new Error("Change packet endpoint returned an unexpected response.");
+  }
+  return data;
+}
+
+export async function generateDecisionReceipt({ after, before = null } = {}) {
+  if (!after) {
+    throw new Error("Select a version to generate a decision receipt.");
+  }
+  const data = await apiFetch("/history/receipt", {
+    method: "POST",
+    body: JSON.stringify({
+      after: toBackendHistorySnapshot(after),
+      before: before ? toBackendHistorySnapshot(before) : null,
+    }),
+  });
+  if (!data || !Array.isArray(data.receipts) || typeof data.provenance_notice !== "string") {
+    throw new Error("Decision receipt endpoint returned an unexpected response.");
+  }
+  return data;
 }

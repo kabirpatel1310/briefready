@@ -22,6 +22,23 @@ import BriefOutput from "./components/BriefOutput";
 import VersionTimeline from "./components/VersionTimeline";
 import DependencySection from "./components/DependencySection";
 import ProjectSidebar from "./components/ProjectSidebar";
+import ReadinessPanel from "./components/ReadinessPanel";
+import DecisionReceiptPanel from "./components/DecisionReceiptPanel";
+import DecisionLedgerPanel from "./components/DecisionLedgerPanel";
+import ResponsibilitiesPanel from "./components/ResponsibilitiesPanel";
+import {
+  clearLedgerEvents,
+  deleteLedgerForProject,
+  listLedgerEvents,
+  recordLedgerEvent,
+} from "./history/ledger.js";
+import {
+  addResponsibility,
+  deleteResponsibilitiesForProject,
+  deleteResponsibility,
+  listResponsibilities,
+  updateResponsibilityStatus,
+} from "./history/responsibilities.js";
 import { buildSnapshot } from "./history/buildSnapshot.js";
 import { resolveBrief } from "./history/diff.js";
 import {
@@ -37,6 +54,8 @@ import {
   setSidebarOpen,
 } from "./history/store.js";
 import { deleteSharesForProject } from "./shares/store.js";
+import { deleteShareMetaForProject } from "./api";
+import { deleteProposalsForProject } from "./history/proposals.js";
 import mockData from "./mock/exampleResponse.json";
 import {
   buildCombinedText,
@@ -131,6 +150,9 @@ export default function App() {
   const [activeProjectId, setActiveProjectIdState] = useState(getActiveProjectId);
   const [sidebarOpen, setSidebarOpenState] = useState(getSidebarOpen);
   const [versions, setVersions] = useState(() => listSnapshots(getActiveProjectId()));
+  const [ledgerEvents, setLedgerEvents] = useState(() => listLedgerEvents(getActiveProjectId()));
+  const [responsibilities, setResponsibilities] = useState(() => listResponsibilities(getActiveProjectId()));
+  const [readinessState, setReadinessState] = useState(null);
   const [historyError, setHistoryError] = useState("");
   const versionRef = useRef(null);
 
@@ -164,6 +186,9 @@ export default function App() {
     setActiveProjectIdState(projectId);
     const projectVersions = listSnapshots(projectId);
     setVersions(projectVersions);
+    setLedgerEvents(listLedgerEvents(projectId));
+    setResponsibilities(listResponsibilities(projectId));
+    setReadinessState(null);
     setHistoryError("");
     setStepBError("");
     setError("");
@@ -248,6 +273,10 @@ export default function App() {
 
   function handleDeleteProject(projectId) {
     deleteSharesForProject(projectId);
+    deleteShareMetaForProject(projectId);
+    deleteLedgerForProject(projectId);
+    deleteResponsibilitiesForProject(projectId);
+    deleteProposalsForProject(projectId);
     const nextActiveId = deleteProject(projectId);
     setProjects(listProjects());
     loadProjectIntoWorkspace(nextActiveId);
@@ -278,13 +307,23 @@ export default function App() {
     }
     setBrief(resolveBrief(earlier, later, picks));
     setApproved(true);
+    const res = recordLedgerEvent(activeProjectId, {
+      type: "version_approved",
+      summary: `Approved v${later.number} after comparing with v${earlier.number}`,
+      version_id: later.version_id,
+      version_number: later.number,
+      dedupe_key: `approve:${later.version_id}`,
+    });
+    if (res.ok && res.events) setLedgerEvents(res.events);
     return "Approved. Your choices are now in the brief.";
   }
 
   function handleClearHistory() {
     if (!clearSnapshots(activeProjectId)) return setHistoryError("Could not clear history.");
+    clearLedgerEvents(activeProjectId);
     versionRef.current = null;
     setVersions([]);
+    setLedgerEvents([]);
     setHistoryError("");
   }
 
@@ -461,7 +500,21 @@ export default function App() {
       setBriefUpdatedNotice("");
       setAddToBriefResetKey((n) => n + 1);
 
+      const claimCount = (data.claims ?? []).length + (data.excluded ?? []).length;
+      const ev1 = recordLedgerEvent(activeProjectId, {
+        type: "requirement_extracted",
+        summary: `Extracted ${claimCount} requirement${claimCount === 1 ? "" : "s"} (${data.mode || "analysis"})`,
+        dedupe_key: `extract:${activeProjectId}:${textToRun.length}:${claimCount}`,
+      });
+      if (ev1.ok && ev1.events) setLedgerEvents(ev1.events);
+
       if (openQuestions.length > 0) {
+        const evQ = recordLedgerEvent(activeProjectId, {
+          type: "clarification_requested",
+          summary: `Asked ${openQuestions.length} clarification question${openQuestions.length === 1 ? "" : "s"}`,
+          dedupe_key: `clarify_req:${activeProjectId}:${textToRun.length}:${openQuestions.length}`,
+        });
+        if (evQ.ok && evQ.events) setLedgerEvents(evQ.events);
         setAnalysis(null);
         setBrief(null);
         setQuestions(openQuestions);
@@ -548,6 +601,16 @@ export default function App() {
       setSourceText(combinedText);
       setApproved(false);
 
+      const answeredCount = Object.values(questionAnswers || {}).filter((v) =>
+        Array.isArray(v) ? v.length > 0 : String(v || "").trim().length > 0
+      ).length;
+      const evAns = recordLedgerEvent(activeProjectId, {
+        type: "clarification_answered",
+        summary: `Submitted ${answeredCount} clarification answer${answeredCount === 1 ? "" : "s"}`,
+        dedupe_key: `clarify_ans:${activeProjectId}:${combinedText.length}:${answeredCount}`,
+      });
+      if (evAns.ok && evAns.events) setLedgerEvents(evAns.events);
+
       setBriefUpdatedNotice("");
       setAddToBriefResetKey((n) => n + 1);
       setFlowStage("analysis");
@@ -626,6 +689,16 @@ export default function App() {
     setQuestions(buildOpenTopicQuestions(data).questions);
     setSourceText(nextSourceText);
 
+    const evConf = recordLedgerEvent(activeProjectId, {
+      type: "conflict_resolved",
+      summary: `Resolved ${resolution.topic} conflict`,
+      topic: resolution.topic,
+      new_value: resolution.quote,
+      quote: resolution.quote,
+      dedupe_key: `conflict_res:${activeProjectId}:${resolution.topic}:${resolution.quote}`,
+    });
+    if (evConf.ok && evConf.events) setLedgerEvents(evConf.events);
+
     setApproved(false);
     setBriefUpdatedNotice(wasApproved ? "Brief updated. Review and approve again." : "");
   }
@@ -646,6 +719,16 @@ export default function App() {
     setApproved(next);
     if (next) {
       setBriefUpdatedNotice("");
+      const vNum = versionRef.current?.number ?? versions.at(-1)?.number ?? 1;
+      const vId = versionRef.current?.version_id ?? `v${vNum}`;
+      const res = recordLedgerEvent(activeProjectId, {
+        type: "version_approved",
+        summary: `Approved brief v${vNum}`,
+        version_id: vId,
+        version_number: vNum,
+        dedupe_key: `approve:${vId}`,
+      });
+      if (res.ok && res.events) setLedgerEvents(res.events);
     }
   }
 
@@ -818,7 +901,87 @@ export default function App() {
         )}
 
         {flowStage !== "idle" && initialAnalysis && (
-          <DependencySection analysis={flowStage === "analysis" ? analysis : initialAnalysis} />
+          <DependencySection
+            analysis={flowStage === "analysis" ? analysis : initialAnalysis}
+            approved={effectiveApproved}
+            currentVersionId={versionRef.current?.version_id ?? versions.at(-1)?.version_id ?? null}
+            currentVersionNumber={currentVersionNumber}
+            onProposalCreated={(prop) => {
+              const res = recordLedgerEvent(activeProjectId, {
+                type: "scope_change_proposed",
+                summary: `Proposed ${prop.action.replace(/_/g, " ")} ${prop.topic}: ${prop.value}`,
+                topic: prop.topic,
+                new_value: prop.value,
+                version_id: prop.base_version_id,
+                version_number: prop.base_version_number,
+                dedupe_key: `prop_create:${prop.proposal_id}`,
+              });
+              if (res.ok && res.events) setLedgerEvents(res.events);
+            }}
+            onRejectProposal={(prop) => {
+              const res = recordLedgerEvent(activeProjectId, {
+                type: "scope_change_rejected",
+                summary: `Rejected proposal to ${prop.action.replace(/_/g, " ")} ${prop.topic}: ${prop.value}`,
+                topic: prop.topic,
+                new_value: prop.value,
+                version_id: prop.base_version_id,
+                version_number: prop.base_version_number,
+                dedupe_key: `prop_reject:${prop.proposal_id}`,
+              });
+              if (res.ok && res.events) setLedgerEvents(res.events);
+            }}
+            onAcceptProposal={(prop) => {
+              if (!brief) return false;
+              const topicNorm = prop.topic.trim().toLowerCase().replace(/\s+/g, "_");
+              const nextValue =
+                prop.action === "remove"
+                  ? "To be confirmed"
+                  : prop.action === "toggle_optional"
+                    ? `${prop.value} (optional)`
+                    : prop.value;
+              setBrief((prev) => {
+                if (!prev) return prev;
+                const idx = prev.fields.findIndex(
+                  (f) => f.name.trim().toLowerCase().replace(/\s+/g, "_") === topicNorm
+                );
+                if (idx === -1) {
+                  return {
+                    ...prev,
+                    fields: [
+                      ...prev.fields,
+                      {
+                        name: prop.topic.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+                        value: nextValue,
+                        originalValue: "",
+                        originalStatus: "missing",
+                        originalQuote: null,
+                        status: "manual",
+                        quote: null,
+                        edited: true,
+                      },
+                    ],
+                  };
+                }
+                return {
+                  ...prev,
+                  fields: prev.fields.map((f, i) => (i === idx ? withFieldEdit(f, nextValue) : f)),
+                };
+              });
+              setApproved(false);
+              setBriefUpdatedNotice("Accepted scope change applied as a new draft. Review and approve when ready.");
+              const res = recordLedgerEvent(activeProjectId, {
+                type: "scope_change_accepted",
+                summary: `Accepted proposal to ${prop.action.replace(/_/g, " ")} ${prop.topic}: ${prop.value}`,
+                topic: prop.topic,
+                new_value: nextValue,
+                version_id: prop.base_version_id,
+                version_number: prop.base_version_number,
+                dedupe_key: `prop_accept:${prop.proposal_id}`,
+              });
+              if (res.ok && res.events) setLedgerEvents(res.events);
+              return true;
+            }}
+          />
         )}
 
         <VersionTimeline
@@ -832,6 +995,54 @@ export default function App() {
         {/* Steps C & D — Analysis tabs + Conflicts -> Project brief + Add more -> Export */}
         {showWorkspace && (
           <div className="space-y-6 pb-10">
+            <ReadinessPanel
+              analysis={analysis}
+              questions={questions}
+              changes={changes}
+              approved={effectiveApproved}
+              onReadinessChange={setReadinessState}
+            />
+            <DecisionLedgerPanel
+              analysis={analysis}
+              brief={brief}
+              questions={questions}
+              versions={versions}
+              events={ledgerEvents}
+              readiness={readinessState}
+            />
+            <ResponsibilitiesPanel
+              items={responsibilities}
+              onAdd={(entry) => {
+                const res = addResponsibility(activeProjectId, entry);
+                if (res.ok) {
+                  setResponsibilities(res.items);
+                  const ev = recordLedgerEvent(activeProjectId, {
+                    type: "responsibility_assigned",
+                    summary: `Assigned (${entry.assigned_to}): ${entry.description}`,
+                    dedupe_key: `resp_add:${res.item.responsibility_id}`,
+                  });
+                  if (ev.ok && ev.events) setLedgerEvents(ev.events);
+                }
+              }}
+              onStatusChange={(id, status) => {
+                const res = updateResponsibilityStatus(activeProjectId, id, status);
+                if (res.ok) {
+                  setResponsibilities(res.items);
+                  if (status === "completed") {
+                    const item = res.items.find((r) => r.responsibility_id === id);
+                    const ev = recordLedgerEvent(activeProjectId, {
+                      type: "responsibility_completed",
+                      summary: `Marked completed: ${item?.description || id}`,
+                      dedupe_key: `resp_done:${id}`,
+                    });
+                    if (ev.ok && ev.events) setLedgerEvents(ev.events);
+                  }
+                }
+              }}
+              onDelete={(id) => {
+                setResponsibilities(deleteResponsibility(activeProjectId, id));
+              }}
+            />
             <ReviewPanel
               sourceText={sourceText || originalTextAtAnalyze || requestText}
               analysis={analysis}
@@ -878,6 +1089,22 @@ export default function App() {
                 versionNumber={currentVersionNumber}
                 versions={versions}
                 originalText={sourceText || originalTextAtAnalyze || requestText}
+                responsibilities={responsibilities}
+              />
+              <DecisionReceiptPanel
+                currentVersion={versions.at(-1) ?? null}
+                previousVersion={versions.length >= 2 ? versions.at(-2) : null}
+                onReceiptGenerated={(receipt) => {
+                  const res = recordLedgerEvent(activeProjectId, {
+                    type: "receipt_generated",
+                    summary: `Generated decision receipt for v${receipt.version_number} (${receipt.status})`,
+                    version_id: receipt.version_id,
+                    version_number: receipt.version_number,
+                    receipt_ref: `${receipt.version_id}:${receipt.generated_at}`,
+                    dedupe_key: `receipt:${receipt.version_id}:${receipt.generated_at}`,
+                  });
+                  if (res.ok && res.events) setLedgerEvents(res.events);
+                }}
               />
               <div className="print-output print-only-container relative">
                 {!effectiveApproved && (

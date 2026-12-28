@@ -201,7 +201,7 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                 candidates.append(
                     {
                         "topic": "deliverable",
-                        "label": "unclear" if (hedged or "something like" in clause.lower()) else "confirmed",
+                        "label": "excluded" if negated else ("unclear" if (hedged or "something like" in clause.lower()) else "confirmed"),
                         "text": desc,
                         "quote": m.group(0),
                         "reason": "Detected deliverable keyword (rules mode)",

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Minus, Plus, RefreshCw, X } from "lucide-react";
 import { diffSnapshots } from "../history/diff.js";
 import ConflictResolver from "./ConflictResolver";
+import ChangePacketPanel from "./ChangePacketPanel";
 
 const CHANGE_META = {
   added: {
@@ -228,6 +229,7 @@ export default function VersionCompare({ earlier, later, onClose, onApprove, onA
             onApply={onApplyChoices ? (picks) => onApplyChoices(earlier, later, picks) : null}
             onApprove={(picks) => onApprove(earlier, later, picks)}
           />
+          <ChangePacketPanel earlier={earlier} later={later} />
         </>
       )}
 

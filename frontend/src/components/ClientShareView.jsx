@@ -25,6 +25,9 @@ export default function ClientShareView({ hash }) {
   const token = hash.replace(/^#\/s\//, "").split("?")[0].trim();
   const [share, setShare] = useState(undefined);
   const [responseError, setResponseError] = useState("");
+  const [reviewerName, setReviewerName] = useState("");
+  const [feedbackText, setFeedbackText] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const countedRef = useRef(false);
 
   useEffect(() => {
@@ -44,12 +47,22 @@ export default function ClientShareView({ hash }) {
   }, [token]);
 
   async function handleRespond(response) {
+    if (submitting) return;
+    setSubmitting(true);
     setResponseError("");
     try {
-      const updated = await respondToShare(token, response);
+      const comments = feedbackText.trim()
+        ? [{ item: "General feedback", text: feedbackText.trim() }]
+        : [];
+      const updated = await respondToShare(token, response, {
+        name: reviewerName,
+        comments,
+      });
       setShare(updated);
     } catch (err) {
       setResponseError(err?.message || "Could not record your response.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -260,31 +273,58 @@ export default function ClientShareView({ hash }) {
         </div>
 
         {/* Client response bar */}
-        <div className="no-print relative z-10 mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5">
-          <p className="text-xs text-slate-600">
-            {share.client_response === "approved"
-              ? "You approved this brief."
-              : share.client_response === "changes_requested"
-                ? "You requested changes to this brief."
-                : "Ready to respond to this brief?"}
+        <div className="no-print relative z-10 mt-8 space-y-3 border-t border-slate-200 pt-5">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input
+              type="text"
+              aria-label="Your name (optional, self-reported)"
+              placeholder="Your name (optional, unverified)"
+              maxLength={80}
+              value={reviewerName}
+              onChange={(e) => setReviewerName(e.target.value)}
+              className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 focus:border-[#0876ed] focus:outline-none"
+            />
+            <input
+              type="text"
+              aria-label="Optional feedback or requested changes"
+              placeholder="Optional feedback or note for the freelancer"
+              maxLength={500}
+              value={feedbackText}
+              onChange={(e) => setFeedbackText(e.target.value)}
+              className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 focus:border-[#0876ed] focus:outline-none"
+            />
+          </div>
+          <p className="text-[11px] text-slate-500">
+            Responses are recorded as a share-link reviewer action for v{share.version_number} — not identity-verified or a legal e-signature.
           </p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => handleRespond("changes_requested")}
-              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border border-amber-400 bg-amber-50 px-4 text-xs font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed]"
-            >
-              <MessageSquareWarning className="h-3.5 w-3.5" aria-hidden="true" />
-              Request changes
-            </button>
-            <button
-              type="button"
-              onClick={() => handleRespond("approved")}
-              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full bg-emerald-700 px-4 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed]"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Approve brief
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs font-medium text-slate-700">
+              {share.client_response === "approved"
+                ? "Response recorded: Approved this version."
+                : share.client_response === "changes_requested"
+                  ? "Response recorded: Changes requested."
+                  : "Ready to respond to this brief?"}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => handleRespond("changes_requested")}
+                className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border border-amber-400 bg-amber-50 px-4 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed]"
+              >
+                <MessageSquareWarning className="h-3.5 w-3.5" aria-hidden="true" />
+                {submitting ? "Submitting…" : "Request changes"}
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => handleRespond("approved")}
+                className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full bg-emerald-700 px-4 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed]"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {submitting ? "Submitting…" : "Approve brief"}
+              </button>
+            </div>
           </div>
           {responseError && <p role="alert" className="w-full text-xs font-semibold text-red-700">{responseError}</p>}
         </div>

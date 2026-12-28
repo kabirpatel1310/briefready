@@ -7,8 +7,34 @@ import { validAnalysis } from "../src/utils/analysisValidation.js";
 import { diffSnapshots, resolveBrief } from "../src/history/diff.js";
 import { listSnapshots, saveSnapshot, createProject, clearSnapshots } from "../src/history/store.js";
 import { buildSnapshot } from "../src/history/buildSnapshot.js";
+import {
+  buildLedgerEntries,
+  clearLedgerEvents,
+  listLedgerEvents,
+  makeRequirementId,
+  recordLedgerEvent,
+} from "../src/history/ledger.js";
 import { buildFilteredPayload } from "../src/shares/store.js";
-import { buildVersionedHtml, buildVersionedJson, buildVersionedMarkdown } from "../src/utils/exportFormats.js";
+import {
+  buildVersionedHtml,
+  buildVersionedJson,
+  buildVersionedMarkdown,
+  safeExportFilename,
+} from "../src/utils/exportFormats.js";
+import {
+  PROJECT_TEMPLATES,
+  buildTemplatePromptSnippet,
+  getProjectTemplate,
+} from "../src/data/projectTemplates.js";
+import { inspectGraphIntegrity } from "../src/utils/graphChecks.js";
+import {
+  addResponsibility,
+  deleteResponsibility,
+  listResponsibilities,
+  updateResponsibilityStatus,
+} from "../src/history/responsibilities.js";
+import { listProposals, saveProposals } from "../src/history/proposals.js";
+import { deleteShareMetaForProject } from "../src/api.js";
 import { readFileSync } from "node:fs";
 const source = "Site for our bakery. Budget ₹20,000. No online payments.";
 const analysis = {
@@ -276,4 +302,235 @@ test("approving unchanged draft updates in place; editing after approval creates
   assert.equal(all[1].status, "draft");
   assert.equal(all[1].brief.fields[0].value, "₹35,000");
   clearSnapshots(project.project_id);
+});
+
+test("diffSnapshots treats 3-page and 3 pages as equivalent and flags reversed exclusions as conflict",()=>{
+  const v1 = {
+    version_id: "v1", number: 1, status: "draft",
+    messages: [{ id: "m1", role: "client", text: "3-page site. No payments." }],
+    brief: {
+      fields: [{ name: "Pages", value: "3-page", status: "confirmed", quote: "3-page" }],
+      checklist: [],
+      exclusions: [{ topic: "payments", text: "No payments", quote: "No payments" }],
+    },
+  };
+  const v2 = {
+    version_id: "v2", number: 2, status: "draft",
+    messages: [{ id: "m1", role: "client", text: "3 pages site. Add payments." }],
+    brief: {
+      fields: [
+        { name: "Pages", value: "3 pages", status: "confirmed", quote: "3 pages" },
+        { name: "Payments", value: "Stripe", status: "confirmed", quote: "payments" },
+      ],
+      checklist: [],
+      exclusions: [],
+    },
+  };
+  const d = diffSnapshots(v1, v2);
+  assert.equal(d.rows.some((r) => r.field === "Pages"), false);
+  const payRow = d.rows.find((r) => r.field === "Payments");
+  assert.equal(payRow.change, "conflict");
+  assert.equal(payRow.note, "previously excluded");
+});
+
+test("Decision Ledger records deduplicated, project-isolated events and links blockers/evidence",()=>{
+  const data = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => (data.has(k) ? data.get(k) : null),
+      setItem: (k, v) => data.set(k, String(v)),
+      removeItem: (k) => data.delete(k),
+    },
+  };
+  assert.deepEqual(listLedgerEvents("legacy-proj"), []);
+  const r1 = recordLedgerEvent("proj-a", {
+    type: "version_approved",
+    summary: "Approved v1",
+    topic: "budget",
+    version_number: 1,
+    dedupe_key: "approve:v1",
+  });
+  assert.equal(r1.ok, true);
+  const rDup = recordLedgerEvent("proj-a", {
+    type: "version_approved",
+    summary: "Approved v1",
+    dedupe_key: "approve:v1",
+  });
+  assert.equal(rDup.duplicate, true);
+  assert.equal(listLedgerEvents("proj-a").length, 1);
+  assert.equal(listLedgerEvents("proj-b").length, 0);
+
+  const idA = makeRequirementId("budget", "₹20,000");
+  assert.equal(idA, makeRequirementId("Budget", "₹20,000"));
+
+  const entries = buildLedgerEntries({
+    analysis: {
+      claims: [{ topic: "budget", label: "confirmed", quote: "₹20,000", start: 10, end: 17 }],
+      excluded: [],
+    },
+    brief: {
+      fields: [{ name: "Budget", value: "₹20,000", status: "confirmed", quote: "₹20,000", edited: false }],
+    },
+    questions: [{ topic: "budget", text: "Is GST included?" }],
+    versions: [{ number: 1, status: "approved" }],
+    events: listLedgerEvents("proj-a"),
+    readiness: { blockers: [{ id: "b1", linked_topic: "budget", title: "Confirm GST", next_action: "Ask client" }] },
+  });
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].requirement_id, idA);
+  assert.equal(entries[0].questions.length, 1);
+  assert.equal(entries[0].blockers.length, 1);
+  assert.equal(entries[0].events.length, 1);
+  clearLedgerEvents("proj-a");
+});
+
+test("inspectGraphIntegrity detects cycles, dangling edges, and duplicates without mutating inputs",()=>{
+  const nodes = [{ id: "a" }, { id: "b" }];
+  const edges = [
+    { from: "a", to: "b", relation: "blocks" },
+    { from: "b", to: "a", relation: "blocks" },
+    { from: "a", to: "b", relation: "blocks" },
+    { from: "a", to: "missing", relation: "requires" },
+  ];
+  const res = inspectGraphIntegrity(nodes, edges);
+  assert.equal(res.hasCycle, true);
+  assert.deepEqual(res.cycleNodes.sort(), ["a", "b"]);
+  assert.equal(res.duplicateEdges, 1);
+  assert.equal(res.danglingEdges.length, 1);
+});
+
+test("responsibilities and proposals stay isolated per project",()=>{
+  const data = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => (data.has(k) ? data.get(k) : null),
+      setItem: (k, v) => data.set(k, String(v)),
+      removeItem: (k) => data.delete(k),
+    },
+  };
+  const added = addResponsibility("p1", { description: "Provide logo", assigned_to: "client", due_date: "2027-01-10" });
+  assert.equal(added.ok, true);
+  assert.equal(listResponsibilities("p1").length, 1);
+  assert.equal(listResponsibilities("p2").length, 0);
+  const updated = updateResponsibilityStatus("p1", added.item.responsibility_id, "completed");
+  assert.equal(updated.ok, true);
+  assert.equal(listResponsibilities("p1")[0].status, "completed");
+  deleteResponsibility("p1", added.item.responsibility_id);
+  assert.equal(listResponsibilities("p1").length, 0);
+
+  assert.equal(saveProposals("p1", [{ proposal_id: "prop-1", status: "proposed" }]), true);
+  assert.equal(listProposals("p1").length, 1);
+  assert.equal(listProposals("p2").length, 0);
+});
+
+test("deleteShareMetaForProject removes only deleted project tokens and preserves others",()=>{
+  const data = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => (data.has(k) ? data.get(k) : null),
+      setItem: (k, v) => data.set(k, String(v)),
+      removeItem: (k) => data.delete(k),
+    },
+  };
+  data.set(
+    "briefready.shareMeta.v1",
+    JSON.stringify([
+      { share_id: "s1", project_id: "p1", manage_token: "tok-1" },
+      { share_id: "s2", project_id: "p2", manage_token: "tok-2" },
+    ])
+  );
+  deleteShareMetaForProject("p1");
+  const remaining = JSON.parse(data.get("briefready.shareMeta.v1"));
+  assert.equal(remaining.length, 1);
+  assert.equal(remaining[0].share_id, "s2");
+});
+
+test("phase 7: all 7 project-type templates exist and insert optional prompts only", () => {
+  const expectedIds = [
+    "website",
+    "ecommerce",
+    "mobile_app",
+    "saas",
+    "ai_app",
+    "automation",
+    "general",
+  ];
+  assert.equal(PROJECT_TEMPLATES.length, 7);
+  for (const id of expectedIds) {
+    const tpl = getProjectTemplate(id);
+    assert.ok(tpl, `missing template ${id}`);
+    assert.ok(tpl.groups.length >= 1, `template ${id} must have prompt groups`);
+    for (const g of tpl.groups) {
+      assert.ok(g.prompts.length >= 1);
+      for (const p of g.prompts) {
+        const snippet = buildTemplatePromptSnippet(tpl, p);
+        assert.match(snippet, /\[Question to confirm/);
+      }
+    }
+  }
+});
+
+test("phase 7: exports respect client_ready vs internal visibility, responsibilities, escaping, and safe filenames", () => {
+  const snap = {
+    title: "Bakery <Site> & App",
+    fields: [
+      { name: "Deliverable", value: "3-page site", status: "confirmed", quote: "3-page site", edited: false },
+    ],
+    checklist: [{ item: "3-page site", status: "confirmed" }],
+    manual_checklist: [],
+    exclusions: [{ text: "No blog", quote: "internal quote about blog" }],
+    questions: [{ text: "Launch date?", why: "Internal risk rationale", priority: 1 }],
+    manage_token: "SHOULD_NEVER_EXPORT",
+  };
+  const responsibilities = [
+    { description: "Send logo files", assigned_to: "client", status: "pending" },
+  ];
+
+  const clientJson = JSON.parse(
+    buildVersionedJson(snap, {
+      versionNumber: 2,
+      approved: true,
+      visibility: "client_ready",
+      includeResponsibilities: true,
+      responsibilities,
+    })
+  );
+  assert.equal(clientJson.visibility, "client_ready");
+  assert.equal(clientJson.brief.exclusions[0].quote, null);
+  assert.equal(clientJson.brief.questions[0].why, "");
+  assert.equal(clientJson.brief.manage_token, undefined);
+  assert.equal(clientJson.responsibilities.length, 1);
+
+  const internalMd = buildVersionedMarkdown(snap, {
+    versionNumber: 2,
+    approved: false,
+    visibility: "internal",
+    includeResponsibilities: false,
+    responsibilities,
+  });
+  assert.match(internalMd, /Internal/);
+  assert.match(internalMd, /Internal risk rationale/);
+  assert.doesNotMatch(internalMd, /## Responsibilities/);
+  assert.doesNotMatch(internalMd, /SHOULD_NEVER_EXPORT/);
+
+  const html = buildVersionedHtml(snap, {
+    versionNumber: 2,
+    approved: false,
+    visibility: "client_ready",
+    includeResponsibilities: true,
+    responsibilities,
+  });
+  assert.match(html, /Bakery &lt;Site&gt; &amp; App/);
+  assert.match(html, /Client-ready/);
+  assert.match(html, /Send logo files/);
+  assert.doesNotMatch(html, /SHOULD_NEVER_EXPORT/);
+
+  assert.equal(
+    safeExportFilename("Bakery <Site> & App", 3, false, "md"),
+    "briefready-bakery-site-app-v3-DRAFT.md"
+  );
+  assert.equal(
+    safeExportFilename("Bakery Site", 3, true, "html"),
+    "briefready-bakery-site-v3.html"
+  );
 });
