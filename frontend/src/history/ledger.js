@@ -110,6 +110,11 @@ export function buildLedgerEntries({
   const blockers = readiness?.blockers ?? [];
   const edges = analysis?.dependency_graph?.edges ?? [];
   const nodes = analysis?.dependency_graph?.nodes ?? [];
+  const coverageByTopic = new Map(
+    (Array.isArray(analysis?.requirement_coverage) ? analysis.requirement_coverage : [])
+      .filter((c) => c?.topic)
+      .map((c) => [norm(c.topic).replace(/\s+/g, "_"), c])
+  );
   const latestVersion = versions.at(-1) ?? null;
 
   const byId = new Map();
@@ -141,6 +146,7 @@ export function buildLedgerEntries({
       user_edited: isEdited,
       version_number: latestVersion?.number ?? null,
       version_status: latestVersion?.status ?? "draft",
+      coverage_status: coverageByTopic.get(topic)?.status ?? null,
       questions: linkedQuestions,
       blockers: linkedBlockers,
       dependencies: linkedEdges,
@@ -167,6 +173,7 @@ export function buildLedgerEntries({
       user_edited: Boolean(f.edited),
       version_number: latestVersion?.number ?? null,
       version_status: latestVersion?.status ?? "draft",
+      coverage_status: coverageByTopic.get(topic)?.status ?? null,
       questions: questions.filter((q) => norm(q.topic).replace(/\s+/g, "_") === topic),
       blockers: blockers.filter((b) => norm(b.linked_topic).replace(/\s+/g, "_") === topic),
       dependencies: [],

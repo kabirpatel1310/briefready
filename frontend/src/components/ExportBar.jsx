@@ -40,6 +40,10 @@ export default function ExportBar({
   versions = [],
   originalText = "",
   responsibilities = [],
+  visibility: controlledVisibility,
+  onVisibilityChange,
+  includeResponsibilities: controlledIncludeResp,
+  onIncludeResponsibilitiesChange,
 }) {
   const [copiedMd, setCopiedMd] = useState(false);
   const [legacyShareUrl, setLegacyShareUrl] = useState("");
@@ -48,8 +52,13 @@ export default function ExportBar({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [replacesShare, setReplacesShare] = useState(null);
   const [shares, setShares] = useState([]);
-  const [visibility, setVisibility] = useState("client_ready");
-  const [includeResponsibilities, setIncludeResponsibilities] = useState(true);
+  const [localVisibility, setLocalVisibility] = useState("client_ready");
+  const [localIncludeResp, setLocalIncludeResp] = useState(true);
+
+  const visibility = controlledVisibility ?? localVisibility;
+  const setVisibility = onVisibilityChange ?? setLocalVisibility;
+  const includeResponsibilities = controlledIncludeResp ?? localIncludeResp;
+  const setIncludeResponsibilities = onIncludeResponsibilitiesChange ?? setLocalIncludeResp;
 
   const hasResponsibilities = Array.isArray(responsibilities) && responsibilities.length > 0;
   const meta = {

@@ -5,11 +5,33 @@ const topic = (name) => norm(name).replace(/\s+/g, "_");
 const present = (f) => Boolean(norm(f?.value)) && norm(f.value) !== "to be confirmed";
 const firm = (f) => f.status === "confirmed" || f.status === "manual";
 
+const WORD_NUMBERS = {
+  one: "1",
+  two: "2",
+  three: "3",
+  four: "4",
+  five: "5",
+  six: "6",
+  seven: "7",
+  eight: "8",
+  nine: "9",
+  ten: "10",
+  eleven: "11",
+  twelve: "12",
+  fourteen: "14",
+  fifteen: "15",
+  twenty: "20",
+  thirty: "30",
+};
+
 function semanticallyEqual(a, b) {
   const clean = (v) =>
     norm(v)
       .replace(/[-–—]+/g, " ")
       .replace(/\s+/g, " ")
+      .replace(/^(?:in|within|about|around|approx\.?|approximately)\s+/i, "")
+      .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|fifteen|twenty|thirty)\b/g, (w) => WORD_NUMBERS[w] || w)
+      .replace(/\s+style$/i, "")
       .replace(/(\d+)\s+([a-z]+)s\b/g, "$1 $2")
       .trim();
   return clean(a) === clean(b);
@@ -68,18 +90,56 @@ export function diffSnapshots(earlier, later) {
 
 // picks: { [field name]: { choice: "keep_earlier" | "use_newer" | "custom", value? } }
 export function resolveBrief(earlier, later, picks = {}) {
-  let { fields, checklist } = later.brief;
+  let fields = [...(later.brief?.fields ?? [])];
+  let checklist = [...(later.brief?.checklist ?? [])];
+  let exclusions = [...(later.brief?.exclusions ?? [])];
   const earlierFields = earlier.brief?.fields ?? [];
   const earlierChecklist = earlier.brief?.checklist ?? [];
+  const earlierExclusions = earlier.brief?.exclusions ?? [];
+
   for (const [name, pick] of Object.entries(picks)) {
-    const previous = earlierFields.find((f) => f.name === name);
-    if (pick?.choice === "keep_earlier" && previous) {
-      fields = fields.map((f) => (f.name === name ? { ...previous } : f));
-      const t = topic(name);
-      checklist = [...checklist.filter((c) => c.topic !== t), ...earlierChecklist.filter((c) => c.topic === t)];
+    const t = topic(name);
+    const keyLower = norm(name);
+    const previous = earlierFields.find((f) => norm(f.name) === keyLower);
+    const earlierMatchingExcl = earlierExclusions.filter((ex) => {
+      const exT = norm(ex?.topic ?? "");
+      const exTxt = norm(ex?.text ?? "");
+      return (exT && (exT === t || exT.replace(/_/g, " ") === keyLower)) || (exTxt && exTxt.includes(keyLower));
+    });
+
+    if (pick?.choice === "keep_earlier") {
+      if (previous) {
+        const idx = fields.findIndex((f) => norm(f.name) === keyLower);
+        if (idx >= 0) {
+          fields = fields.map((f, i) => (i === idx ? { ...previous } : f));
+        } else {
+          // Restore a removed field that is absent from later.brief.fields
+          fields = [...fields, { ...previous }];
+        }
+        checklist = [...checklist.filter((c) => norm(c.topic) !== t), ...earlierChecklist.filter((c) => norm(c.topic) === t)];
+      } else if (earlierMatchingExcl.length > 0) {
+        // Earlier version excluded this topic; remove newly added field & checklist and restore exclusion
+        fields = fields.filter((f) => norm(f.name) !== keyLower);
+        checklist = checklist.filter((c) => norm(c.topic) !== t);
+      }
+
+      if (earlierMatchingExcl.length > 0) {
+        const existingKeys = new Set(exclusions.map((e) => norm(e?.text)));
+        for (const ex of earlierMatchingExcl) {
+          if (!existingKeys.has(norm(ex?.text))) {
+            exclusions = [...exclusions, { ...ex }];
+            existingKeys.add(norm(ex?.text));
+          }
+        }
+      }
     } else if (pick?.choice === "custom" && pick.value?.trim()) {
-      fields = fields.map((f) => (f.name === name ? withFieldEdit(f, pick.value.trim()) : f));
+      const idx = fields.findIndex((f) => norm(f.name) === keyLower);
+      if (idx >= 0) {
+        fields = fields.map((f, i) => (i === idx ? withFieldEdit(f, pick.value.trim()) : f));
+      } else if (previous) {
+        fields = [...fields, withFieldEdit(previous, pick.value.trim())];
+      }
     }
   }
-  return { ...later.brief, fields, checklist };
+  return { ...later.brief, fields, checklist, exclusions };
 }

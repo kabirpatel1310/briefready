@@ -1,24 +1,46 @@
 import { useState } from "react";
-import { FileCheck2, ShieldAlert, X } from "lucide-react";
+import { AlertTriangle, FileCheck2, ShieldAlert, X } from "lucide-react";
 import { generateDecisionReceipt } from "../api";
 
-export default function DecisionReceiptPanel({ currentVersion, previousVersion = null, onReceiptGenerated }) {
+export default function DecisionReceiptPanel({
+  currentVersion,
+  previousVersion = null,
+  resolutions = [],
+  ledgerEvents = [],
+  onReceiptGenerated,
+}) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState(null);
 
   if (!currentVersion) return null;
 
+  const isStale = Boolean(
+    receipt &&
+      (receipt.version_id && currentVersion.version_id && receipt.version_id !== currentVersion.version_id ||
+        receipt.version_number !== currentVersion.number ||
+        receipt.status !== currentVersion.status)
+  );
+
   async function handleGenerate() {
     if (loading) return;
     setLoading(true);
     setError("");
     try {
+      const effectiveResolutions =
+        Array.isArray(resolutions) && resolutions.length > 0
+          ? resolutions
+          : currentVersion.resolutions ?? [];
       const data = await generateDecisionReceipt({
         after: currentVersion,
         before: previousVersion,
+        resolutions: effectiveResolutions,
+        ledger_events: ledgerEvents,
       });
-      setReceipt(data);
+      setReceipt({
+        ...data,
+        version_id: currentVersion.version_id || null,
+      });
       onReceiptGenerated?.(data);
     } catch (err) {
       setError(err?.message || "Could not generate decision receipt.");
@@ -33,6 +55,12 @@ export default function DecisionReceiptPanel({ currentVersion, previousVersion =
         <div className="flex items-center gap-2">
           <FileCheck2 className="h-4 w-4 text-[#2563EB]" aria-hidden="true" />
           <h3 className="text-sm font-bold text-[#0A0A0A]">Decision receipt (v{currentVersion.number})</h3>
+          {isStale && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+              <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+              Stale — status changed
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2">
           {receipt && (
@@ -52,7 +80,7 @@ export default function DecisionReceiptPanel({ currentVersion, previousVersion =
             onClick={handleGenerate}
             className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full bg-[#0A0A0A] px-3.5 text-xs font-semibold text-white hover:bg-[#191B23] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed]"
           >
-            {loading ? "Generating…" : receipt ? "Regenerate receipt" : "Generate decision receipt"}
+            {loading ? "Generating…" : isStale ? "Regenerate" : receipt ? "Regenerate receipt" : "Generate decision receipt"}
           </button>
         </div>
       </div>
@@ -63,7 +91,23 @@ export default function DecisionReceiptPanel({ currentVersion, previousVersion =
         </p>
       )}
 
-      {receipt && (
+      {receipt && isStale && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
+          <span>
+            This receipt was generated for <strong>v{receipt.version_number} ({receipt.status})</strong>. The current version is now <strong>v{currentVersion.number} ({currentVersion.status})</strong>. Regenerate to reflect the latest decision state.
+          </span>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handleGenerate}
+            className="cursor-pointer rounded-full bg-amber-900 px-3 py-1 text-[11px] font-semibold text-white hover:bg-amber-950"
+          >
+            Regenerate
+          </button>
+        </div>
+      )}
+
+      {receipt && !isStale && (
         <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full border border-slate-300 bg-slate-50 px-2.5 py-0.5 font-bold text-[#191B23]">
@@ -81,13 +125,25 @@ export default function DecisionReceiptPanel({ currentVersion, previousVersion =
 
           {receipt.receipts.length > 0 ? (
             <ul className="space-y-1.5">
-              {receipt.receipts.map((item) => (
-                <li key={item.key} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
+              {receipt.receipts.map((item, idx) => (
+                <li key={item.key || `${item.topic}-${idx}`} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <strong className="text-[#0A0A0A] capitalize">{item.topic.replace(/_/g, " ")}</strong>
+                    <strong className="text-[#0A0A0A] capitalize">{String(item.topic || "").replace(/_/g, " ")}</strong>
                     <span className="text-[10px] font-bold uppercase text-slate-600">{item.decision}</span>
                   </div>
-                  <p className="mt-0.5 text-[#191B23]">{item.final_value}</p>
+                  {(item.previous_value || item.original_value) && (
+                    <p className="mt-0.5 text-[11px] text-[#64748B]">
+                      Original: <span className="line-through">{item.previous_value || item.original_value}</span>
+                    </p>
+                  )}
+                  <p className="mt-0.5 text-[#191B23]">
+                    Selected: <strong>{item.final_value}</strong>
+                  </p>
+                  {(item.source || item.quote) && (
+                    <p className="mt-0.5 text-[11px] text-[#475569]">
+                      Source: {item.source || `"${item.quote}"`}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>

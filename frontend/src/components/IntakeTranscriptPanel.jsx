@@ -37,8 +37,14 @@ export default function IntakeTranscriptPanel({ onUseText }) {
         setError("The selected file contains no readable text.");
         return;
       }
+      if (text.length > 12000) {
+        setError(
+          `File has ${text.length.toLocaleString()} characters, exceeding the 12,000-character limit. Trim it before uploading so important details (like deadlines) are not silently dropped.`
+        );
+        return;
+      }
       setFilename(file.name);
-      setRawText(text.slice(0, 12000));
+      setRawText(text);
     } catch {
       setError("Could not read this file locally.");
     }

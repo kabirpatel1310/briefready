@@ -21,31 +21,71 @@ function statusMeta(meta = {}) {
   return { versionNumber, approved, status, visibility, responsibilities };
 }
 
-function sanitizeExportSnapshot(snapshot, visibility) {
+const normExportTopic = (v) => String(v ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+const SCALAR_TOPICS = new Set(["budget", "deadline", "pages", "hosting", "content", "style", "goal", "audience", "platforms", "online_payments", "payments", "accounts", "blog", "cms"]);
+
+export function sanitizeExportSnapshot(snapshot, visibility) {
   const src = snapshot && typeof snapshot === "object" ? snapshot : {};
   const isClient = visibility === "client_ready";
-  return {
-    title: src.title || "Project brief",
-    fields: (src.fields || []).map((f) => ({
-      name: f.name,
-      value: f.value,
-      status: f.status,
-      edited: Boolean(f.edited),
-      // In client-ready mode, omit raw internal quote snippets only if explicitly redacted;
-      // keep quote attribution for confirmed claims unless marked edited.
-      quote: f.edited ? null : f.quote ?? null,
-    })),
-    checklist: (src.checklist || []).map((c) => ({ item: c.item, status: c.status })),
-    manual_checklist: (src.manual_checklist || []).map((c) => ({ item: c.item, status: c.status })),
-    exclusions: (src.exclusions || []).map((e) => ({
-      text: e.text,
-      quote: isClient ? null : e.quote ?? null,
-    })),
-    questions: (src.questions || []).map((q) => ({
+  const fields = (src.fields || []).map((f) => ({
+    name: f.name,
+    value: f.value,
+    status: f.status,
+    edited: Boolean(f.edited),
+    quote: f.edited ? null : f.quote ?? null,
+  }));
+  const exclusions = (src.exclusions || []).map((e) => ({
+    text: e.text,
+    quote: isClient ? null : e.quote ?? null,
+  }));
+
+  // Drop scalar questions already resolved as confirmed/manual or excluded, and deduplicate by resolves/topic.
+  const resolvedTopics = new Set();
+  for (const f of fields) {
+    if (f.status === "confirmed" || f.status === "manual" || f.status === "excluded") {
+      resolvedTopics.add(normExportTopic(f.name));
+    }
+  }
+  for (const e of src.exclusions || []) {
+    if (e?.topic) resolvedTopics.add(normExportTopic(e.topic));
+    const txt = String(e?.text || "").toLowerCase();
+    if (/blog|cms/.test(txt)) {
+      resolvedTopics.add("blog");
+      resolvedTopics.add("cms");
+    }
+    if (/payment/.test(txt)) {
+      resolvedTopics.add("payments");
+      resolvedTopics.add("online_payments");
+    }
+    if (/login|auth|account/.test(txt)) resolvedTopics.add("accounts");
+  }
+  const seenQuestionKeys = new Set();
+  const questions = [];
+  for (const q of src.questions || []) {
+    const key = normExportTopic(q?.resolves || q?.topic || q?.text);
+    if (q?.topic && SCALAR_TOPICS.has(normExportTopic(q.topic)) && resolvedTopics.has(normExportTopic(q.topic))) {
+      continue;
+    }
+    if (q?.resolves && resolvedTopics.has(normExportTopic(q.resolves))) {
+      continue;
+    }
+    if (key && seenQuestionKeys.has(key)) continue;
+    if (key) seenQuestionKeys.add(key);
+    questions.push({
       text: q.text,
       why: isClient ? "" : q.why ?? "",
-      priority: q.priority,
-    })),
+      priority: questions.length + 1,
+      ...(q.topic ? { topic: q.topic } : {}),
+    });
+  }
+
+  return {
+    title: src.title || "Project brief",
+    fields,
+    checklist: (src.checklist || []).map((c) => ({ item: c.item, status: c.status })),
+    manual_checklist: (src.manual_checklist || []).map((c) => ({ item: c.item, status: c.status })),
+    exclusions,
+    questions,
   };
 }
 

@@ -13,16 +13,40 @@ function toMessages(previous, text) {
 
 // Analyses and replies start a new version. Edits update the draft, unless it is approved.
 // Approving an unchanged draft updates that same version in place (no duplicate version).
-export function buildSnapshot(previous, { sourceText, analysis, brief, approved }, projectId = undefined) {
+export function buildSnapshot(
+  previous,
+  {
+    sourceText,
+    analysis,
+    brief,
+    approved,
+    changes = undefined,
+    resolutions = undefined,
+    unresolvedConflicts = undefined,
+    forceNew = false,
+  },
+  projectId = undefined
+) {
   const content = JSON.stringify(brief);
   const sameText = previous?.sourceText === sourceText;
   const sameContent = sameText && previous.content === content;
   const status = approved ? "approved" : "draft";
-  if (sameContent && (previous.status === status || previous.status === "approved")) return null;
+  const nextConflicts =
+    unresolvedConflicts !== undefined
+      ? unresolvedConflicts
+      : previous?.unresolved_conflicts ?? [];
+  const nextResolutions =
+    resolutions !== undefined ? resolutions : previous?.resolutions ?? [];
+  const sameMeta =
+    JSON.stringify(nextConflicts) === JSON.stringify(previous?.unresolved_conflicts ?? []) &&
+    JSON.stringify(nextResolutions) === JSON.stringify(previous?.resolutions ?? []);
+  if (!forceNew && sameContent && sameMeta && (previous.status === status || previous.status === "approved")) {
+    return null;
+  }
 
   // Content changes after approval must create a new draft, never overwrite or auto-approve.
   const effectiveStatus = previous && !sameContent && previous.status === "approved" ? "draft" : status;
-  const update = Boolean(previous && sameText && previous.status === "draft");
+  const update = Boolean(!forceNew && previous && sameText && previous.status === "draft");
   return saveSnapshot(
     {
       version_id: update ? previous.version_id : undefined,
@@ -34,6 +58,12 @@ export function buildSnapshot(previous, { sourceText, analysis, brief, approved 
       requirements: [...(analysis?.claims ?? []), ...(analysis?.excluded ?? [])],
       brief,
       questions: analysis?.questions ?? previous?.questions ?? [],
+      missing: analysis?.missing ?? previous?.missing ?? [],
+      excluded: analysis?.excluded ?? previous?.excluded ?? [],
+      requirement_coverage: analysis?.requirement_coverage ?? previous?.requirement_coverage ?? [],
+      changes: changes !== undefined ? changes : analysis?.changes ?? previous?.changes ?? [],
+      resolutions: nextResolutions,
+      unresolved_conflicts: nextConflicts,
       dependency_graph: analysis?.dependency_graph ?? previous?.dependency_graph ?? null,
       critical_path: analysis?.critical_path ?? previous?.critical_path ?? [],
       risks: analysis?.risks ?? previous?.risks ?? [],

@@ -20,6 +20,8 @@ export default function ReadinessPanel({
   questions = [],
   changes = [],
   approved = false,
+  blockingKeys = [],
+  allowOverride = false,
   onReadinessChange,
 }) {
   const [result, setResult] = useState(null);
@@ -40,7 +42,10 @@ export default function ReadinessPanel({
         questions,
         changes,
         snapshot_status: approved ? "approved" : "draft",
+        blocking_keys: blockingKeys,
         requirements: [...(analysis.claims ?? []), ...(analysis.excluded ?? [])],
+        requirement_coverage: analysis.requirement_coverage ?? [],
+        allow_override: Boolean(allowOverride),
       });
       if (reqId !== reqIdRef.current) return;
       setResult(data);
@@ -53,7 +58,7 @@ export default function ReadinessPanel({
     } finally {
       if (reqId === reqIdRef.current) setLoading(false);
     }
-  }, [analysis, questions, changes, approved, onReadinessChange]);
+  }, [analysis, questions, changes, approved, blockingKeys, allowOverride, onReadinessChange]);
 
   useEffect(() => {
     runCheck();

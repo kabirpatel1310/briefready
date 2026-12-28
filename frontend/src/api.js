@@ -1,5 +1,6 @@
 import { validAnalysis } from "./utils/analysisValidation.js";
 import { buildFilteredPayload } from "./shares/store.js";
+import { classifyInputIntentLocal } from "./utils/inputIntent.js";
 const API_URL = String(
   import.meta.env?.VITE_API_BASE_URL || import.meta.env?.VITE_API_URL || "http://localhost:8000"
 )
@@ -476,6 +477,24 @@ export function toBackendHistorySnapshot(localSnapshot) {
   };
 }
 
+export async function validateInputIntent(text, { hasExistingProject = false } = {}) {
+  try {
+    const data = await apiFetch("/intake/validate-intent", {
+      method: "POST",
+      body: JSON.stringify({
+        request_text: String(text ?? ""),
+        has_existing_project: Boolean(hasExistingProject),
+      }),
+    });
+    if (data && typeof data.accepted === "boolean") {
+      return data;
+    }
+  } catch {
+    // Graceful fallback to local deterministic intent classifier when endpoint is unavailable.
+  }
+  return classifyInputIntentLocal(text, { isFollowup: hasExistingProject });
+}
+
 export async function checkReadiness({
   claims = [],
   excluded = [],
@@ -485,6 +504,8 @@ export async function checkReadiness({
   snapshot_status = "draft",
   blocking_keys = [],
   requirements = [],
+  requirement_coverage = [],
+  allow_override = false,
 } = {}) {
   const data = await apiFetch("/readiness", {
     method: "POST",
@@ -497,6 +518,8 @@ export async function checkReadiness({
       snapshot_status: snapshot_status === "approved" ? "approved" : "draft",
       blocking_keys,
       requirements,
+      requirement_coverage,
+      allow_override: Boolean(allow_override),
     }),
   });
   if (!data || typeof data.stage !== "string" || typeof data.can_approve !== "boolean") {
@@ -578,15 +601,43 @@ export async function generateChangePacket({
   return data;
 }
 
-export async function generateDecisionReceipt({ after, before = null } = {}) {
+function normalizeReceiptResolution(r) {
+  if (!r || typeof r !== "object") return null;
+  const key = String(r.key || r.topic || "").trim();
+  if (!key) return null;
+  return {
+    key,
+    topic: r.topic || key,
+    decision: r.decision || r.choice || "use_new",
+    final_value: r.final_value ?? r.value ?? r.quote ?? "",
+    previous_value: r.previous_value ?? r.old_value ?? null,
+    quote: r.quote ?? r.value ?? null,
+    source_message: r.source_message ?? null,
+    choice: r.choice || (r.decision === "keep_old" || r.decision === "keep_earlier" ? "keep_old" : r.decision === "custom" ? "custom" : "use_new"),
+    value: r.value ?? r.final_value ?? r.quote ?? "",
+  };
+}
+
+export async function generateDecisionReceipt({
+  after,
+  before = null,
+  resolutions = [],
+  ledger_events = [],
+} = {}) {
   if (!after) {
     throw new Error("Select a version to generate a decision receipt.");
   }
+  const normalizedResolutions = (Array.isArray(resolutions) ? resolutions : [])
+    .map(normalizeReceiptResolution)
+    .filter(Boolean)
+    .slice(0, 100);
   const data = await apiFetch("/history/receipt", {
     method: "POST",
     body: JSON.stringify({
       after: toBackendHistorySnapshot(after),
       before: before ? toBackendHistorySnapshot(before) : null,
+      resolutions: normalizedResolutions,
+      ledger_events: Array.isArray(ledger_events) ? ledger_events.slice(0, 200) : [],
     }),
   });
   if (!data || !Array.isArray(data.receipts) || typeof data.provenance_notice !== "string") {
