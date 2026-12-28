@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, FlaskConical, Minus, Plus, X, XCircle } from "lucide-react";
 import { previewImpactSandbox } from "../api";
+import { listProposals, saveProposals } from "../history/proposals.js";
 
 const TOPIC_OPTIONS = [
   "features",
@@ -27,6 +28,7 @@ function makeProposalId() {
 }
 
 export default function ImpactSandboxPanel({
+  projectId = null,
   analysis,
   approved = false,
   currentVersionId = null,
@@ -41,7 +43,14 @@ export default function ImpactSandboxPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState(null);
-  const [proposals, setProposals] = useState([]);
+  const [proposals, setProposals] = useState(() => listProposals(projectId));
+
+  // Project isolation (Q04) & reload persistence (Q12): always reload proposals scoped to active projectId.
+  useEffect(() => {
+    setProposals(listProposals(projectId));
+    setPreview(null);
+    setError("");
+  }, [projectId]);
 
   if (!analysis) return null;
 
@@ -74,10 +83,16 @@ export default function ImpactSandboxPanel({
     }
   }
 
+  function persistProposals(next) {
+    setProposals(next);
+    if (projectId) saveProposals(projectId, next);
+  }
+
   function handleCreateProposal() {
     if (!preview) return;
     const prop = {
       proposal_id: makeProposalId(),
+      project_id: projectId,
       action: preview._action,
       topic: preview._topic,
       value: preview._value,
@@ -90,7 +105,7 @@ export default function ImpactSandboxPanel({
       status: "proposed",
       created_at: new Date().toISOString(),
     };
-    setProposals((prev) => [prop, ...prev]);
+    persistProposals([prop, ...proposals]);
     setPreview(null);
     setError("");
     onProposalCreated?.(prop);
@@ -98,6 +113,10 @@ export default function ImpactSandboxPanel({
 
   function handleAccept(prop) {
     if (prop.status !== "proposed") return;
+    if (prop.project_id && projectId && prop.project_id !== projectId) {
+      setError("This proposal belongs to a different project and cannot be accepted here.");
+      return;
+    }
     if (prop.base_version_id && currentVersionId && prop.base_version_id !== currentVersionId) {
       setError(
         `Proposal "${prop.value}" is stale (created on v${prop.base_version_number}, current is v${currentVersionNumber}). Re-run the preview on the current version before accepting.`
@@ -108,8 +127,8 @@ export default function ImpactSandboxPanel({
     try {
       const ok = onAcceptProposal ? onAcceptProposal(prop) : true;
       if (ok !== false) {
-        setProposals((prev) =>
-          prev.map((p) => (p.proposal_id === prop.proposal_id ? { ...p, status: "accepted" } : p))
+        persistProposals(
+          proposals.map((p) => (p.proposal_id === prop.proposal_id ? { ...p, status: "accepted" } : p))
         );
       }
     } catch (err) {
@@ -119,9 +138,13 @@ export default function ImpactSandboxPanel({
 
   function handleReject(prop) {
     if (prop.status !== "proposed") return;
+    if (prop.project_id && projectId && prop.project_id !== projectId) {
+      setError("This proposal belongs to a different project and cannot be rejected here.");
+      return;
+    }
     setError("");
-    setProposals((prev) =>
-      prev.map((p) => (p.proposal_id === prop.proposal_id ? { ...p, status: "rejected" } : p))
+    persistProposals(
+      proposals.map((p) => (p.proposal_id === prop.proposal_id ? { ...p, status: "rejected" } : p))
     );
     onRejectProposal?.(prop);
   }

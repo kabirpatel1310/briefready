@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { analyze, getExamples } from "./api";
+import { analyze, getExamples, validateInputIntent } from "./api";
+import { isRejectedIntentResponse } from "./utils/inputIntent.js";
 import AutomationStack from "./components/AutomationStack";
 import BrandLogo from "./components/BrandLogo";
 import BriefEditor from "./components/BriefEditor";
@@ -100,6 +101,11 @@ export default function App() {
   const [brief, setBrief] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [approved, setApproved] = useState(false);
+  const [intentFeedback, setIntentFeedback] = useState(null);
+  const [exportVisibility, setExportVisibility] = useState("client_ready");
+  const [exportIncludeResp, setExportIncludeResp] = useState(true);
+  const [readinessOverrideConfirmed, setReadinessOverrideConfirmed] = useState(false);
+  const isRestoringRef = useRef(false);
 
   const [activeNav, setActiveNav] = useState("analyze");
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -162,10 +168,23 @@ export default function App() {
       return;
     }
     if (reviewBusy) return;
-    const conflicts = changes.some((ch) => ch.type === "contradiction" && !ch.resolution);
+    // Q11: Read-only restore/reload must never trigger a new snapshot save.
+    if (isRestoringRef.current) {
+      isRestoringRef.current = false;
+      return;
+    }
+    const unresolved = changes.filter((ch) => ch.type === "contradiction" && !ch.resolution);
     const result = buildSnapshot(
       versionRef.current,
-      { sourceText, analysis, brief, approved: approved && !conflicts },
+      {
+        sourceText,
+        analysis,
+        brief,
+        approved: approved && unresolved.length === 0,
+        changes,
+        resolutions: acceptedResolutions,
+        unresolvedConflicts: unresolved,
+      },
       activeProjectId
     );
     if (!result) return;
@@ -175,7 +194,7 @@ export default function App() {
       setVersions(listSnapshots(activeProjectId));
       setProjects(listProjects());
     }
-  }, [sourceText, analysis, brief, approved, changes, reviewBusy, activeProjectId]);
+  }, [sourceText, analysis, brief, approved, changes, acceptedResolutions, reviewBusy, activeProjectId]);
 
   function loadProjectIntoWorkspace(projectId) {
     cancelInFlightAnalyze();
@@ -195,22 +214,25 @@ export default function App() {
     setRequestChangedNotice(false);
     setBriefUpdatedNotice("");
     setAddToBriefResetKey((n) => n + 1);
-    setChanges([]);
-    setAcceptedResolutions([]);
-    setQuestions([]);
-    setInitialQuestions([]);
-    setQuestionAnswers({});
-
+    setIntentFeedback(null);
+    setReadinessOverrideConfirmed(false);
     const latest = projectVersions.at(-1);
     if (latest && latest.brief) {
+      isRestoringRef.current = true;
       versionRef.current = latest;
       setRequestText(latest.sourceText || "");
       setOriginalTextAtAnalyze(latest.sourceText || "");
       setSourceText(latest.sourceText || "");
+      // Q01: Restore unresolved conflicts & choices across reload.
+      setChanges(Array.isArray(latest.changes) ? latest.changes : Array.isArray(latest.unresolved_conflicts) ? latest.unresolved_conflicts : []);
+      setAcceptedResolutions(Array.isArray(latest.resolutions) ? latest.resolutions : []);
+      // Q08: Preserve excluded, missing, and requirement_coverage counts across reload.
       const syntheticAnalysis = {
         claims: latest.requirements ?? [],
-        excluded: [],
-        changes: [],
+        excluded: latest.excluded ?? [],
+        missing: latest.missing ?? [],
+        requirement_coverage: latest.requirement_coverage ?? [],
+        changes: Array.isArray(latest.changes) ? latest.changes : [],
         warnings: [],
         vague_terms: [],
         questions: latest.questions ?? [],
@@ -227,6 +249,12 @@ export default function App() {
       setApproved(latest.status === "approved");
       setFlowStage("analysis");
     } else {
+      isRestoringRef.current = false;
+      setChanges([]);
+      setAcceptedResolutions([]);
+      setQuestions([]);
+      setInitialQuestions([]);
+      setQuestionAnswers({});
       versionRef.current = null;
       setRequestText("");
       setOriginalTextAtAnalyze("");
@@ -451,6 +479,7 @@ export default function App() {
   }
 
   function handleRequestTextChange(nextText) {
+    if (intentFeedback) setIntentFeedback(null);
     if (loading || updatingAnalysis || analyzeAbortRef.current) {
       cancelInFlightAnalyze();
       setLoading(false);
@@ -468,6 +497,19 @@ export default function App() {
   async function runAnalyzeForText(textToRun) {
     if (analyzeAbortRef.current || reviewOperationRef.current) return;
     if (!textToRun.trim() || countCharacters(textToRun) > MAX_COMBINED_CHARS) return;
+
+    // Pre-extraction intent guard (Fix D / Feature 2): reject non-project input
+    // BEFORE creating any snapshot, Decision Ledger event, or brief.
+    const intent = await validateInputIntent(textToRun, { hasExistingProject: false });
+    if (intent && intent.accepted === false) {
+      setIntentFeedback(intent);
+      setFlowStage("idle");
+      setError("");
+      setLoading(false);
+      return;
+    }
+
+    setIntentFeedback(null);
     resetReviewState({ keepRequestText: true });
     const requestId = analyzeRequestIdRef.current;
     const controller = new AbortController();
@@ -481,6 +523,13 @@ export default function App() {
     try {
       const data = await analyze(textToRun, null, null, controller.signal);
       if (requestId !== analyzeRequestIdRef.current || controller.signal.aborted) {
+        return;
+      }
+      if (isRejectedIntentResponse(data)) {
+        setIntentFeedback(data.intent);
+        setFlowStage("idle");
+        setAnalysis(null);
+        setBrief(null);
         return;
       }
       const {
@@ -713,8 +762,36 @@ export default function App() {
     } : prev);
   }
 
+  // Q01: Collect unresolved contradiction field names.
+  const unresolvedConflictFields = changes
+    .filter((ch) => ch.type === "contradiction" && !ch.resolution)
+    .map((ch) => ch.topic || "conflict");
+  // Q02: Detect fields that are both confirmed/manual in brief.fields AND present in exclusions.
+  const exclusionConflicts = [];
+  if (brief) {
+    const exclList = brief.exclusions ?? [];
+    for (const f of brief.fields ?? []) {
+      if (f.status !== "confirmed" && f.status !== "manual") continue;
+      const fn = String(f.name || "").trim().toLowerCase();
+      const ft = fn.replace(/\s+/g, "_");
+      const val = String(f.value || "").trim().toLowerCase();
+      if (!val || val === "to be confirmed") continue;
+      const hit = exclList.some((ex) => {
+        const et = String(ex?.topic || "").trim().toLowerCase();
+        const etxt = String(ex?.text || "").trim().toLowerCase();
+        return (et && (et === ft || et === fn)) || (etxt && (etxt.includes(fn) && fn.length > 2));
+      });
+      if (hit) exclusionConflicts.push(f.name);
+    }
+  }
+  const hasReadinessBlockers = Boolean(readinessState && !readinessState.can_approve && (readinessState.blockers?.length ?? 0) > 0);
+  const approvalBlockedByConflict = unresolvedConflictFields.length > 0 || exclusionConflicts.length > 0;
+  const approvalBlockedByReadiness = hasReadinessBlockers && !readinessOverrideConfirmed;
+  const approvalBlocked = approvalBlockedByConflict || approvalBlockedByReadiness;
+
   function handleToggleApprove() {
-    if (reviewOperationRef.current || unresolvedConflicts) return;
+    if (reviewOperationRef.current) return;
+    if (!approved && approvalBlocked) return;
     const next = !approved;
     setApproved(next);
     if (next) {
@@ -723,7 +800,9 @@ export default function App() {
       const vId = versionRef.current?.version_id ?? `v${vNum}`;
       const res = recordLedgerEvent(activeProjectId, {
         type: "version_approved",
-        summary: `Approved brief v${vNum}`,
+        summary: readinessOverrideConfirmed && hasReadinessBlockers
+          ? `Approved brief v${vNum} (explicit readiness override)`
+          : `Approved brief v${vNum}`,
         version_id: vId,
         version_number: vNum,
         dedupe_key: `approve:${vId}`,
@@ -734,8 +813,8 @@ export default function App() {
 
   const snapshot = brief ? outputSnapshot(brief, questions) : null;
   const currentVersionNumber = versionRef.current?.number ?? versions.at(-1)?.number ?? 1;
-  const unresolvedConflicts = changes.some(ch => ch.type === "contradiction" && !ch.resolution);
-  const effectiveApproved = approved && !reviewBusy && !unresolvedConflicts;
+  const unresolvedConflicts = unresolvedConflictFields.length > 0;
+  const effectiveApproved = approved && !reviewBusy && !approvalBlockedByConflict;
   const edited = Boolean(brief?.fields.some((f) => f.edited));
   function formatBriefText() {
     return snapshot ? buildMarkdown(snapshot) : "";
@@ -745,7 +824,7 @@ export default function App() {
   const showMarketing = flowStage === "idle" || showAboutSections;
 
   return (
-    <div className="flex min-h-screen min-w-0 bg-[#fbfbfc] text-[#0a0a0a]">
+    <div className="flex min-h-screen min-w-0 overflow-x-hidden bg-[#fbfbfc] text-[#0a0a0a]">
       <ProjectSidebar
         projects={projects}
         activeProjectId={activeProjectId}
@@ -877,6 +956,10 @@ export default function App() {
           loading={loading || updatingAnalysis || reviewBusy}
           onAnalyze={handleAnalyze}
           hasResult={flowStage !== "idle"}
+          analysis={analysis || initialAnalysis}
+          openQuestions={questions.length ? questions : initialQuestions}
+          intentFeedback={intentFeedback}
+          onDismissIntentFeedback={() => setIntentFeedback(null)}
           noticeMessage={
             requestChangedNotice
               ? "Request changed. Analyse again to update the review."
@@ -902,6 +985,7 @@ export default function App() {
 
         {flowStage !== "idle" && initialAnalysis && (
           <DependencySection
+            projectId={activeProjectId}
             analysis={flowStage === "analysis" ? analysis : initialAnalysis}
             approved={effectiveApproved}
             currentVersionId={versionRef.current?.version_id ?? versions.at(-1)?.version_id ?? null}
@@ -1062,7 +1146,11 @@ export default function App() {
                 approved={effectiveApproved}
                 versionNumber={currentVersionNumber}
                 busy={reviewBusy}
-                approvalBlocked={unresolvedConflicts}
+                approvalBlocked={approvalBlocked}
+                conflictFields={[...unresolvedConflictFields, ...exclusionConflicts]}
+                readinessBlockers={readinessState?.blockers ?? []}
+                readinessOverrideConfirmed={readinessOverrideConfirmed}
+                onToggleReadinessOverride={setReadinessOverrideConfirmed}
                 snapshot={snapshot}
                 onToggleApprove={handleToggleApprove}
                 onUpdateField={handleUpdateField}
@@ -1090,10 +1178,16 @@ export default function App() {
                 versions={versions}
                 originalText={sourceText || originalTextAtAnalyze || requestText}
                 responsibilities={responsibilities}
+                visibility={exportVisibility}
+                onVisibilityChange={setExportVisibility}
+                includeResponsibilities={exportIncludeResp}
+                onIncludeResponsibilitiesChange={setExportIncludeResp}
               />
               <DecisionReceiptPanel
                 currentVersion={versions.at(-1) ?? null}
                 previousVersion={versions.length >= 2 ? versions.at(-2) : null}
+                resolutions={acceptedResolutions}
+                ledgerEvents={ledgerEvents}
                 onReceiptGenerated={(receipt) => {
                   const res = recordLedgerEvent(activeProjectId, {
                     type: "receipt_generated",
@@ -1116,9 +1210,14 @@ export default function App() {
                   </div>
                 )}
                 <div className="relative z-10 mb-3 border-b border-slate-200 pb-2 text-xs font-bold text-slate-700">
-                  BriefReady · v{currentVersionNumber} · {effectiveApproved ? "Approved" : "DRAFT — Not yet approved"}
+                  BriefReady · v{currentVersionNumber} · {effectiveApproved ? "Approved" : "DRAFT — Not yet approved"} · {exportVisibility === "client_ready" ? "Client-ready" : "Internal"}
                 </div>
-                <BriefOutput snapshot={snapshot} includeFields />
+                <BriefOutput
+                  snapshot={snapshot}
+                  includeFields
+                  visibility={exportVisibility}
+                  responsibilities={exportIncludeResp ? responsibilities : []}
+                />
               </div>
             </div>
           </div>

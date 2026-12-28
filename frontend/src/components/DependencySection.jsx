@@ -9,6 +9,7 @@ const DependencyGraph = lazy(() => import("./DependencyGraph"));
 const GraphTable = lazy(() => import("./GraphTable"));
 
 export default function DependencySection({
+  projectId = null,
   analysis,
   approved = false,
   currentVersionId = null,
@@ -116,6 +117,7 @@ export default function DependencySection({
         </div>
 
         <ImpactSandboxPanel
+          projectId={projectId}
           analysis={analysis}
           approved={approved}
           currentVersionId={currentVersionId}
