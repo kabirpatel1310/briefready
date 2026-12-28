@@ -188,14 +188,17 @@ export default function App() {
         changes: [],
         warnings: [],
         vague_terms: [],
+        questions: latest.questions ?? [],
         brief: latest.brief,
         dependency_graph: latest.dependency_graph ?? null,
         critical_path: latest.critical_path ?? [],
         risks: latest.risks ?? [],
+        restored: true,
       };
       setInitialAnalysis(syntheticAnalysis);
       setAnalysis(syntheticAnalysis);
       setBrief(latest.brief);
+      setQuestions(latest.questions ?? []);
       setApproved(latest.status === "approved");
       setFlowStage("analysis");
     } else {

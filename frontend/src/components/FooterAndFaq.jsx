@@ -202,7 +202,7 @@ export default function FooterAndFaq() {
             <div>
               <div className="font-bold text-[#0a0a0a]">Privacy</div>
               <ul className="mt-2 space-y-1.5">
-                <li>Zero-DB share links</li>
+                <li>Expiring, revocable share links</li>
                 <li>Clearable local history</li>
                 <li>Human approval gate</li>
               </ul>

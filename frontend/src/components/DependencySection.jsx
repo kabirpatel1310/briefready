@@ -8,9 +8,28 @@ const GraphTable = lazy(() => import("./GraphTable"));
 
 export default function DependencySection({ analysis }) {
   const [table, setTable] = useState(false);
-  const mock = !analysis?.dependency_graph;
+  const missingRestoredGraph = Boolean(analysis?.restored && !analysis?.dependency_graph);
+  const mock = !analysis?.dependency_graph && !missingRestoredGraph;
   const data = mock ? dependencyMock : analysis;
-  const { nodes = [], edges = [] } = data.dependency_graph;
+  const { nodes = [], edges = [] } = data?.dependency_graph ?? { nodes: [], edges: [] };
+
+  if (missingRestoredGraph) {
+    return (
+      <section
+        aria-labelledby="dependency-heading"
+        className="no-print mx-auto max-w-6xl px-4 py-4 text-sm sm:px-6"
+      >
+        <div className="rounded-[20px] border border-slate-200 bg-white px-5 py-4 text-xs text-[#434655] shadow-xs">
+          <h2 id="dependency-heading" className="text-sm font-extrabold text-[#0A0A0A]">
+            Decisions and dependencies
+          </h2>
+          <p className="mt-1">
+            Dependency data unavailable for this older version — re-analyze to refresh.
+          </p>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
