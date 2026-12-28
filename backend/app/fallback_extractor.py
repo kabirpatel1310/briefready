@@ -161,48 +161,76 @@ _AUDIENCE_RE = re.compile(
 
 
 _TEMPLATE_QUESTION_PREFIX_RE = re.compile(
-    r"^\s*\[Question\s+to\s+confirm\b[^\]]*\]\s*:?",
+    r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?\[Question\s+to\s+confirm\b[^\]]*\]\s*:?",
     re.IGNORECASE,
 )
 _INTERROGATIVE_QUESTION_RE = re.compile(
-    r"^\s*(?:is|are|do|does|did|will|would|which|what|who|where|when|how)\b.+\?\s*$",
+    r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?(?:is|are|do|does|did|will|would|could|should|can|which|what|who|where|when|how)\b.+\?\s*$",
     re.IGNORECASE,
 )
+_SENTENCE_SPLIT_RE = re.compile(r"[.!?\n;—–]+")
+_COMMA_SPLIT_RE = re.compile(r"(?<!\d),(?!\d)")
 
 
 def _iter_clauses_with_offsets(text: str) -> list[tuple[int, str, bool]]:
-    """Split text into clauses keeping exact start offsets and flagging template/interrogative questions."""
-    spans: list[tuple[int, str, bool]] = []
+    """Split text into clauses keeping exact start offsets and flagging template/interrogative questions.
+
+    Evaluates full sentences before splitting on commas so multi-clause questions
+    like 'Is a CMS or blog needed, or are pages static?' are skipped as one question.
+    """
+    sentence_spans: list[tuple[int, int, str]] = []
     pos = 0
-    for sep in _CLAUSE_SPLIT_RE.finditer(text):
+    for sep in _SENTENCE_SPLIT_RE.finditer(text):
         raw_slice = text[pos : sep.start()]
-        delim = sep.group(0)
         lead = len(raw_slice) - len(raw_slice.lstrip())
         trail = len(raw_slice) - len(raw_slice.rstrip())
-        c_start = pos + lead
-        c_end = sep.start() - trail
-        if c_end > c_start:
-            clause = text[c_start:c_end]
-            full_with_delim = text[c_start : sep.end()]
-            is_q = bool(
-                _TEMPLATE_QUESTION_PREFIX_RE.search(clause)
-                or ("?" in delim and _INTERROGATIVE_QUESTION_RE.match(full_with_delim.strip()))
-            )
-            spans.append((c_start, clause, is_q))
+        s_start = pos + lead
+        s_end = sep.start() - trail
+        if s_end > s_start:
+            sentence_spans.append((s_start, s_end, sep.group(0)))
         pos = sep.end()
     if pos < len(text):
         raw_slice = text[pos:]
         lead = len(raw_slice) - len(raw_slice.lstrip())
         trail = len(raw_slice) - len(raw_slice.rstrip())
-        c_start = pos + lead
-        c_end = len(text) - trail
-        if c_end > c_start:
-            clause = text[c_start:c_end]
-            is_q = bool(
-                _TEMPLATE_QUESTION_PREFIX_RE.search(clause)
-                or _INTERROGATIVE_QUESTION_RE.match(clause.strip())
-            )
-            spans.append((c_start, clause, is_q))
+        s_start = pos + lead
+        s_end = len(text) - trail
+        if s_end > s_start:
+            sentence_spans.append((s_start, s_end, ""))
+
+    spans: list[tuple[int, str, bool]] = []
+    for s_start, s_end, delim in sentence_spans:
+        sentence = text[s_start:s_end]
+        full_sentence = f"{sentence}{delim}"
+        is_q = bool(
+            _TEMPLATE_QUESTION_PREFIX_RE.search(sentence)
+            or ("?" in delim and _INTERROGATIVE_QUESTION_RE.match(full_sentence.strip()))
+            or (not delim and _INTERROGATIVE_QUESTION_RE.match(sentence.strip()))
+        )
+        if is_q:
+            spans.append((s_start, sentence, True))
+            continue
+
+        c_pos = s_start
+        for c_sep in _COMMA_SPLIT_RE.finditer(sentence):
+            abs_sep_start = s_start + c_sep.start()
+            abs_sep_end = s_start + c_sep.end()
+            sub_slice = text[c_pos:abs_sep_start]
+            sub_lead = len(sub_slice) - len(sub_slice.lstrip())
+            sub_trail = len(sub_slice) - len(sub_slice.rstrip())
+            c_start = c_pos + sub_lead
+            c_end = abs_sep_start - sub_trail
+            if c_end > c_start:
+                spans.append((c_start, text[c_start:c_end], False))
+            c_pos = abs_sep_end
+        if c_pos < s_end:
+            sub_slice = text[c_pos:s_end]
+            sub_lead = len(sub_slice) - len(sub_slice.lstrip())
+            sub_trail = len(sub_slice) - len(sub_slice.rstrip())
+            c_start = c_pos + sub_lead
+            c_end = s_end - sub_trail
+            if c_end > c_start:
+                spans.append((c_start, text[c_start:c_end], False))
     return spans
 
 
