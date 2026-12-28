@@ -54,6 +54,14 @@ _INSTRUCTION_CLAIM_ACTION_RE = re.compile(
     re.IGNORECASE,
 )
 _MODIFIER_SCOPE_BREAK_RE = re.compile(r"\b(?:and|but|or)\b", re.IGNORECASE)
+_TEMPLATE_LINE_IN_TEXT_RE = re.compile(r"\[Question\s+to\s+confirm\b[^\]]*\]", re.IGNORECASE)
+_MANDATORY_UPDATE_CUE_RE = re.compile(
+    r"\b(?:is\s+now\s+(?:compulsory|mandatory|required|confirmed|included)|"
+    r"are\s+now\s+(?:compulsory|mandatory|required|confirmed|included)|"
+    r"now\s+(?:compulsory|mandatory|required|confirmed|included)|"
+    r"definitely\s+(?:need|include|want))\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -384,7 +392,17 @@ def validate_claims(
             label_raw = "unclear"
 
         quote_candidate = str(raw.get("quote", "")).strip()
-        span = find_quote_span(original_text, quote_candidate, norm_map=norm_map)
+        raw_start = raw.get("start")
+        raw_end = raw.get("end")
+        if (
+            isinstance(raw_start, int)
+            and isinstance(raw_end, int)
+            and 0 <= raw_start < raw_end <= len(original_text)
+            and original_text[raw_start:raw_end].strip().lower() == quote_candidate.lower()
+        ):
+            span = (raw_start, raw_end, original_text[raw_start:raw_end], False)
+        else:
+            span = find_quote_span(original_text, quote_candidate, norm_map=norm_map)
         if span is None:
             warnings.append(
                 f"Dropped ungrounded claim for topic '{topic}' (quote not found in request)."
@@ -392,6 +410,14 @@ def validate_claims(
             continue
 
         start, end, exact_quote, was_fuzzy = span
+        # Guard: unanswered template prompt lines must never become scope claims
+        line_start = original_text.rfind("\n", 0, start) + 1
+        line_end = original_text.find("\n", start)
+        if line_end == -1:
+            line_end = len(original_text)
+        if _TEMPLATE_LINE_IN_TEXT_RE.search(original_text[line_start:line_end]):
+            warnings.append(f"Skipped unanswered template question line for '{topic}'.")
+            continue
         claim_text = str(raw.get("text", "")).strip() or exact_quote
         reason = str(raw.get("reason", "")).strip() or "Extracted from request text"
         try:
@@ -488,14 +514,39 @@ def validate_claims(
                 and item["label"] != "excluded"
             )
             if (overlaps and not allow_deliverable_platform) or (
-                same_topic and existing["quote"].lower() == item["quote"].lower()
+                same_topic
+                and existing["quote"].lower() == item["quote"].lower()
+                and existing["label"] == item["label"]
             ):
                 conflict_idx = idx
                 break
+            # Handle later explicit mandatory instruction superseding an earlier optional/unclear mention
+            if (
+                same_topic
+                and existing["quote"].lower() == item["quote"].lower()
+                and existing["label"] == "unclear"
+                and item["label"] == "confirmed"
+            ):
+                i_clause, _, _ = _extract_clause_and_offset(original_text, item["start"], item["end"])
+                if _MANDATORY_UPDATE_CUE_RE.search(i_clause):
+                    conflict_idx = idx
+                    break
 
         if conflict_idx is None:
             kept.append(item)
             continue
+
+        existing = kept[conflict_idx]
+        if (
+            existing["topic"] == item["topic"]
+            and existing["label"] == "unclear"
+            and item["label"] == "confirmed"
+        ):
+            i_clause, _, _ = _extract_clause_and_offset(original_text, item["start"], item["end"])
+            if _MANDATORY_UPDATE_CUE_RE.search(i_clause):
+                item["reason"] = f"Mandatory update overrides earlier optional mention: {existing['quote']} -> {i_clause.strip()}"
+                kept[conflict_idx] = item
+                continue
 
         existing = kept[conflict_idx]
         # Prefer excluded over unclear over confirmed on conflict; if equal, prefer shorter specific span

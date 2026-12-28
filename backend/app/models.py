@@ -204,6 +204,7 @@ class ReadinessRequest(BaseModel):
     blocking_keys: list[str] = Field(default_factory=list)
     requirements: list[Any] = Field(default_factory=list)
     requirement_coverage: list[Any] = Field(default_factory=list)
+    allow_override: bool = False
 
 
 class AnalyzeResponse(BaseModel):

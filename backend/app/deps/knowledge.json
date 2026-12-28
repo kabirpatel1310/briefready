@@ -111,7 +111,7 @@
       "label": "Approved budget range",
       "kind": "constraint",
       "topic": "budget",
-      "aliases": ["budget", "flexible", "no budget constraints"],
+      "aliases": ["budget", "no budget constraints"],
       "requires": [],
       "affects": [
         {"target": "features", "effect": "cost", "level": "high", "why": "Budget limits which features and integrations can be built now."},
@@ -352,7 +352,7 @@
       "label": "Interactive maps & location",
       "kind": "feature",
       "topic": "integrations",
-      "aliases": ["google maps", "map", "location picker"],
+      "aliases": ["google maps", "maps", "map", "location picker"],
       "requires": ["map_api_key"],
       "affects": [
         {"target": "budget", "effect": "cost", "level": "low", "why": "Map tile and geocoding providers have usage-based billing limits."}

@@ -9,7 +9,7 @@ from app.rules import (
     find_negation_matches,
     is_non_rejecting_budget_phrase,
 )
-from app.validator import _CLAUSE_SPLIT_RE
+from app.validator import _CLAUSE_SPLIT_RE, _negation_applies_to_span
 
 _DELIVERABLE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(?:web\s*app|mobile\s+applications?|mobile\s+app|android\s+app|ios\s+app|saas|app)\b", re.IGNORECASE), "An application is requested"),
@@ -160,8 +160,55 @@ _AUDIENCE_RE = re.compile(
 )
 
 
-def _split_clauses(text: str) -> list[str]:
-    return [part.strip() for part in _CLAUSE_SPLIT_RE.split(text) if part.strip()]
+_TEMPLATE_QUESTION_PREFIX_RE = re.compile(
+    r"^\s*\[Question\s+to\s+confirm\b[^\]]*\]\s*:?",
+    re.IGNORECASE,
+)
+_INTERROGATIVE_QUESTION_RE = re.compile(
+    r"^\s*(?:is|are|do|does|did|will|would|which|what|who|where|when|how)\b.+\?\s*$",
+    re.IGNORECASE,
+)
+
+
+def _iter_clauses_with_offsets(text: str) -> list[tuple[int, str, bool]]:
+    """Split text into clauses keeping exact start offsets and flagging template/interrogative questions."""
+    spans: list[tuple[int, str, bool]] = []
+    pos = 0
+    for sep in _CLAUSE_SPLIT_RE.finditer(text):
+        raw_slice = text[pos : sep.start()]
+        delim = sep.group(0)
+        lead = len(raw_slice) - len(raw_slice.lstrip())
+        trail = len(raw_slice) - len(raw_slice.rstrip())
+        c_start = pos + lead
+        c_end = sep.start() - trail
+        if c_end > c_start:
+            clause = text[c_start:c_end]
+            full_with_delim = text[c_start : sep.end()]
+            is_q = bool(
+                _TEMPLATE_QUESTION_PREFIX_RE.search(clause)
+                or ("?" in delim and _INTERROGATIVE_QUESTION_RE.match(full_with_delim.strip()))
+            )
+            spans.append((c_start, clause, is_q))
+        pos = sep.end()
+    if pos < len(text):
+        raw_slice = text[pos:]
+        lead = len(raw_slice) - len(raw_slice.lstrip())
+        trail = len(raw_slice) - len(raw_slice.rstrip())
+        c_start = pos + lead
+        c_end = len(text) - trail
+        if c_end > c_start:
+            clause = text[c_start:c_end]
+            is_q = bool(
+                _TEMPLATE_QUESTION_PREFIX_RE.search(clause)
+                or _INTERROGATIVE_QUESTION_RE.match(clause.strip())
+            )
+            spans.append((c_start, clause, is_q))
+    return spans
+
+
+def _span_negated(clause: str, rel_s: int, rel_e: int, topic: str) -> bool:
+    """Return True only if negation in the clause grammatically scopes over this matched span."""
+    return _negation_applies_to_span(clause, rel_s, rel_e, topic=topic)
 
 
 def _is_existing_asset_mention(clause: str, matched: str) -> bool:
@@ -193,42 +240,54 @@ _OPTIONAL_CLAUSE_RE = re.compile(
 def extract_rules_claims(text: str) -> list[dict[str, Any]]:
     """Extract candidate claims deterministically from text for rules_only mode."""
     candidates: list[dict[str, Any]] = []
-    clauses = _split_clauses(text)
+    clause_entries = _iter_clauses_with_offsets(text)
+    clauses = [c for _s, c, is_q in clause_entries if not is_q]
     payments_explicitly_excluded = any(
         (m := _PAYMENTS_RE.search(c)) is not None
-        and bool(find_negation_matches(re.sub(r"(?<!\w)not\s+sure(?!\w)", "", c, flags=re.IGNORECASE)))
+        and _span_negated(c, m.start(), m.end(), "payments")
         and not _CHECKOUT_PHRASE_RE.fullmatch(m.group(0).strip())
         for c in clauses
     ) or bool(
         re.search(
             r"\b(?:no|without|don'?t\s+need|do\s+not\s+want|skip)\s+(?:online\s+)?payments?\b"
             r"|\b(?:online\s+)?payments?\s+(?:nahi\s+chahiye|nahi|mat\s+daalna|zaroorat\s+nahi)\b",
-            text,
+            " ".join(clauses),
             re.IGNORECASE,
         )
     )
 
-    for clause in clauses:
-        negated = bool(
-            find_negation_matches(re.sub(r"(?<!\w)not\s+sure(?!\w)", "", clause, flags=re.IGNORECASE))
-        )
+    in_template_line = False
+    last_line_start = -1
+    for clause_start, clause, is_question_clause in clause_entries:
+        line_start = text.rfind("\n", 0, clause_start) + 1
+        if line_start != last_line_start:
+            last_line_start = line_start
+            next_nl = text.find("\n", line_start)
+            line_text = text[line_start : next_nl if next_nl != -1 else len(text)]
+            in_template_line = bool(_TEMPLATE_QUESTION_PREFIX_RE.search(line_text))
+        if is_question_clause or in_template_line:
+            continue
+
         hedged = bool(find_hedge_matches(clause))
         optional_clause = bool(_OPTIONAL_CLAUSE_RE.search(clause))
 
-        # 1. Deliverable (skip negated mobile app/application here so platform rule handles exclusion without overwriting deliverable)
+        # 1. Deliverable (use span-local negation so "Make a website without a login" keeps website confirmed)
         for pattern, desc in _DELIVERABLE_PATTERNS:
             m = pattern.search(clause)
             if m:
                 if _is_existing_asset_mention(clause, m.group(0)):
                     continue
-                if negated and re.match(r"^(?:mobile\s+app|mobile\s+application|android\s+app|ios\s+app)$", m.group(0).strip(), re.IGNORECASE):
+                is_neg = _span_negated(clause, m.start(), m.end(), "deliverable")
+                if is_neg and re.match(r"^(?:mobile\s+app|mobile\s+application|android\s+app|ios\s+app)$", m.group(0).strip(), re.IGNORECASE):
                     break
                 candidates.append(
                     {
                         "topic": "deliverable",
-                        "label": "excluded" if negated else ("unclear" if (hedged or "something like" in clause.lower()) else "confirmed"),
+                        "label": "excluded" if is_neg else ("unclear" if (hedged or "something like" in clause.lower()) else "confirmed"),
                         "text": desc,
                         "quote": m.group(0),
+                        "start": clause_start + m.start(),
+                        "end": clause_start + m.end(),
                         "reason": "Detected deliverable keyword (rules mode)",
                         "confidence": 0.78,
                     }
@@ -252,17 +311,20 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                 for match in _GOAL_RE.finditer(clause)
             ]
         seen_goal_quotes: set[str] = set()
-        for _goal_start, _goal_end, goal_quote in goal_matches:
+        for gs, ge, goal_quote in goal_matches:
             goal_key = goal_quote.casefold()
             if not goal_quote or goal_key in seen_goal_quotes:
                 continue
             seen_goal_quotes.add(goal_key)
+            is_neg = _span_negated(clause, gs, ge, "goal")
             candidates.append(
                 {
                     "topic": "goal",
-                    "label": "excluded" if negated else ("unclear" if hedged else "confirmed"),
+                    "label": "excluded" if is_neg else ("unclear" if hedged else "confirmed"),
                     "text": f"Goal: {goal_quote}",
                     "quote": goal_quote,
+                    "start": clause_start + gs,
+                    "end": clause_start + ge,
                     "reason": "Detected project goal phrase (rules mode)",
                     "confidence": 0.74,
                 }
@@ -277,6 +339,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "label": "unclear" if hedged else "confirmed",
                     "text": f"Pages stated: {m_pages.group(0)}",
                     "quote": m_pages.group(0),
+                    "start": clause_start + m_pages.start(),
+                    "end": clause_start + m_pages.end(),
                     "reason": "Detected page count/scope (rules mode)",
                     "confidence": 0.82,
                 }
@@ -288,6 +352,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "label": "unclear",
                     "text": "Page count is uncertain",
                     "quote": clause,
+                    "start": clause_start,
+                    "end": clause_start + len(clause),
                     "reason": "Pages mentioned with uncertainty (rules mode)",
                     "confidence": 0.7,
                 }
@@ -302,6 +368,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "label": "unclear" if hedged else "confirmed",
                     "text": f"Budget stated as {m_budget.group(0)}",
                     "quote": m_budget.group(0),
+                    "start": clause_start + m_budget.start(),
+                    "end": clause_start + m_budget.end(),
                     "reason": "Detected budget amount (rules mode)",
                     "confidence": 0.82,
                 }
@@ -313,6 +381,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "label": "unclear",
                     "text": "No fixed budget constraints stated",
                     "quote": clause,
+                    "start": clause_start,
+                    "end": clause_start + len(clause),
                     "reason": "Budget limit is open/unconstrained (rules mode)",
                     "confidence": 0.78,
                 }
@@ -324,6 +394,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "label": "unclear",
                     "text": "Budget is described as flexible/uncertain",
                     "quote": clause,
+                    "start": clause_start,
+                    "end": clause_start + len(clause),
                     "reason": "Budget is not fixed (rules mode)",
                     "confidence": 0.75,
                 }
@@ -338,6 +410,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "label": "unclear" if hedged else "confirmed",
                     "text": f"Target date mentioned: {m_deadline.group(0)}",
                     "quote": m_deadline.group(0),
+                    "start": clause_start + m_deadline.start(),
+                    "end": clause_start + m_deadline.end(),
                     "reason": "Detected date reference (rules mode)",
                     "confidence": 0.82,
                 }
@@ -352,6 +426,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "label": "unclear",
                     "text": "Deadline is described as flexible/uncertain",
                     "quote": m_flex.group(0) if m_flex else clause,
+                    "start": clause_start + (m_flex.start() if m_flex else 0),
+                    "end": clause_start + (m_flex.end() if m_flex else len(clause)),
                     "reason": "Deadline is not fixed (rules mode)",
                     "confidence": 0.78,
                 }
@@ -360,12 +436,15 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
         # 6. Platform
         for m_platform in _PLATFORM_RE.finditer(clause):
             if "website" not in m_platform.group(0).lower():
+                is_neg = _span_negated(clause, m_platform.start(), m_platform.end(), "platform")
                 candidates.append(
                     {
                         "topic": "platform",
-                        "label": "excluded" if negated else ("unclear" if hedged else "confirmed"),
+                        "label": "excluded" if is_neg else ("unclear" if hedged else "confirmed"),
                         "text": f"Platform: {m_platform.group(0)}",
                         "quote": m_platform.group(0),
+                        "start": clause_start + m_platform.start(),
+                        "end": clause_start + m_platform.end(),
                         "reason": "Detected platform keyword (rules mode)",
                         "confidence": 0.76,
                     }
@@ -373,12 +452,15 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
 
         # 7. Hosting & Maintenance
         for m_host in _HOSTING_RE.finditer(clause):
+            is_neg = _span_negated(clause, m_host.start(), m_host.end(), "hosting")
             candidates.append(
                 {
                     "topic": "hosting",
-                    "label": "excluded" if negated else ("unclear" if hedged else "confirmed"),
+                    "label": "excluded" if is_neg else ("unclear" if hedged else "confirmed"),
                     "text": f"Hosting: {m_host.group(0)}",
                     "quote": m_host.group(0),
+                    "start": clause_start + m_host.start(),
+                    "end": clause_start + m_host.end(),
                     "reason": "Detected hosting keyword (rules mode)",
                     "confidence": 0.76,
                 }
@@ -386,12 +468,15 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
 
         m_maint = _MAINTENANCE_RE.search(clause)
         if m_maint:
+            is_neg = _span_negated(clause, m_maint.start(), m_maint.end(), "maintenance")
             candidates.append(
                 {
                     "topic": "maintenance",
-                    "label": "excluded" if negated else ("unclear" if hedged else "confirmed"),
+                    "label": "excluded" if is_neg else ("unclear" if hedged else "confirmed"),
                     "text": f"Maintenance: {m_maint.group(0)}",
                     "quote": m_maint.group(0),
+                    "start": clause_start + m_maint.start(),
+                    "end": clause_start + m_maint.end(),
                     "reason": "Detected maintenance keyword (rules mode)",
                     "confidence": 0.76,
                 }
@@ -400,9 +485,10 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
         # 8. Payments, Accounts, Integrations
         for m_pay in _PAYMENTS_RE.finditer(clause):
             pay_txt = m_pay.group(0)
+            is_neg = _span_negated(clause, m_pay.start(), m_pay.end(), "payments")
             if (
                 payments_explicitly_excluded
-                and not negated
+                and not is_neg
                 and _CHECKOUT_PHRASE_RE.fullmatch(pay_txt.strip())
             ):
                 candidates.append(
@@ -411,6 +497,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                         "label": "unclear" if hedged else "confirmed",
                         "text": f"Feature requested: {pay_txt}",
                         "quote": pay_txt,
+                        "start": clause_start + m_pay.start(),
+                        "end": clause_start + m_pay.end(),
                         "reason": "Detected checkout feature while online payments excluded (rules mode)",
                         "confidence": 0.78,
                     }
@@ -419,16 +507,18 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                 candidates.append(
                     {
                         "topic": "payments",
-                        "label": "excluded" if negated else ("unclear" if hedged else "confirmed"),
+                        "label": "excluded" if is_neg else ("unclear" if hedged else "confirmed"),
                         "text": (
                             f"{pay_txt} excluded"
-                            if negated
+                            if is_neg
                             else (f"Optional requirement: {pay_txt}" if optional_clause else f"Payments: {pay_txt}")
                         ),
                         "quote": pay_txt,
+                        "start": clause_start + m_pay.start(),
+                        "end": clause_start + m_pay.end(),
                         "reason": (
                             "Optional / not compulsory wording in clause (rules mode)"
-                            if optional_clause and not negated
+                            if optional_clause and not is_neg
                             else "Detected payment keyword (rules mode)"
                         ),
                         "confidence": 0.72 if optional_clause else 0.8,
@@ -436,19 +526,22 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                 )
 
         for m_acc in _ACCOUNTS_RE.finditer(clause):
+            is_neg = _span_negated(clause, m_acc.start(), m_acc.end(), "accounts")
             candidates.append(
                 {
                     "topic": "accounts",
-                    "label": "excluded" if negated else ("unclear" if hedged else "confirmed"),
+                    "label": "excluded" if is_neg else ("unclear" if hedged else "confirmed"),
                     "text": (
                         f"{m_acc.group(0)} excluded"
-                        if negated
+                        if is_neg
                         else (f"Optional requirement: {m_acc.group(0)}" if optional_clause else f"Accounts: {m_acc.group(0)}")
                     ),
                     "quote": m_acc.group(0),
+                    "start": clause_start + m_acc.start(),
+                    "end": clause_start + m_acc.end(),
                     "reason": (
                         "Optional / not compulsory wording in clause (rules mode)"
-                        if optional_clause and not negated
+                        if optional_clause and not is_neg
                         else "Detected accounts keyword (rules mode)"
                     ),
                     "confidence": 0.72 if optional_clause else 0.8,
@@ -456,19 +549,22 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
             )
 
         for m_int in _INTEGRATIONS_RE.finditer(clause):
+            is_neg = _span_negated(clause, m_int.start(), m_int.end(), "integrations")
             candidates.append(
                 {
                     "topic": "integrations",
-                    "label": "excluded" if negated else ("unclear" if hedged else "confirmed"),
+                    "label": "excluded" if is_neg else ("unclear" if hedged else "confirmed"),
                     "text": (
                         f"Integration with {m_int.group(0)} excluded"
-                        if negated
+                        if is_neg
                         else (f"Optional requirement: {m_int.group(0)}" if optional_clause else f"Integration: {m_int.group(0)}")
                     ),
                     "quote": m_int.group(0),
+                    "start": clause_start + m_int.start(),
+                    "end": clause_start + m_int.end(),
                     "reason": (
                         "Optional / not compulsory wording in clause (rules mode)"
-                        if optional_clause and not negated
+                        if optional_clause and not is_neg
                         else "Detected integration keyword (rules mode)"
                     ),
                     "confidence": 0.72 if optional_clause else 0.78,
@@ -483,6 +579,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "label": "unclear" if hedged else "confirmed",
                     "text": f"Content: {m_cont.group(0)}",
                     "quote": m_cont.group(0),
+                    "start": clause_start + m_cont.start(),
+                    "end": clause_start + m_cont.end(),
                     "reason": "Detected content readiness phrase (rules mode)",
                     "confidence": 0.76,
                 }
@@ -495,6 +593,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "label": "unclear" if hedged else "confirmed",
                     "text": f"Acceptance criteria: {m_dod.group(0)}",
                     "quote": m_dod.group(0),
+                    "start": clause_start + m_dod.start(),
+                    "end": clause_start + m_dod.end(),
                     "reason": "Detected completion criteria (rules mode)",
                     "confidence": 0.76,
                 }
@@ -502,6 +602,7 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
 
         # 10. Features
         for m_feat in _FEATURES_RE.finditer(clause):
+            feat_s, feat_e = m_feat.span(0)
             feat_str = m_feat.group(0)
             feature_words = feat_str.split()
             if (
@@ -509,13 +610,18 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                 and feature_words[0].casefold() in _SEARCH_QUALIFIER_STOPWORDS
                 and feature_words[1].casefold() == "search"
             ):
-                feat_str = feat_str[len(feature_words[0]) :].strip()
+                trim_delta = len(feat_str) - len(feat_str[len(feature_words[0]) :].lstrip())
+                feat_s += trim_delta
+                feat_str = feat_str[trim_delta:].strip()
+            is_neg = _span_negated(clause, feat_s, feat_e, "features")
             candidates.append(
                 {
                     "topic": "features",
-                    "label": "excluded" if negated else ("unclear" if hedged else "confirmed"),
-                    "text": f"{feat_str} excluded" if negated else f"Feature requested: {feat_str}",
+                    "label": "excluded" if is_neg else ("unclear" if hedged else "confirmed"),
+                    "text": f"{feat_str} excluded" if is_neg else f"Feature requested: {feat_str}",
                     "quote": feat_str,
+                    "start": clause_start + feat_s,
+                    "end": clause_start + feat_e,
                     "reason": "Detected feature keyword (rules mode)",
                     "confidence": 0.76,
                 }
@@ -530,6 +636,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "label": "unclear" if hedged else "confirmed",
                     "text": f"Target audience: {m_aud.group(0)}",
                     "quote": m_aud.group(0),
+                    "start": clause_start + m_aud.start(),
+                    "end": clause_start + m_aud.end(),
                     "reason": "Detected audience keyword (rules mode)",
                     "confidence": 0.74,
                 }
@@ -544,6 +652,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "label": "unclear" if hedged else "confirmed",
                     "text": f"UI/Style specified: {m_concrete_style.group(0)}",
                     "quote": m_concrete_style.group(0),
+                    "start": clause_start + m_concrete_style.start(),
+                    "end": clause_start + m_concrete_style.end(),
                     "reason": "Detected concrete colour/theme/reference style specification (rules mode)",
                     "confidence": 0.8,
                 }
@@ -571,6 +681,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "label": "unclear",
                     "text": f"{topic.capitalize()} described as '{m_vague.group(0)}'",
                     "quote": m_vague.group(0),
+                    "start": clause_start + m_vague.start(),
+                    "end": clause_start + m_vague.end(),
                     "reason": "Vague term without concrete definition",
                     "confidence": 0.8,
                 }

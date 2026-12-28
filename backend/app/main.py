@@ -544,6 +544,7 @@ def readiness_check(request: Request, payload: ReadinessRequest) -> ReadinessSum
         blocking_keys=payload.blocking_keys,
         requirements=payload.requirements,
         requirement_coverage=payload.requirement_coverage,
+        allow_override=payload.allow_override,
     )
 
 
@@ -599,7 +600,12 @@ async def history_receipt(request: Request, payload: HistoryReceiptRequest) -> H
     body = await request.body()
     if len(body) > MAX_SHARE_PAYLOAD_BYTES:
         return JSONResponse(status_code=413, content={"error": "Snapshot payload exceeds 200 KB limit."})
-    return build_decision_receipts(payload.after, payload.before)
+    return build_decision_receipts(
+        payload.after,
+        payload.before,
+        resolutions=payload.resolutions,
+        ledger_events=payload.ledger_events,
+    )
 
 
 @app.post("/intake/parse", response_model=IntakeParseResponse)

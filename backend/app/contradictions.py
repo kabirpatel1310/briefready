@@ -364,6 +364,21 @@ def detect_intra_request_conflicts(
                 )
             )
 
+    # 3. Mandatory update overriding earlier optional mention (e.g. X11: "A blog is optional. A blog is now compulsory.")
+    for c in claims:
+        if c.label == "confirmed" and "Mandatory update overrides earlier optional mention:" in c.reason:
+            detail = c.reason.split("Mandatory update overrides earlier optional mention:", 1)[1].strip()
+            old_part, _, new_part = detail.partition("->")
+            changes.append(
+                Change(
+                    topic=c.topic,
+                    type="update",
+                    old=ChangeValue(value=f"{old_part.strip()} (optional)", quote=old_part.strip() or None),
+                    new=ChangeValue(value=new_part.strip() or c.quote, quote=c.quote),
+                    resolution=None,
+                )
+            )
+
     if not conflicting_claim_ids:
         return claims, changes
 

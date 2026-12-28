@@ -65,6 +65,7 @@ def compute_readiness(
     requirements: list[Any] = (),
     diff_entries: list[Any] = (),
     requirement_coverage: list[Any] = (),
+    allow_override: bool = False,
 ) -> ReadinessSummary:
     """Derive deterministic readiness checklist and blockers without fabricating confidence scores."""
     items: list[ReadinessItem] = []
@@ -280,7 +281,7 @@ def compute_readiness(
                 )
             )
 
-    # 5. Approval state item
+    # 5. Approval state item (enforces blockers consistently unless explicit override with 0 conflicts)
     conflict_blockers = [i for i in items if i.kind == "unresolved_conflict"]
     hard_blockers = [i for i in items if i.status == "blocked"]
 
@@ -290,12 +291,16 @@ def compute_readiness(
         for i in items
     )
 
-    if snapshot_status == "approved" and not has_conflicts:
+    if snapshot_status == "approved" and not has_conflicts and (not hard_blockers or allow_override):
         stage: ReadinessStage = "approved_snapshot"
         can_approve = True
         can_quote = not any(i.kind == "missing_essential" for i in items)
         approval_status: ReadinessItemStatus = "ready"
-        approval_reason = "Snapshot approved with zero unresolved conflicts."
+        approval_reason = (
+            "Snapshot approved with explicit blocker override."
+            if hard_blockers and allow_override
+            else "Snapshot approved with zero unresolved blockers."
+        )
         approval_next = "Export client-safe brief or share link."
     elif has_conflicts or has_missing_core_deliverable:
         stage = "needs_clarification"
@@ -312,9 +317,11 @@ def compute_readiness(
         stage = "ready_to_discuss"
         can_approve = False
         can_quote = False
-        approval_status = "pending"
-        approval_reason = "Core project identified; high-priority questions or missing essentials remain open."
-        approval_next = "Send ranked clarification questions to client before quoting."
+        approval_status = "blocked"
+        approval_reason = (
+            f"Approval blocked by {len(hard_blockers)} open blocker(s); resolve or clarify before approving."
+        )
+        approval_next = "Send ranked clarification questions to client before approving or quoting."
     else:
         stage = "ready_for_internal_review"
         can_approve = True
