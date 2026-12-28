@@ -64,6 +64,7 @@ def compute_readiness(
     blocking_keys: list[str] = (),
     requirements: list[Any] = (),
     diff_entries: list[Any] = (),
+    requirement_coverage: list[Any] = (),
 ) -> ReadinessSummary:
     """Derive deterministic readiness checklist and blockers without fabricating confidence scores."""
     items: list[ReadinessItem] = []
@@ -159,11 +160,43 @@ def compute_readiness(
                 )
             )
 
+    # 0. Index coverage statuses so optional items don't become fake blockers
+    # and suppressed questions never inflate partial/missing essential items to complete.
+    cov_status_by_topic: dict[str, str] = {}
+    for cov in requirement_coverage or []:
+        c_t = str(_get(cov, "topic", "") or "").lower()
+        c_s = str(_get(cov, "status", "") or "").lower()
+        if c_t and c_s:
+            cov_status_by_topic[c_t] = c_s
+
+    for cov in requirement_coverage or []:
+        c_t = str(_get(cov, "topic", "") or "")
+        c_s = str(_get(cov, "status", "") or "")
+        m_details = list(_get(cov, "missing_details", []) or [])
+        t_q = str(_get(cov, "targeted_question", "") or "")
+        if c_s == "partially_covered" and c_t in ("deliverable", "goal", "payments", "budget", "definition_of_done"):
+            _add(
+                ReadinessItem(
+                    id=f"partial:{c_t}",
+                    kind="unclear_requirement",
+                    status="pending",
+                    title=f"Partial details needed: {c_t.replace('_', ' ')}",
+                    reason=f"Core {c_t.replace('_', ' ')} mentioned, missing: {', '.join(m_details) or 'details'}.",
+                    linked_topic=c_t,
+                    linked_key=c_t,
+                    quote=None,
+                    next_action=t_q or f"Confirm missing detail for {c_t.replace('_', ' ')}.",
+                )
+            )
+
     # 3. Open high-priority / high-impact questions
     for q in questions or []:
         q_topic = str(_get(q, "topic", "") or "")
         q_text = str(_get(q, "text", "") or "")
         q_why = str(_get(q, "why", "") or "Clarification needed to unblock scope.")
+        req_flag = _get(q, "required_for_readiness", True)
+        if req_flag is False or cov_status_by_topic.get(q_topic.lower()) == "optional":
+            continue
         blocks = list(_get(q, "blocks", []) or [])
         impact = _get(q, "impact") or {}
         imp_levels = set(impact.values()) if isinstance(impact, dict) else set()
@@ -192,6 +225,8 @@ def compute_readiness(
         if c_label == "confirmed":
             confirmed_topics.add(c_topic)
         elif c_label == "unclear":
+            if cov_status_by_topic.get(c_topic.lower()) == "optional":
+                continue
             unclear_topics.add(c_topic)
             _add(
                 ReadinessItem(

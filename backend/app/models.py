@@ -113,6 +113,10 @@ class Question(BaseModel):
     scope_impact: str = ""
     impact: Optional[dict[str, str]] = None
     explanation: str = ""
+    subtopic: str = ""
+    resolves: str = ""
+    required_for_readiness: bool = True
+    coverage_status: str = "missing"
 
 
 class ImpactRequest(BaseModel):
@@ -199,6 +203,7 @@ class ReadinessRequest(BaseModel):
     snapshot_status: Literal["draft", "approved"] = "draft"
     blocking_keys: list[str] = Field(default_factory=list)
     requirements: list[Any] = Field(default_factory=list)
+    requirement_coverage: list[Any] = Field(default_factory=list)
 
 
 class AnalyzeResponse(BaseModel):
@@ -219,3 +224,5 @@ class AnalyzeResponse(BaseModel):
     critical_path: list[dict[str, Any]] = Field(default_factory=list)
     risks: list[dict[str, Any]] = Field(default_factory=list)
     readiness: Optional[dict[str, Any]] = None
+    intent: Optional[dict[str, Any]] = None
+    requirement_coverage: list[dict[str, Any]] = Field(default_factory=list)

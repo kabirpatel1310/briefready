@@ -12,7 +12,7 @@ from app.rules import (
 from app.validator import _CLAUSE_SPLIT_RE
 
 _DELIVERABLE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"\b(?:web\s*app|mobile\s+app|android\s+app|ios\s+app|saas|app)\b", re.IGNORECASE), "An application is requested"),
+    (re.compile(r"\b(?:web\s*app|mobile\s+applications?|mobile\s+app|android\s+app|ios\s+app|saas|app)\b", re.IGNORECASE), "An application is requested"),
     (re.compile(r"\b(?:landing\s+page|e-?commerce\s+(?:store|site|website)|website|web\s+site|site|dashboard|portal|directory|portfolio)\b", re.IGNORECASE), "A website/web deliverable is requested"),
     (re.compile(r"\b(?:logo|brand\s+identity|branding|mockup|wireframe|prototype|ui/?ux\s+design)\b", re.IGNORECASE), "A design deliverable is requested"),
 )
@@ -33,6 +33,7 @@ _BUDGET_RE = re.compile(
 _DEADLINE_RE = re.compile(
     r"\b(?:\d{1,2}\s+(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)(?:\s+\d{4})?|"
     r"(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\s+\d{1,2}(?:,?\s+\d{4})?|"
+    r"(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\s+\d{4}|"
     r"\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4}|"
     r"(?:in|within)\s+(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:days?|weeks?|months?)|"
     r"(?:\d+|ek|do|teen|chaar|char|paanch|panch)\s+(?:days?|weeks?|months?|hafte|hafta|din|mahine|mahina)\s+(?:mein|tak|me)|"
@@ -41,7 +42,7 @@ _DEADLINE_RE = re.compile(
 )
 
 _PLATFORM_RE = re.compile(
-    r"\b(?:android|ios|iphone|ipad|web|desktop|windows|macos|shopify|wordpress|wix|webflow|react|next\.?js|flutter)\b",
+    r"\b(?:android|ios|iphone|ipad|web|desktop|windows|macos|shopify|wordpress|wix|webflow|react|next\.?js|flutter|mobile\s+applications?|mobile\s+apps?)\b",
     re.IGNORECASE,
 )
 _HOSTING_RE = re.compile(
@@ -53,7 +54,9 @@ _MAINTENANCE_RE = re.compile(
     re.IGNORECASE,
 )
 _PAYMENTS_RE = re.compile(
-    r"\b(?:online\s+payments?|payment\s+processing|payments?|checkout|stripe|razorpay|paypal|upi|subscriptions?)\b",
+    r"\b(?:online\s+payments?|payment\s+processing|payment\s+system|payment\s+gateway|payment\s+integration|payments?|"
+    r"upi\s+and\s+card\s+payments?|upi|credit\s+cards?|debit\s+cards?|card\s+payments?|net\s*banking|"
+    r"cash\s+on\s+delivery|checkout|stripe|razorpay|paypal|subscriptions?)\b",
     re.IGNORECASE,
 )
 _CHECKOUT_PHRASE_RE = re.compile(r"\b(?:checkout|order\s+checkout|online\s+ordering|guest\s+checkout)\b", re.IGNORECASE)
@@ -80,11 +83,13 @@ _DESIGN_ASSET_ONLY_RE = re.compile(r"^(?:logo|brand\s+identity|branding)$", re.I
 _FEATURES_RE = re.compile(
     r"\b(?:(?:[\w-]+\s+)?search(?:\s+(?:(?:and|with)\s+)?filters?)?|"
     r"contact\s+form|hero\s+section|dark\s+mode|blog|cms|filters?|booking\s+system|booking|calendar|"
+    r"browse\s+products|product\s+catalog|track\s+(?:their\s+)?orders|order\s+tracking|"
+    r"managing\s+products(?:\s+and\s+orders)?|"
     r"real[- ]?time\s+chat|realtime\s+chat|live\s+chat|"
     r"file\s+uploads?|image\s+uploads?|upload\s+(?:files?|documents?|images?)|"
     r"multilingual|multi[- ]?language|multiple\s+languages?|translations?|"
     r"ai\s+assistants?|ai\s+chatbots?|ai\s+features?|chatbots?|"
-    r"newsletter|analytics|admin\s+panel|notifications?|cart|wishlist|reviews?|"
+    r"newsletter|analytics|admin\s+(?:panel|dashboard)|notifications?|cart|wishlist|reviews?|"
     r"photo\s+gallery|gallery|testimonials?)\b",
     re.IGNORECASE,
 )
@@ -136,7 +141,17 @@ _SEARCH_QUALIFIER_STOPWORDS = frozenset(
     }
 )
 _DOD_RE = re.compile(
-    r"\b(?:mobile\s+responsive|responsive\s+design|accessibility|accessible|wcag(?:\s+\d+(?:\.\d+)?)?(?:\s+a{1,3})?|seo\s+ready|lighthouse\s+\d+\+?|source\s+code\s+handover|gdpr\s+compliant)\b",
+    r"\b(?:mobile[- ]?responsive|responsive\s+(?:design|layouts?)|accessibility|accessible|wcag(?:\s+\d+(?:\.\d+)?)?(?:\s+a{1,3})?|"
+    r"seo\s+ready|lighthouse\s+\d+\+?|source\s+code\s+handover|gdpr\s+compliant|"
+    r"https|ssl|2fa|mfa|two[- ]?factor|encryption|encrypted|security|secure)\b",
+    re.IGNORECASE,
+)
+_CONCRETE_STYLE_CLAUSE_RE = re.compile(
+    r"(?:#[0-9a-fA-F]{3,8}\b|"
+    r"(?:dark\s+blue|light\s+blue|navy\s+blue|sky\s+blue|royal\s+blue|black\s+and\s+white|"
+    r"blue\s+and\s+white|dark\s+blue\s+and\s+white|[a-z]+\s+and\s+[a-z]+\s+(?:colou?r\s*)?(?:scheme|palette|interface|theme))(?:\s+colou?r\s*(?:scheme|palette|theme))?|"
+    r"(?:colou?r\s*(?:scheme|palette|theme)|dark\s+theme|light\s+theme|pastel\s+theme|monochrome)\b|"
+    r"https?://\S+)",
     re.IGNORECASE,
 )
 _AUDIENCE_RE = re.compile(
@@ -168,6 +183,13 @@ def _trim_goal_before_feature(
     return start, end, clause[start:end]
 
 
+_OPTIONAL_CLAUSE_RE = re.compile(
+    r"\b(?:optional|nice\s+to\s+have|would\s+be\s+nice|not\s+compulsory|if\s+time\s+permits|"
+    r"phase\s*2|ho\s+toh\s+achha|zaroori\s+nahi|compulsory\s+nahi)\b",
+    re.IGNORECASE,
+)
+
+
 def extract_rules_claims(text: str) -> list[dict[str, Any]]:
     """Extract candidate claims deterministically from text for rules_only mode."""
     candidates: list[dict[str, Any]] = []
@@ -191,17 +213,20 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
             find_negation_matches(re.sub(r"(?<!\w)not\s+sure(?!\w)", "", clause, flags=re.IGNORECASE))
         )
         hedged = bool(find_hedge_matches(clause))
+        optional_clause = bool(_OPTIONAL_CLAUSE_RE.search(clause))
 
-        # 1. Deliverable
+        # 1. Deliverable (skip negated mobile app/application here so platform rule handles exclusion without overwriting deliverable)
         for pattern, desc in _DELIVERABLE_PATTERNS:
             m = pattern.search(clause)
             if m:
                 if _is_existing_asset_mention(clause, m.group(0)):
                     continue
+                if negated and re.match(r"^(?:mobile\s+app|mobile\s+application|android\s+app|ios\s+app)$", m.group(0).strip(), re.IGNORECASE):
+                    break
                 candidates.append(
                     {
                         "topic": "deliverable",
-                        "label": "unclear" if (hedged or "something like" in clause.lower()) else "confirmed",
+                        "label": "excluded" if negated else ("unclear" if (hedged or "something like" in clause.lower()) else "confirmed"),
                         "text": desc,
                         "quote": m.group(0),
                         "reason": "Detected deliverable keyword (rules mode)",
@@ -395,10 +420,18 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     {
                         "topic": "payments",
                         "label": "excluded" if negated else ("unclear" if hedged else "confirmed"),
-                        "text": f"{pay_txt} excluded" if negated else f"Payments: {pay_txt}",
+                        "text": (
+                            f"{pay_txt} excluded"
+                            if negated
+                            else (f"Optional requirement: {pay_txt}" if optional_clause else f"Payments: {pay_txt}")
+                        ),
                         "quote": pay_txt,
-                        "reason": "Detected payment keyword (rules mode)",
-                        "confidence": 0.8,
+                        "reason": (
+                            "Optional / not compulsory wording in clause (rules mode)"
+                            if optional_clause and not negated
+                            else "Detected payment keyword (rules mode)"
+                        ),
+                        "confidence": 0.72 if optional_clause else 0.8,
                     }
                 )
 
@@ -407,10 +440,18 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                 {
                     "topic": "accounts",
                     "label": "excluded" if negated else ("unclear" if hedged else "confirmed"),
-                    "text": f"{m_acc.group(0)} excluded" if negated else f"Accounts: {m_acc.group(0)}",
+                    "text": (
+                        f"{m_acc.group(0)} excluded"
+                        if negated
+                        else (f"Optional requirement: {m_acc.group(0)}" if optional_clause else f"Accounts: {m_acc.group(0)}")
+                    ),
                     "quote": m_acc.group(0),
-                    "reason": "Detected accounts keyword (rules mode)",
-                    "confidence": 0.8,
+                    "reason": (
+                        "Optional / not compulsory wording in clause (rules mode)"
+                        if optional_clause and not negated
+                        else "Detected accounts keyword (rules mode)"
+                    ),
+                    "confidence": 0.72 if optional_clause else 0.8,
                 }
             )
 
@@ -419,10 +460,18 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                 {
                     "topic": "integrations",
                     "label": "excluded" if negated else ("unclear" if hedged else "confirmed"),
-                    "text": f"Integration with {m_int.group(0)} excluded" if negated else f"Integration: {m_int.group(0)}",
+                    "text": (
+                        f"Integration with {m_int.group(0)} excluded"
+                        if negated
+                        else (f"Optional requirement: {m_int.group(0)}" if optional_clause else f"Integration: {m_int.group(0)}")
+                    ),
                     "quote": m_int.group(0),
-                    "reason": "Detected integration keyword (rules mode)",
-                    "confidence": 0.78,
+                    "reason": (
+                        "Optional / not compulsory wording in clause (rules mode)"
+                        if optional_clause and not negated
+                        else "Detected integration keyword (rules mode)"
+                    ),
+                    "confidence": 0.72 if optional_clause else 0.78,
                 }
             )
 
@@ -486,7 +535,20 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                 }
             )
 
-        # 12. Vague style / timing / budget terms
+        # 12. Concrete visual style vs vague style/timing/budget terms
+        m_concrete_style = _CONCRETE_STYLE_CLAUSE_RE.search(clause)
+        if m_concrete_style:
+            candidates.append(
+                {
+                    "topic": "style",
+                    "label": "unclear" if hedged else "confirmed",
+                    "text": f"UI/Style specified: {m_concrete_style.group(0)}",
+                    "quote": m_concrete_style.group(0),
+                    "reason": "Detected concrete colour/theme/reference style specification (rules mode)",
+                    "confidence": 0.8,
+                }
+            )
+
         for term in VAGUE_TERMS:
             m_vague = re.search(rf"(?<!\w){re.escape(term)}(?!\w)", clause, re.IGNORECASE)
             if not m_vague:
@@ -500,6 +562,8 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                 else:
                     topic = "budget"
             else:
+                if m_concrete_style is not None:
+                    continue
                 topic = "style"
             candidates.append(
                 {
