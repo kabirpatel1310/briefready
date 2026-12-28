@@ -184,3 +184,78 @@ export function getProjectTemplate(id) {
 export function buildTemplatePromptSnippet(template, prompt) {
   return `[Question to confirm — ${template.label}]: ${prompt}`;
 }
+
+const PROMPT_TOPIC_RULES = [
+  ["blog", /\b(blog|cms|articles?)\b/i],
+  ["online_payments", /\b(online\s+payments?|payments?|checkout|stripe|razorpay|in-app\s+payments?)\b/i],
+  ["platforms", /\b(android|ios|platforms?)\b/i],
+  ["sso", /\b(sso|audit\s+logs?|single\s+sign[- ]on)\b/i],
+  ["accounts", /\b(sign[- ]in|login|accounts?|customer\s+accounts?|roles?|permissions?)\b/i],
+  ["ai_sources", /\b(source\s+documents?|data\s+feeds?|pdf|citations?|ai-generated)\b/i],
+  ["pages", /\b(exact\s+pages?|which\s+pages?)\b/i],
+  ["content", /\b(final\s+copy|brand\s+assets?|images?)\b/i],
+  ["deadline", /\b(launch\s+date|target\s+window|timeline|deadline)\b/i],
+  ["budget", /\b(budget|pricing|billing|subscription|trials?|invoicing)\b/i],
+  ["hosting", /\b(domain|hosting|developer\s+accounts?)\b/i],
+  ["exclusions", /\b(out\s+of\s+scope)\b/i],
+  ["admin_panel", /\b(admin\s+dashboard|inventory|orders?)\b/i],
+];
+
+const TOPIC_ALIASES = {
+  cms: "blog",
+  blog_cms: "blog",
+  payments: "online_payments",
+  online_payment: "online_payments",
+};
+
+const normTopic = (v) => {
+  const k = String(v || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return TOPIC_ALIASES[k] || k;
+};
+
+/**
+ * Infers a canonical topic key for an optional template clarification prompt.
+ */
+export function inferTemplatePromptTopic(prompt) {
+  const text = String(prompt || "");
+  for (const [topic, re] of PROMPT_TOPIC_RULES) {
+    if (re.test(text)) return topic;
+  }
+  return null;
+}
+
+/**
+ * Hides template prompts whose topic is already covered/excluded in
+ * analysis.requirement_coverage or already asked in an active clarification question.
+ */
+export function filterTemplateGroupsByCoverage(template, analysis = null, openQuestions = []) {
+  const groups = Array.isArray(template?.groups) ? template.groups : [];
+  if (!analysis && (!Array.isArray(openQuestions) || openQuestions.length === 0)) {
+    return groups;
+  }
+
+  const hiddenTopics = new Set();
+  for (const cov of analysis?.requirement_coverage || []) {
+    const status = String(cov?.status || "").toLowerCase();
+    if (cov?.suppress_question === true || status === "covered" || status === "excluded") {
+      const t = normTopic(cov?.topic);
+      if (t) hiddenTopics.add(t);
+    }
+  }
+  for (const q of openQuestions || []) {
+    const t = normTopic(q?.topic);
+    if (t) hiddenTopics.add(t);
+  }
+
+  if (hiddenTopics.size === 0) return groups;
+
+  return groups
+    .map((group) => ({
+      ...group,
+      prompts: (group.prompts || []).filter((p) => {
+        const inferred = inferTemplatePromptTopic(p);
+        return !inferred || !hiddenTopics.has(normTopic(inferred));
+      }),
+    }))
+    .filter((group) => group.prompts.length > 0);
+}

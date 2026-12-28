@@ -1,16 +1,21 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp, LayoutTemplate, Plus, Sparkles } from "lucide-react";
-import { PROJECT_TEMPLATES, buildTemplatePromptSnippet } from "../data/projectTemplates.js";
+import {
+  PROJECT_TEMPLATES,
+  buildTemplatePromptSnippet,
+  filterTemplateGroupsByCoverage,
+} from "../data/projectTemplates.js";
 
 /**
  * Optional project-type template selector.
  * Inserts clarifying questions as plain text into the composer — never confirms or excludes requirements.
  */
-export default function TemplatePickerPanel({ onInsertText }) {
+export default function TemplatePickerPanel({ onInsertText, analysis = null, openQuestions = [] }) {
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState(PROJECT_TEMPLATES[0].id);
 
   const active = PROJECT_TEMPLATES.find((t) => t.id === selectedId) || PROJECT_TEMPLATES[0];
+  const visibleGroups = filterTemplateGroupsByCoverage(active, analysis, openQuestions);
 
   function handleInsertPrompt(prompt) {
     if (!onInsertText) return;
@@ -88,32 +93,38 @@ export default function TemplatePickerPanel({ onInsertText }) {
               </button>
             </div>
 
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {active.groups.map((group) => (
-                <div key={group.title} className="space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#64748B]">
-                    {group.title}
-                  </p>
-                  <ul className="space-y-1.5">
-                    {group.prompts.map((prompt) => (
-                      <li key={prompt}>
-                        <button
-                          type="button"
-                          onClick={() => handleInsertPrompt(prompt)}
-                          className="group flex w-full cursor-pointer items-start gap-1.5 rounded-lg border border-transparent bg-[#F8FAFC] px-2 py-1.5 text-left text-[11px] leading-snug text-[#334155] transition hover:border-[#BFDBFE] hover:bg-[#EFF6FF] hover:text-[#1E3A8A] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0876ed]"
-                        >
-                          <Plus
-                            className="mt-0.5 h-3 w-3 shrink-0 text-[#64748B] group-hover:text-[#0876ed]"
-                            aria-hidden="true"
-                          />
-                          <span>{prompt}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
+            {visibleGroups.length > 0 ? (
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {visibleGroups.map((group) => (
+                  <div key={group.title} className="space-y-1.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-[#64748B]">
+                      {group.title}
+                    </p>
+                    <ul className="space-y-1.5">
+                      {group.prompts.map((prompt) => (
+                        <li key={prompt}>
+                          <button
+                            type="button"
+                            onClick={() => handleInsertPrompt(prompt)}
+                            className="group flex w-full cursor-pointer items-start gap-1.5 rounded-lg border border-transparent bg-[#F8FAFC] px-2 py-1.5 text-left text-[11px] leading-snug text-[#334155] transition hover:border-[#BFDBFE] hover:bg-[#EFF6FF] hover:text-[#1E3A8A] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0876ed]"
+                          >
+                            <Plus
+                              className="mt-0.5 h-3 w-3 shrink-0 text-[#64748B] group-hover:text-[#0876ed]"
+                              aria-hidden="true"
+                            />
+                            <span>{prompt}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-3 rounded-lg bg-[#F8FAFC] px-3 py-2 text-[11px] text-[#475569]">
+                All prompts in this template are already covered, excluded, or asked in your active questions.
+              </p>
+            )}
           </div>
         </div>
       )}
