@@ -5,6 +5,25 @@ const topic = (name) => norm(name).replace(/\s+/g, "_");
 const present = (f) => Boolean(norm(f?.value)) && norm(f.value) !== "to be confirmed";
 const firm = (f) => f.status === "confirmed" || f.status === "manual";
 
+function semanticallyEqual(a, b) {
+  const clean = (v) =>
+    norm(v)
+      .replace(/[-–—]+/g, " ")
+      .replace(/\s+/g, " ")
+      .replace(/(\d+)\s+([a-z]+)s\b/g, "$1 $2")
+      .trim();
+  return clean(a) === clean(b);
+}
+
+function isExcludedIn(snapshot, key) {
+  const exclusions = snapshot?.brief?.exclusions ?? [];
+  return exclusions.some((ex) => {
+    const t = norm(ex?.topic ?? "");
+    const txt = norm(ex?.text ?? "");
+    return (t && (t === key || t.replace(/_/g, " ") === key)) || (txt && txt.includes(key));
+  });
+}
+
 function item(field, messages) {
   if (!present(field)) return null;
   const edited = Boolean(field.edited) || field.status === "manual";
@@ -21,9 +40,22 @@ export function diffSnapshots(earlier, later) {
   for (const key of new Set([...old.keys(), ...now.keys()])) {
     const before = item(old.get(key), earlier.messages);
     const after = item(now.get(key), later.messages);
-    if (norm(before?.value) === norm(after?.value) && (before?.status ?? null) === (after?.status ?? null)) continue;
-    const change = !before ? "added" : !after ? "removed" : firm(before) && firm(after) ? "conflict" : "modified";
-    rows.push({ field: (now.get(key) ?? old.get(key)).name, change, before, after });
+    if (semanticallyEqual(before?.value, after?.value) && (before?.status ?? null) === (after?.status ?? null)) continue;
+    const previouslyExcluded = !before && after && isExcludedIn(earlier, key);
+    const nowExcluded = before && !after && isExcludedIn(later, key);
+    const change = previouslyExcluded || nowExcluded
+      ? "conflict"
+      : !before
+        ? "added"
+        : !after
+          ? "removed"
+          : firm(before) && firm(after)
+            ? "conflict"
+            : "modified";
+    const row = { field: (now.get(key) ?? old.get(key)).name, change, before, after };
+    if (previouslyExcluded) row.note = "previously excluded";
+    else if (nowExcluded) row.note = "now excluded";
+    rows.push(row);
   }
   const count = (c) => rows.filter((r) => r.change === c).length;
   return {

@@ -99,6 +99,26 @@ def diff_snapshots(before: Snapshot, after: Snapshot) -> HistoryDiffResponse:
         a_req = after_by_key.get(key)
 
         if b_req is None and a_req is not None:
+            prior_excluded = [
+                r for r in before.requirements
+                if r.topic == a_req.topic and r.label == "excluded"
+            ]
+            if prior_excluded and a_req.label == "confirmed":
+                summary.conflicts += 1
+                blocking.append(key)
+                entries.append(
+                    DiffEntry(
+                        key=key,
+                        topic=a_req.topic,
+                        change_type="conflict",
+                        before=_to_party(prior_excluded[0]),
+                        after=_to_party(a_req),
+                        needs_resolution=True,
+                        reason=f"Previously excluded {a_req.topic.replace('_', ' ')} is now confirmed.",
+                        impact=_impact_for(a_req.topic, prior_excluded[0].value or "", a_req.value or a_req.quote or ""),
+                    )
+                )
+                continue
             summary.added += 1
             entries.append(
                 DiffEntry(
