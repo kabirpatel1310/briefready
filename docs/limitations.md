@@ -8,6 +8,8 @@
 - Share links contain an encoded snapshot of approved brief data; anyone holding a link can decode and read it. Existing shared copies are not revoked by later edits.
 - Provider/hosting retention and deployed configuration are not independently certified. Use synthetic or appropriately anonymized text, not confidential client data.
 - Browser coverage is scoped; accessibility and real screen-reader behavior were not exhaustively audited.
+- Input-intent classification and subtopic coverage use deterministic heuristics (`rules_only` safe) alongside validated claims; domain-specific requests containing zero recognizable product/software keywords may require rephrasing with explicit build context (or follow-up clarification context).
+- Optional requirements (`would be nice`, `not compulsory`, `optional`) and hypothetical mentions are intentionally prevented from becoming confirmed deliverables or readiness blockers until explicitly confirmed in writing.
 - The current production build reports a Vite chunk-size advisory; two FastAPI lifecycle deprecation warnings remain.
 
 See [final QA verification](qa-final-2026-12-23.md) for measured results and remaining release checks.

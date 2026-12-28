@@ -46,7 +46,8 @@ from app.clarifications import (
     remap_claims_to_clean_text,
     strip_clarification_lines_with_map,
 )
-from app.contradictions import detect_changes
+from app.contradictions import detect_changes, detect_intra_request_conflicts
+from app.coverage import compute_requirement_coverage
 from app.deps.graph import build_dependency_graph
 from app.deps.impact import build_critical_path, compute_change_impact, evaluate_risks
 from app.deps.sandbox import ImpactSandboxRequest, ImpactSandboxResponse, preview_impact_sandbox
@@ -69,6 +70,7 @@ from app.history.packets import (
     build_decision_receipts,
     parse_chat_intake,
 )
+from app.intent import InputIntentResult, IntentValidateRequest, classify_input_intent
 from app.llm_client import (
     LLMUnavailable,
     call_json,
@@ -81,8 +83,10 @@ from app.missing import compute_completeness, detect_request_type, find_missing_
 from app.models import (
     AnalyzeRequest,
     AnalyzeResponse,
+    Brief,
     Change,
     Claim,
+    Completeness,
     ImpactRequest,
     ImpactResponse,
     ReadinessRequest,
@@ -374,6 +378,46 @@ def analyze(
         return JSONResponse(status_code=422, content={"error": "request_text must contain printable text."})
 
     clean_replies = [_strip_control_chars(r) for r in (payload.replies or []) if _strip_control_chars(r).strip()]
+    clar_claims, clar_excluded = parse_clarification_claims(clean_text)
+
+    # Pre-extraction deterministic input-intent gate (Feature 2).
+    # Non-project inputs (arithmetic, greetings, jokes/poems, unrelated essays, nonsense)
+    # return a friendly response without calling LLMs, caching, or fabricating a brief.
+    is_followup = bool(
+        clean_replies
+        or payload.previous is not None
+        or clar_claims
+        or clar_excluded
+    )
+    intent = classify_input_intent(clean_text, is_followup=is_followup)
+    if not intent.accepted:
+        msg = intent.assistant_message or "Please describe a project or client requirements."
+        return AnalyzeResponse(
+            mode="rules_only",
+            request_type="other",
+            completeness=Completeness(stated=0, total=0),
+            claims=[],
+            excluded=[],
+            missing=[],
+            vague_terms=[],
+            questions=[],
+            brief=Brief(
+                title="No project brief created",
+                fields=[],
+                checklist=[],
+                exclusions=[],
+                needs_clarification=[],
+            ),
+            changes=[],
+            warnings=[msg],
+            dependency_graph=None,
+            critical_path=[],
+            risks=[],
+            readiness=None,
+            intent=intent.model_dump(),
+            requirement_coverage=[],
+        )
+
     verify_flag = is_verify_enabled()
 
     cache_key = ResponseCache.make_key(clean_text, clean_replies, payload.previous, verify_flag)
@@ -394,7 +438,6 @@ def analyze(
             if inflight_shared is not None:
                 return inflight_shared
 
-        clar_claims, clar_excluded = parse_clarification_claims(clean_text)
         base_text, orig_indices = strip_clarification_lines_with_map(clean_text)
 
         if base_text.strip():
@@ -413,17 +456,13 @@ def analyze(
         claims, excluded, vague_terms, clar_changes = merge_clarifications(
             base_claims, base_excluded, clar_claims, clar_excluded, vague_terms
         )
+        claims, intra_changes = detect_intra_request_conflicts(claims, excluded, clean_text)
         request_type = detect_request_type(clean_text, claims)
         missing = find_missing_topics(request_type, claims, excluded)
         completeness = compute_completeness(request_type, claims)
         brief = build_brief(request_type, claims, excluded)
 
-        dependency_graph = build_dependency_graph(request_type, claims, excluded, missing)
-        questions = build_questions(claims, missing, graph=dependency_graph)
-        critical_path, _cp_meta = build_critical_path(dependency_graph, [q.topic for q in questions])
-        risks = evaluate_risks(request_type, claims, excluded, missing, dependency_graph)
-
-        changes: list[Change] = list(clar_changes)
+        changes: list[Change] = list(clar_changes) + list(intra_changes)
         if clean_replies:
             reply_combined = "\n".join(clean_replies)
             _r_mode, reply_claims, reply_excluded, reply_warnings = _extract_and_validate(
@@ -438,12 +477,23 @@ def analyze(
                 warnings.extend(reply_warnings)
             changes.extend(detect_changes(baseline, reply_claims, reply_excluded))
 
+        coverage = compute_requirement_coverage(
+            request_type, claims, excluded, missing, changes
+        )
+        dependency_graph = build_dependency_graph(request_type, claims, excluded, missing)
+        questions = build_questions(
+            claims, missing, graph=dependency_graph, coverage=coverage, intent=intent
+        )
+        critical_path, _cp_meta = build_critical_path(dependency_graph, [q.topic for q in questions])
+        risks = evaluate_risks(request_type, claims, excluded, missing, dependency_graph)
+
         readiness_summary = compute_readiness(
             claims=claims,
             excluded=excluded,
             missing=missing,
             questions=questions,
             changes=changes,
+            requirement_coverage=coverage,
         )
 
         response = AnalyzeResponse(
@@ -462,12 +512,22 @@ def analyze(
             critical_path=[cp.model_dump() for cp in critical_path],
             risks=[rk.model_dump() for rk in risks],
             readiness=readiness_summary.model_dump(),
+            intent=intent.model_dump(),
+            requirement_coverage=[c.model_dump() for c in coverage],
         )
 
         response_cache.set_inflight_result(cache_key, response)
         if cache_enabled:
             response_cache.set(cache_key, response)
         return response
+
+
+@app.post("/intake/validate-intent", response_model=InputIntentResult)
+@limiter.limit("60/minute")
+def validate_intent(request: Request, payload: IntentValidateRequest) -> InputIntentResult:
+    """Statelessly classify input intent before requirement extraction (never retains input)."""
+    clean = _strip_control_chars(payload.request_text)
+    return classify_input_intent(clean, is_followup=payload.has_existing_project)
 
 
 @app.post("/readiness", response_model=ReadinessSummary)
@@ -483,6 +543,8 @@ def readiness_check(request: Request, payload: ReadinessRequest) -> ReadinessSum
         snapshot_status=payload.snapshot_status,
         blocking_keys=payload.blocking_keys,
         requirements=payload.requirements,
+        requirement_coverage=payload.requirement_coverage,
+        allow_override=payload.allow_override,
     )
 
 
@@ -538,7 +600,12 @@ async def history_receipt(request: Request, payload: HistoryReceiptRequest) -> H
     body = await request.body()
     if len(body) > MAX_SHARE_PAYLOAD_BYTES:
         return JSONResponse(status_code=413, content={"error": "Snapshot payload exceeds 200 KB limit."})
-    return build_decision_receipts(payload.after, payload.before)
+    return build_decision_receipts(
+        payload.after,
+        payload.before,
+        resolutions=payload.resolutions,
+        ledger_events=payload.ledger_events,
+    )
 
 
 @app.post("/intake/parse", response_model=IntakeParseResponse)

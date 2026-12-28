@@ -104,13 +104,13 @@ def diff_snapshots(before: Snapshot, after: Snapshot) -> HistoryDiffResponse:
                 if r.topic == a_req.topic and r.label == "excluded"
             ]
             if prior_excluded and a_req.label == "confirmed":
-                summary.conflicts += 1
+                summary.conflicting += 1
                 blocking.append(key)
                 entries.append(
                     DiffEntry(
                         key=key,
                         topic=a_req.topic,
-                        change_type="conflict",
+                        change_type="conflicting",
                         before=_to_party(prior_excluded[0]),
                         after=_to_party(a_req),
                         needs_resolution=True,
@@ -400,6 +400,28 @@ def _restore_keep_old_provenance(
     candidates = [c for c in (res.quote, res.value) if c and c.strip()]
     req_norm = normalise_value(req.topic, chosen_val) if chosen_val else ""
 
+    # First pass: exact span match of the prior quote/value inside earlier messages (prevents e.g. 'Budget ₹20,000' expanding '₹20,000')
+    for msg in search_order:
+        if not msg.text.strip():
+            continue
+        for cand in candidates:
+            span = find_quote_span(msg.text, cand)
+            if span is not None:
+                s, e, exact_q, _ = span
+                lbl = res.label or _label_from_quote(exact_q, chosen_val)
+                return {
+                    "key": key,
+                    "label": lbl,
+                    "value": chosen_val or exact_q,
+                    "text": res.text or chosen_val or exact_q,
+                    "quote": exact_q,
+                    "source_message": msg.id,
+                    "start": s,
+                    "end": e,
+                    "user_edited": False,
+                }
+
+    # Second pass: fallback deterministic extraction if exact substring changed/differs
     for msg in search_order:
         if not msg.text.strip():
             continue
@@ -407,7 +429,6 @@ def _restore_keep_old_provenance(
         validated, excluded_claims, _ = validate_claims(msg.text, raw_claims)
         all_extracted = validated + excluded_claims
 
-        # First look for a validated claim matching both topic and candidate value
         best_claim: Optional[Claim] = None
         for c in all_extracted:
             c_key = canonical_item_key(c.topic, c.text, c.quote, c.text)
@@ -439,24 +460,6 @@ def _restore_keep_old_provenance(
                 "end": best_claim.end,
                 "user_edited": False,
             }
-
-        # Second: direct span match for candidate text inside this message
-        for cand in candidates:
-            span = find_quote_span(msg.text, cand)
-            if span is not None:
-                s, e, exact_q, _ = span
-                lbl = res.label or _label_from_quote(exact_q, chosen_val)
-                return {
-                    "key": key,
-                    "label": lbl,
-                    "value": chosen_val or exact_q,
-                    "text": res.text or chosen_val or exact_q,
-                    "quote": exact_q,
-                    "source_message": msg.id,
-                    "start": s,
-                    "end": e,
-                    "user_edited": False,
-                }
 
     fallback_val = chosen_val or req.value or req.text
     fallback_lbl = res.label or _label_from_quote(req.quote or "", fallback_val)
@@ -589,7 +592,7 @@ def apply_resolutions(
         requirements=updated_reqs,
         diff_entries=diff_after_apply.entries if diff_after_apply is not None else (),
     ).model_dump()
-    receipt_resp = build_decision_receipts(new_snap, before=before)
+    receipt_resp = build_decision_receipts(new_snap, before=before, resolutions=list(merged_res.values()))
     return HistoryApplyResponse(
         snapshot=new_snap,
         readiness=readiness_obj,

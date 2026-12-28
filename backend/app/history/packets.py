@@ -95,6 +95,8 @@ class HistoryReceiptRequest(BaseModel):
 
     after: Snapshot
     before: Optional[Snapshot] = None
+    resolutions: list[Any] = Field(default_factory=list)
+    ledger_events: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class HistoryReceiptResponse(BaseModel):
@@ -283,7 +285,10 @@ def build_change_packet(payload: ChangePacketRequest) -> ChangePacketResponse:
 
 
 def build_decision_receipts(
-    after: Snapshot, before: Optional[Snapshot] = None
+    after: Snapshot,
+    before: Optional[Snapshot] = None,
+    resolutions: Optional[list[Any]] = None,
+    ledger_events: Optional[list[dict[str, Any]]] = None,
 ) -> HistoryReceiptResponse:
     """Build selected-version decision receipts preserving source provenance and edit labels."""
     stamp = after.approved_at or after.created_at or datetime.now(timezone.utc).isoformat()
@@ -298,12 +303,64 @@ def build_decision_receipts(
             k = req.key.strip() if req.key and req.key.strip() else canonical_item_key(req.topic, req.value, req.quote or "", req.text)
             before_by_key[k] = req
 
+    # Collect explicit resolutions from snapshot + request payload
+    combined_resolutions: list[tuple[str, str, str, bool]] = []
+    seen_res_keys: set[str] = set()
+    for res in list(after.resolutions or []) + list(resolutions or []):
+        r_key = str(getattr(res, "key", None) or (res.get("key") if isinstance(res, dict) else "") or "").strip()
+        r_choice = str(getattr(res, "choice", None) or (res.get("choice") if isinstance(res, dict) else "") or "use_new").strip()
+        r_val = str(getattr(res, "value", None) or (res.get("value") if isinstance(res, dict) else "") or "").strip()
+        if not r_key:
+            continue
+        req_match = req_by_key.get(r_key)
+        is_ed = bool(req_match.user_edited) if req_match else (r_choice == "custom")
+        combined_resolutions.append((r_key, r_choice, r_val, is_ed))
+        seen_res_keys.add(r_key)
+
+    # Infer conflict decisions recorded in ledger_events (when frontend stored choice in Ledger)
+    for ev in ledger_events or []:
+        if not isinstance(ev, dict):
+            continue
+        if ev.get("type") not in ("conflict_resolved", "scope_change_accepted", "scope_change_rejected"):
+            continue
+        ev_topic = str(ev.get("topic") or "").strip().lower()
+        if not ev_topic or ev_topic in seen_res_keys:
+            continue
+        ev_val = str(ev.get("new_value") or ev.get("quote") or "")
+        choice_name = (
+            "use_new"
+            if ev.get("type") == "conflict_resolved"
+            else ("use_new" if ev.get("type") == "scope_change_accepted" else "rejected")
+        )
+        combined_resolutions.append((ev_topic, choice_name, ev_val, False))
+        seen_res_keys.add(ev_topic)
+
+    # Also infer resolved/revised decisions from before -> after diff when explicit resolutions array is omitted
+    if before is not None and not combined_resolutions:
+        diff = diff_snapshots(before, after)
+        for entry in diff.entries:
+            if entry.change_type in ("conflicting", "modified", "status_changed"):
+                after_val = entry.after.value if entry.after else ""
+                req_match = req_by_key.get(entry.key)
+                b_match = before_by_key.get(entry.key)
+                inferred_choice = "use_new"
+                if (
+                    req_match
+                    and b_match
+                    and (req_match.value or req_match.quote) == (b_match.value or b_match.quote)
+                ):
+                    inferred_choice = "keep_old"
+                is_ed = bool(req_match.user_edited) if req_match else False
+                if is_ed:
+                    inferred_choice = "custom"
+                combined_resolutions.append((entry.key, inferred_choice, after_val, is_ed))
+                seen_res_keys.add(entry.key)
+
     receipts: list[DecisionReceiptItem] = []
-    for res in after.resolutions:
-        req = req_by_key.get(res.key)
-        b_req = before_by_key.get(res.key)
-        topic = (req.topic if req else res.key.split(":", 1)[0])
-        is_edited = bool(req.user_edited) if req else (res.choice == "custom")
+    for r_key, choice, val_str, is_edited in combined_resolutions:
+        req = req_by_key.get(r_key)
+        b_req = before_by_key.get(r_key)
+        topic = (req.topic if req else (b_req.topic if b_req else r_key.split(":", 1)[0]))
 
         orig_quote = None
         orig_msg = None
@@ -314,7 +371,7 @@ def build_decision_receipts(
         reply_s = None
         reply_e = None
 
-        if res.choice == "keep_old":
+        if choice == "keep_old":
             if req and not req.user_edited:
                 orig_quote = req.quote
                 orig_msg = req.source_message
@@ -325,7 +382,7 @@ def build_decision_receipts(
                 orig_msg = b_req.source_message
                 orig_s = b_req.start
                 orig_e = b_req.end
-        elif res.choice == "use_new":
+        elif choice == "use_new":
             if b_req:
                 orig_quote = b_req.quote
                 orig_msg = b_req.source_message
@@ -345,10 +402,10 @@ def build_decision_receipts(
 
         receipts.append(
             DecisionReceiptItem(
-                key=res.key,
+                key=r_key,
                 topic=topic,
-                decision=res.choice,
-                final_value=(req.value or req.text) if req else res.value,
+                decision=choice,
+                final_value=(req.value or req.text or val_str) if req else val_str,
                 final_label=req.label if req else "confirmed",
                 user_edited=is_edited,
                 original_quote=orig_quote,
