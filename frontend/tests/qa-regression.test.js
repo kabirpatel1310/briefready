@@ -16,6 +16,7 @@ import {
 } from "../src/history/ledger.js";
 import { buildFilteredPayload } from "../src/shares/store.js";
 import {
+  buildPrintHtml,
   buildVersionedHtml,
   buildVersionedJson,
   buildVersionedMarkdown,
@@ -28,6 +29,7 @@ import {
   filterTemplateGroupsByCoverage,
   getProjectTemplate,
   inferTemplatePromptTopic,
+  toggleSelectedPrompt,
 } from "../src/data/projectTemplates.js";
 import {
   buildOpenTopicQuestions,
@@ -762,4 +764,68 @@ test("harsh merge: keep_earlier restores removed field, checklist item, and earl
   assert.equal(fixed.fields[0].name, "Features");
   assert.equal(fixed.checklist.length, 1);
   assert.equal(fixed.exclusions.length, 1);
+});
+
+test("task 1 (Q05): buildPrintHtml matches buildVersionedHtml for client-ready vs internal and responsibilities", () => {
+  const snap = {
+    title: "Bakery Site",
+    fields: [{ name: "Deliverable", value: "3-page site", status: "confirmed", quote: "3-page site", edited: false }],
+    checklist: [{ item: "3-page site", status: "confirmed" }],
+    manual_checklist: [],
+    exclusions: [{ text: "No blog", quote: "raw internal exclusion quote" }],
+    questions: [{ topic: "deadline", text: "Launch date?", why: "Internal scheduling rationale", priority: 1 }],
+  };
+  const responsibilities = [{ description: "Provide brand logo", assigned_to: "client", status: "pending" }];
+
+  const clientMeta = { versionNumber: 2, approved: true, visibility: "client_ready", includeResponsibilities: false, responsibilities };
+  const clientPrint = buildPrintHtml(snap, clientMeta);
+  const clientDownload = buildVersionedHtml(snap, clientMeta);
+  assert.equal(clientPrint, clientDownload);
+  assert.match(clientPrint, /Client-ready/);
+  assert.doesNotMatch(clientPrint, /Internal scheduling rationale/);
+  assert.doesNotMatch(clientPrint, /raw internal exclusion quote/);
+  assert.doesNotMatch(clientPrint, /Provide brand logo/);
+
+  const internalMeta = { versionNumber: 2, approved: true, visibility: "internal", includeResponsibilities: true, responsibilities };
+  const internalPrint = buildPrintHtml(snap, internalMeta);
+  const internalDownload = buildVersionedHtml(snap, internalMeta);
+  assert.equal(internalPrint, internalDownload);
+  assert.match(internalPrint, /Internal/);
+  assert.match(internalPrint, /Internal scheduling rationale/);
+  assert.match(internalPrint, /raw internal exclusion quote/);
+  assert.match(internalPrint, /Provide brand logo/);
+
+  // Ensure ExportBar uses buildPrintHtml via iframe instead of direct window.print()
+  const exportBarSrc = readFileSync(new URL("../src/components/ExportBar.jsx", import.meta.url), "utf8");
+  assert.match(exportBarSrc, /buildPrintHtml\(snapshot,\s*meta\)/);
+  assert.match(exportBarSrc, /iframe\.srcdoc\s*=\s*html/);
+  assert.doesNotMatch(exportBarSrc, /window\.print\(\)/);
+});
+
+test("task 2 (Q06): discovery checklist selection never alters request text and preserves coverage filtering", () => {
+  const prompt = "Is a CMS or blog needed, or are pages static?";
+  let selected = [];
+  selected = toggleSelectedPrompt(selected, prompt);
+  assert.deepEqual(selected, [prompt]);
+  selected = toggleSelectedPrompt(selected, prompt);
+  assert.deepEqual(selected, []);
+
+  // Coverage filter still hides excluded/asked prompts
+  const website = getProjectTemplate("website");
+  const filtered = filterTemplateGroupsByCoverage(
+    website,
+    { requirement_coverage: [{ topic: "blog", status: "excluded", suppress_question: true }] },
+    [{ topic: "deadline" }]
+  );
+  const remaining = filtered.flatMap((g) => g.prompts);
+  assert.ok(!remaining.some((p) => /CMS or blog/i.test(p)));
+  assert.ok(!remaining.some((p) => /launch date/i.test(p)));
+
+  // Static check: TemplatePickerPanel toggles local state and never inserts clicked prompts into request composer
+  const pickerSrc = readFileSync(new URL("../src/components/TemplatePickerPanel.jsx", import.meta.url), "utf8");
+  assert.match(pickerSrc, /Discovery checklist \(\{selectedPrompts\.length\}\) — not submitted to analyzer/);
+  assert.match(pickerSrc, /Clear selected questions/);
+  assert.match(pickerSrc, /aria-pressed=\{isChecked\}/);
+  assert.match(pickerSrc, /Selected · /);
+  assert.doesNotMatch(pickerSrc, /handleInsertPrompt/);
 });

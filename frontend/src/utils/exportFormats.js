@@ -141,6 +141,10 @@ export function buildVersionedJson(snapshot, meta = {}) {
   return JSON.stringify(payload, null, 2);
 }
 
+export function buildPrintHtml(snapshot, meta = {}) {
+  return buildVersionedHtml(snapshot, meta);
+}
+
 export function buildVersionedHtml(snapshot, meta = {}) {
   const { versionNumber, approved, status, visibility, responsibilities } = statusMeta(meta);
   const safeSnapshot = sanitizeExportSnapshot(snapshot, visibility);

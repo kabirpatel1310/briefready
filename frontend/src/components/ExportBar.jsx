@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { lookupShares } from "../api";
 import {
+  buildPrintHtml,
   buildVersionedHtml,
   buildVersionedJson,
   buildVersionedMarkdown,
@@ -125,6 +126,47 @@ export default function ExportBar({
       safeExportFilename(snapshot?.title, versionNumber, approved, "json"),
       "application/json;charset=utf-8"
     );
+  }
+
+  function handlePrint() {
+    setExportError("");
+    const html = buildPrintHtml(snapshot, meta);
+    const iframe = document.createElement("iframe");
+    iframe.setAttribute("aria-hidden", "true");
+    iframe.setAttribute("sandbox", "allow-modals allow-same-origin");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+
+    const cleanup = () => {
+      try {
+        iframe.remove();
+      } catch {
+        // ignore if already removed
+      }
+    };
+
+    iframe.onload = () => {
+      try {
+        const win = iframe.contentWindow;
+        if (!win) {
+          throw new Error("Print frame unavailable.");
+        }
+        win.addEventListener?.("afterprint", cleanup, { once: true });
+        win.focus();
+        win.print();
+        setTimeout(cleanup, 1500);
+      } catch {
+        cleanup();
+        setExportError("Could not open print preview. Use Download HTML instead.");
+      }
+    };
+
+    iframe.srcdoc = html;
+    document.body.appendChild(iframe);
   }
 
   async function handleGenerateLegacyLink() {
@@ -245,7 +287,7 @@ export default function ExportBar({
 
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={handlePrint}
             className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#191B23] shadow-sm transition hover:bg-[#EFF6FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             <Printer className="h-3.5 w-3.5 text-[#2563EB]" aria-hidden="true" />
