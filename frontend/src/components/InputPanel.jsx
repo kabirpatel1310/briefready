@@ -27,6 +27,10 @@ export default function InputPanel({
   onAnalyze,
   hasResult,
   noticeMessage = "",
+  analysis = null,
+  openQuestions = [],
+  intentFeedback = null,
+  onDismissIntentFeedback,
 }) {
   const [inlineError, setInlineError] = useState("");
   const [demoOpen, setDemoOpen] = useState(false);
@@ -279,6 +283,8 @@ export default function InputPanel({
             />
 
             <TemplatePickerPanel
+              analysis={analysis}
+              openQuestions={openQuestions}
               onInsertText={(snippet, mode) => {
                 if (inlineError) setInlineError("");
                 if (mode === "replace" || !requestText.trim()) {
@@ -288,6 +294,47 @@ export default function InputPanel({
                 }
               }}
             />
+
+            {intentFeedback && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mt-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-left text-xs text-amber-950"
+              >
+                <p className="font-bold text-amber-950">
+                  {intentFeedback.computed_answer != null
+                    ? `Quick answer: ${intentFeedback.computed_answer}`
+                    : "Not a project requirement yet"}
+                </p>
+                <p className="mt-1 whitespace-pre-line leading-relaxed text-amber-900">
+                  {intentFeedback.assistant_message || intentFeedback.reason}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {intentFeedback.suggested_prompt && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeText(intentFeedback.suggested_prompt);
+                        onDismissIntentFeedback?.();
+                      }}
+                      className="cursor-pointer rounded-full bg-[#0876ed] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0663c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed]"
+                    >
+                      Try example
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDismissIntentFeedback?.();
+                      document.getElementById("client-request-input")?.focus();
+                    }}
+                    className="cursor-pointer rounded-full border border-amber-400 bg-white px-3.5 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed]"
+                  >
+                    Edit input
+                  </button>
+                </div>
+              </div>
+            )}
 
             {(inlineError || overLimit) && (
               <p role="alert" className="mt-2 text-xs font-semibold text-rose-600">
