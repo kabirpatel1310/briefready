@@ -55,8 +55,8 @@ export default function FooterAndFaq() {
           {[
             {
               icon: CheckCircle2,
-              title: "Approval before anything exports",
-              desc: "Copy, Markdown export, PDF print, and share links stay locked until you explicitly click Approve brief.",
+              title: "Draft vs approved labeling",
+              desc: "Every export (PDF, HTML, Markdown, JSON) is stamped with its version number and Draft or Approved status, with a visible DRAFT watermark until you approve. Version history stays locally in your browser, and shared links are server-backed, expiring, and revocable.",
             },
             {
               icon: ShieldCheck,
@@ -202,7 +202,7 @@ export default function FooterAndFaq() {
             <div>
               <div className="font-bold text-[#0a0a0a]">Privacy</div>
               <ul className="mt-2 space-y-1.5">
-                <li>Zero-DB share links</li>
+                <li>Expiring, revocable share links</li>
                 <li>Clearable local history</li>
                 <li>Human approval gate</li>
               </ul>

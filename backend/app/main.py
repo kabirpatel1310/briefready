@@ -49,6 +49,7 @@ from app.clarifications import (
 from app.contradictions import detect_changes
 from app.deps.graph import build_dependency_graph
 from app.deps.impact import build_critical_path, compute_change_impact, evaluate_risks
+from app.deps.sandbox import ImpactSandboxRequest, ImpactSandboxResponse, preview_impact_sandbox
 from app.fallback_extractor import extract_rules_claims
 from app.history.diff import apply_resolutions, diff_snapshots
 from app.history.models import (
@@ -56,6 +57,17 @@ from app.history.models import (
     HistoryApplyResponse,
     HistoryDiffRequest,
     HistoryDiffResponse,
+)
+from app.history.packets import (
+    ChangePacketRequest,
+    ChangePacketResponse,
+    HistoryReceiptRequest,
+    HistoryReceiptResponse,
+    IntakeParseRequest,
+    IntakeParseResponse,
+    build_change_packet,
+    build_decision_receipts,
+    parse_chat_intake,
 )
 from app.llm_client import (
     LLMUnavailable,
@@ -73,9 +85,11 @@ from app.models import (
     Claim,
     ImpactRequest,
     ImpactResponse,
+    ReadinessRequest,
 )
 from app.prompts import SYSTEM_PROMPT, build_user_prompt
 from app.questions import build_questions
+from app.readiness import ReadinessSummary, compute_readiness
 from app.rules import scan_vague_terms
 from app.shares.store import (
     MAX_SHARE_PAYLOAD_BYTES,
@@ -424,6 +438,14 @@ def analyze(
                 warnings.extend(reply_warnings)
             changes.extend(detect_changes(baseline, reply_claims, reply_excluded))
 
+        readiness_summary = compute_readiness(
+            claims=claims,
+            excluded=excluded,
+            missing=missing,
+            questions=questions,
+            changes=changes,
+        )
+
         response = AnalyzeResponse(
             mode=mode,
             request_type=request_type,
@@ -439,6 +461,7 @@ def analyze(
             dependency_graph=dependency_graph.model_dump(by_alias=True),
             critical_path=[cp.model_dump() for cp in critical_path],
             risks=[rk.model_dump() for rk in risks],
+            readiness=readiness_summary.model_dump(),
         )
 
         response_cache.set_inflight_result(cache_key, response)
@@ -447,12 +470,35 @@ def analyze(
         return response
 
 
+@app.post("/readiness", response_model=ReadinessSummary)
+@limiter.limit("30/minute")
+def readiness_check(request: Request, payload: ReadinessRequest) -> ReadinessSummary:
+    """Derive canonical readiness checklist & blockers without invented numeric confidence scores."""
+    return compute_readiness(
+        claims=payload.claims,
+        excluded=payload.excluded,
+        missing=payload.missing,
+        questions=payload.questions,
+        changes=payload.changes,
+        snapshot_status=payload.snapshot_status,
+        blocking_keys=payload.blocking_keys,
+        requirements=payload.requirements,
+    )
+
+
 @app.post("/impact", response_model=ImpactResponse)
 @limiter.limit("20/minute")
 def impact_preview(request: Request, payload: ImpactRequest) -> ImpactResponse:
     """Compute downstream scope impact for a single changed requirement."""
     affects, summary = compute_change_impact(payload.requirements, payload.change)
     return ImpactResponse(affects=[a.model_dump() for a in affects], summary=summary)
+
+
+@app.post("/impact/sandbox", response_model=ImpactSandboxResponse)
+@limiter.limit("30/minute")
+def impact_sandbox(request: Request, payload: ImpactSandboxRequest) -> ImpactSandboxResponse:
+    """Hypothetical non-mutating dependency & blocker preview (never confirms or alters baseline)."""
+    return preview_impact_sandbox(payload)
 
 
 @app.post("/history/diff", response_model=HistoryDiffResponse)
@@ -472,7 +518,34 @@ async def history_apply(request: Request, payload: HistoryApplyRequest) -> Histo
     body = await request.body()
     if len(body) > MAX_SHARE_PAYLOAD_BYTES:
         return JSONResponse(status_code=413, content={"error": "Snapshot payload exceeds 200 KB limit."})
-    return apply_resolutions(payload.after, payload.resolutions)
+    return apply_resolutions(payload.after, payload.resolutions, payload.before)
+
+
+@app.post("/history/change-packet", response_model=ChangePacketResponse)
+@limiter.limit("20/minute")
+async def history_change_packet(request: Request, payload: ChangePacketRequest) -> ChangePacketResponse | JSONResponse:
+    """Generate source-backed v1->v2 scope-change packet (costs/time stay 'not estimated' until entered)."""
+    body = await request.body()
+    if len(body) > MAX_SHARE_PAYLOAD_BYTES:
+        return JSONResponse(status_code=413, content={"error": "Snapshot payload exceeds 200 KB limit."})
+    return build_change_packet(payload)
+
+
+@app.post("/history/receipt", response_model=HistoryReceiptResponse)
+@limiter.limit("20/minute")
+async def history_receipt(request: Request, payload: HistoryReceiptRequest) -> HistoryReceiptResponse | JSONResponse:
+    """Generate selected-version decision audit receipt without verified-identity claims."""
+    body = await request.body()
+    if len(body) > MAX_SHARE_PAYLOAD_BYTES:
+        return JSONResponse(status_code=413, content={"error": "Snapshot payload exceeds 200 KB limit."})
+    return build_decision_receipts(payload.after, payload.before)
+
+
+@app.post("/intake/parse", response_model=IntakeParseResponse)
+@limiter.limit("30/minute")
+def intake_parse(request: Request, payload: IntakeParseRequest) -> IntakeParseResponse:
+    """Statelessly parse pasted chat or plain-text transcripts into numbered turns."""
+    return parse_chat_intake(payload)
 
 
 @app.post("/shares")

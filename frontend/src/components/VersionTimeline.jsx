@@ -141,7 +141,7 @@ export default function VersionTimeline({ versions, error, onClear, onApprove, o
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
                   {chosen[0].brief && (() => {
-                    const snap = outputSnapshot(chosen[0].brief, []);
+                    const snap = outputSnapshot(chosen[0].brief, chosen[0].questions ?? []);
                     const meta = { versionNumber: chosen[0].number, approved: chosen[0].status === "approved" };
                     const suffix = meta.approved ? `v${meta.versionNumber}` : `v${meta.versionNumber}-DRAFT`;
                     return (

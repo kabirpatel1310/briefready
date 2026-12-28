@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """BriefReady evaluation runner; run from the repo root. Standard library only.
 
-API contract status: PROVISIONAL until docs/api-contract.md is added and confirmed.
+The topic taxonomy is aligned with backend/app/models.py and docs/api-contract.md.
 """
 import argparse
 import json
@@ -27,15 +27,20 @@ BRIEF_FIELD_STATUSES = ("confirmed", "unclear", "excluded", "missing")
 MODES = ("llm", "rules_only")
 CHECKLIST_TOPICS = frozenset({"deliverable", "features"})
 
-# Provisional playbook taxonomy matching eval/cases.json until docs/api-contract.md lands.
-PROVISIONAL_TOPICS = frozenset({
+VALID_TOPICS = frozenset({
     "accounts",
+    "audience",
     "budget",
     "content",
     "deadline",
+    "definition_of_done",
     "deliverable",
+    "exclusions",
     "features",
+    "goal",
+    "hosting",
     "integrations",
+    "maintenance",
     "pages",
     "payments",
     "platform",
@@ -138,7 +143,7 @@ def _validate_questions(items, schema_issues):
         elif isinstance(item, dict):
             if _extract_item_text(item, ("question", "text")) is None:
                 schema_issues.append(f"questions[{idx}] object must include non-empty question or text")
-            if "topic" in item and (not isinstance(item["topic"], str) or item["topic"] not in PROVISIONAL_TOPICS):
+            if "topic" in item and (not isinstance(item["topic"], str) or item["topic"] not in VALID_TOPICS):
                 schema_issues.append(f"questions[{idx}] has unknown topic: {item['topic']!r}")
         else:
             schema_issues.append(f"questions[{idx}] must be a non-empty string or object")
@@ -158,7 +163,7 @@ def _validate_brief_list(items, list_name, allowed_statuses, schema_issues):
         elif isinstance(item, dict):
             if _extract_item_text(item, ("text", "item", "title", "label", "topic")) is None:
                 schema_issues.append(f"brief.{list_name}[{idx}] object must include non-empty text or topic")
-            if "topic" in item and (not isinstance(item["topic"], str) or item["topic"] not in PROVISIONAL_TOPICS):
+            if "topic" in item and (not isinstance(item["topic"], str) or item["topic"] not in VALID_TOPICS):
                 schema_issues.append(f"brief.{list_name}[{idx}] has unknown topic: {item['topic']!r}")
             if "status" in item and item["status"] not in allowed_statuses:
                 schema_issues.append(
@@ -179,7 +184,7 @@ def _validate_brief_fields(fields, source, confirmed_claims, forbidden, schema_i
             continue
         has_topic = "topic" in field
         topic = field.get("topic")
-        if has_topic and (not isinstance(topic, str) or topic not in PROVISIONAL_TOPICS):
+        if has_topic and (not isinstance(topic, str) or topic not in VALID_TOPICS):
             schema_issues.append(f"brief.fields[{idx}] has unknown topic: {topic!r}")
         if status != "confirmed":
             continue
@@ -260,7 +265,7 @@ def _validate_checklist(checklist, source, confirmed_claims, unclear_claims, exc
                     continue
             if "topic" in item:
                 topic = item["topic"]
-                if not isinstance(topic, str) or topic not in PROVISIONAL_TOPICS:
+                if not isinstance(topic, str) or topic not in VALID_TOPICS:
                     schema_issues.append(f"brief.checklist[{idx}] has unknown topic: {topic!r}")
                     checklist_issues.append(f"brief.checklist[{idx}] has unknown topic: {topic!r}")
                     continue
@@ -402,7 +407,7 @@ def evaluate(case, result):
             if label not in permitted:
                 schema_issues.append(f"{key}[{idx}] has invalid label: {label!r}")
                 continue
-            if not isinstance(topic, str) or topic not in PROVISIONAL_TOPICS:
+            if not isinstance(topic, str) or topic not in VALID_TOPICS:
                 schema_issues.append(f"{key}[{idx}] has unknown or invalid topic: {topic!r}")
                 continue
             if label == "missing":
@@ -652,7 +657,7 @@ def main():
         f"- Target: {base_url}",
         f"- Local runner commit: {current_commit()}",
         f"- Target build commit: {args.target_commit}",
-        f"- API contract status: PROVISIONAL (pending docs/api-contract.md)",
+        f"- API contract status: AUTHORITATIVE (docs/api-contract.md and backend/app/models.py)",
         f"- Cases selected / responded: {len(cases)} / {n}",
         f"- Automated checks status: {'FAIL' if gate_failed else 'PASS (not final release approval)'}",
         f"- Manual semantic review status: REQUIRED (pending human review; {counters['manual_review']} flagged item(s))",

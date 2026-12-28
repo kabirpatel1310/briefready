@@ -139,11 +139,26 @@ class ShareReviewRequest(BaseModel):
         return cleaned or None
 
 
+def _is_topic_hidden(topic: str, hidden_lower: set[str], hidden_topics: set[str]) -> bool:
+    t_lower = topic.strip().lower()
+    if not t_lower:
+        return False
+    norm = t_lower.replace(" ", "_")
+    base = norm[5:] if norm.startswith("excl_") else norm
+    return (
+        t_lower in hidden_lower
+        or norm in hidden_topics
+        or base in hidden_topics
+        or norm.replace("_", " ") in hidden_lower
+    )
+
+
 def apply_visibility(snapshot: dict[str, Any], visibility: ShareVisibility) -> dict[str, Any]:
     """Redact hidden sections, quotes, original text, and fields BEFORE persisting."""
     filtered = json.loads(json.dumps(snapshot))
     hidden_lower = {h.strip().lower() for h in visibility.hidden_fields if h.strip()}
     hidden_topics = {h.replace(" ", "_") for h in hidden_lower}
+    hide_deliverables = bool({"deliverable", "deliverables", "features", "feature", "checklist"} & hidden_topics)
 
     # 1. Original wording (default off): strip client messages and source spans
     if not visibility.original_wording:
@@ -153,14 +168,19 @@ def apply_visibility(snapshot: dict[str, Any], visibility: ShareVisibility) -> d
                 req.pop("source_message", None)
                 req.pop("start", None)
                 req.pop("end", None)
+        for claim_list_key in ("claims", "excluded"):
+            for item in filtered.get(claim_list_key, []) or []:
+                if isinstance(item, dict):
+                    item.pop("start", None)
+                    item.pop("end", None)
 
     # 2. Filter hidden fields & quotes from requirements
     cleaned_reqs: list[dict[str, Any]] = []
     for req in filtered.get("requirements", []) or []:
         if not isinstance(req, dict):
             continue
-        topic = str(req.get("topic", "")).strip().lower()
-        if topic in hidden_topics or topic.replace("_", " ") in hidden_lower:
+        topic = str(req.get("topic", ""))
+        if _is_topic_hidden(topic, hidden_lower, hidden_topics):
             continue
         if not visibility.exclusions and req.get("label") == "excluded":
             continue
@@ -171,7 +191,47 @@ def apply_visibility(snapshot: dict[str, Any], visibility: ShareVisibility) -> d
         cleaned_reqs.append(req)
     filtered["requirements"] = cleaned_reqs
 
-    # 3. Filter brief fields, exclusions, needs_clarification
+    # Also filter top-level claims / excluded / missing if snapshot carries them
+    if isinstance(filtered.get("claims"), list):
+        kept_claims: list[dict[str, Any]] = []
+        for c in filtered["claims"]:
+            if not isinstance(c, dict):
+                continue
+            if _is_topic_hidden(str(c.get("topic", "")), hidden_lower, hidden_topics):
+                continue
+            if not visibility.evidence_quotes:
+                c["quote"] = ""
+                c.pop("start", None)
+                c.pop("end", None)
+            kept_claims.append(c)
+        filtered["claims"] = kept_claims
+
+    if not visibility.exclusions:
+        if isinstance(filtered.get("excluded"), list):
+            filtered["excluded"] = []
+    elif isinstance(filtered.get("excluded"), list):
+        kept_excl_claims: list[dict[str, Any]] = []
+        for c in filtered["excluded"]:
+            if not isinstance(c, dict):
+                continue
+            if _is_topic_hidden(str(c.get("topic", "")), hidden_lower, hidden_topics):
+                continue
+            if not visibility.evidence_quotes:
+                c["quote"] = ""
+                c.pop("start", None)
+                c.pop("end", None)
+            kept_excl_claims.append(c)
+        filtered["excluded"] = kept_excl_claims
+
+    if isinstance(filtered.get("missing"), list):
+        filtered["missing"] = [
+            m
+            for m in filtered["missing"]
+            if isinstance(m, dict)
+            and not _is_topic_hidden(str(m.get("topic", "")), hidden_lower, hidden_topics)
+        ]
+
+    # 3. Filter brief fields, deliverables checklist, exclusions, needs_clarification
     brief = filtered.get("brief")
     if isinstance(brief, dict):
         if isinstance(brief.get("fields"), list):
@@ -179,13 +239,29 @@ def apply_visibility(snapshot: dict[str, Any], visibility: ShareVisibility) -> d
             for f in brief["fields"]:
                 if not isinstance(f, dict):
                     continue
-                fname = str(f.get("name", "")).strip().lower()
-                if fname in hidden_lower or fname.replace(" ", "_") in hidden_topics:
+                fname = str(f.get("name", ""))
+                if _is_topic_hidden(fname, hidden_lower, hidden_topics):
                     continue
                 if not visibility.evidence_quotes:
                     f["quote"] = None
                 kept_fields.append(f)
             brief["fields"] = kept_fields
+
+        for ck_key in ("checklist", "manual_checklist"):
+            if isinstance(brief.get(ck_key), list):
+                if hide_deliverables:
+                    brief[ck_key] = []
+                else:
+                    kept_ck: list[Any] = []
+                    for item in brief[ck_key]:
+                        if isinstance(item, dict):
+                            item_topic = str(item.get("topic", ""))
+                            if item_topic and _is_topic_hidden(item_topic, hidden_lower, hidden_topics):
+                                continue
+                            if not visibility.evidence_quotes:
+                                item["quote"] = None
+                        kept_ck.append(item)
+                    brief[ck_key] = kept_ck
 
         if not visibility.exclusions:
             brief["exclusions"] = []
@@ -194,8 +270,8 @@ def apply_visibility(snapshot: dict[str, Any], visibility: ShareVisibility) -> d
             for ex in brief["exclusions"]:
                 if not isinstance(ex, dict):
                     continue
-                etopic = str(ex.get("topic", "")).strip().lower()
-                if etopic in hidden_topics or etopic.replace("_", " ") in hidden_lower:
+                etopic = str(ex.get("topic", ""))
+                if _is_topic_hidden(etopic, hidden_lower, hidden_topics):
                     continue
                 if not visibility.evidence_quotes:
                     ex["quote"] = ""
@@ -208,7 +284,8 @@ def apply_visibility(snapshot: dict[str, Any], visibility: ShareVisibility) -> d
             brief["needs_clarification"] = [
                 nc
                 for nc in brief["needs_clarification"]
-                if isinstance(nc, dict) and str(nc.get("topic", "")).lower() not in hidden_topics
+                if isinstance(nc, dict)
+                and not _is_topic_hidden(str(nc.get("topic", "")), hidden_lower, hidden_topics)
             ]
 
     # 4. Open questions list
@@ -218,13 +295,131 @@ def apply_visibility(snapshot: dict[str, Any], visibility: ShareVisibility) -> d
         filtered["questions"] = [
             q
             for q in filtered["questions"]
-            if isinstance(q, dict) and str(q.get("topic", "")).lower() not in hidden_topics
+            if isinstance(q, dict)
+            and not _is_topic_hidden(str(q.get("topic", "")), hidden_lower, hidden_topics)
         ]
 
     # 5. Change history / resolutions
     if not visibility.change_history:
         filtered["resolutions"] = []
         filtered["changes"] = []
+    else:
+        for ch_key in ("resolutions", "changes"):
+            if isinstance(filtered.get(ch_key), list):
+                kept_ch: list[dict[str, Any]] = []
+                for entry in filtered[ch_key]:
+                    if not isinstance(entry, dict):
+                        continue
+                    e_topic = str(entry.get("topic") or str(entry.get("key", "")).split(":", 1)[0])
+                    if e_topic and _is_topic_hidden(e_topic, hidden_lower, hidden_topics):
+                        continue
+                    kept_ch.append(entry)
+                filtered[ch_key] = kept_ch
+
+    # 6. Derived dependency graph, critical path, and risks (if included on snapshot)
+    removed_node_ids: set[str] = set()
+    dep_graph = filtered.get("dependency_graph")
+    if isinstance(dep_graph, dict):
+        kept_nodes: list[dict[str, Any]] = []
+        for node in dep_graph.get("nodes", []) or []:
+            if not isinstance(node, dict):
+                continue
+            nid = str(node.get("id", ""))
+            nstate = str(node.get("state", ""))
+            nkind = str(node.get("kind", ""))
+            if not visibility.exclusions and nstate == "excluded":
+                removed_node_ids.add(nid)
+                continue
+            if _is_topic_hidden(nid, hidden_lower, hidden_topics):
+                removed_node_ids.add(nid)
+                continue
+            if hide_deliverables and nkind == "feature" and "features" in hidden_topics:
+                removed_node_ids.add(nid)
+                continue
+            if not visibility.evidence_quotes:
+                node["quote"] = None
+                node["implied_by"] = None
+            kept_nodes.append(node)
+        kept_ids = {str(n.get("id", "")) for n in kept_nodes}
+        dep_graph["nodes"] = kept_nodes
+        if isinstance(dep_graph.get("edges"), list):
+            dep_graph["edges"] = [
+                edge
+                for edge in dep_graph["edges"]
+                if isinstance(edge, dict)
+                and str(edge.get("from", "")) in kept_ids
+                and str(edge.get("to", "")) in kept_ids
+            ]
+
+    if isinstance(filtered.get("critical_path"), list):
+        filtered["critical_path"] = [
+            cp
+            for cp in filtered["critical_path"]
+            if isinstance(cp, dict)
+            and not _is_topic_hidden(str(cp.get("topic", "")), hidden_lower, hidden_topics)
+            and str(cp.get("topic", "")) not in removed_node_ids
+        ]
+
+    if isinstance(filtered.get("risks"), list):
+        kept_risks: list[dict[str, Any]] = []
+        for risk in filtered["risks"]:
+            if not isinstance(risk, dict):
+                continue
+            rid = str(risk.get("id", ""))
+            if rid and (_is_topic_hidden(rid, hidden_lower, hidden_topics) or rid in removed_node_ids):
+                continue
+            if not visibility.evidence_quotes:
+                risk["quotes"] = []
+            kept_risks.append(risk)
+        filtered["risks"] = kept_risks
+
+    # 7. Readiness checklist & decision receipts redaction
+    readiness = filtered.get("readiness")
+    if isinstance(readiness, dict):
+        for r_key in ("items", "blockers"):
+            if isinstance(readiness.get(r_key), list):
+                kept_r: list[dict[str, Any]] = []
+                for row in readiness[r_key]:
+                    if not isinstance(row, dict):
+                        continue
+                    r_topic = str(row.get("linked_topic") or "")
+                    if r_topic and _is_topic_hidden(r_topic, hidden_lower, hidden_topics):
+                        continue
+                    if not visibility.open_questions and row.get("kind") in (
+                        "open_high_priority_question",
+                        "missing_essential",
+                    ):
+                        continue
+                    if not visibility.evidence_quotes:
+                        row["quote"] = None
+                    kept_r.append(row)
+                readiness[r_key] = kept_r
+
+    if not visibility.change_history:
+        filtered.pop("decision_receipts", None)
+        filtered.pop("decision_receipt", None)
+    else:
+        for rec_list_key in ("decision_receipts",):
+            if isinstance(filtered.get(rec_list_key), list):
+                kept_recs: list[dict[str, Any]] = []
+                for rec in filtered[rec_list_key]:
+                    if not isinstance(rec, dict):
+                        continue
+                    r_topic = str(rec.get("topic") or str(rec.get("key", "")).split(":", 1)[0])
+                    if r_topic and _is_topic_hidden(r_topic, hidden_lower, hidden_topics):
+                        continue
+                    if not visibility.evidence_quotes:
+                        rec["original_quote"] = None
+                        rec["reply_quote"] = None
+                    if not visibility.original_wording:
+                        rec.pop("original_source_message", None)
+                        rec.pop("original_start", None)
+                        rec.pop("original_end", None)
+                        rec.pop("reply_source_message", None)
+                        rec.pop("reply_start", None)
+                        rec.pop("reply_end", None)
+                    kept_recs.append(rec)
+                filtered[rec_list_key] = kept_recs
 
     return filtered
 

@@ -89,8 +89,13 @@ The frontend reads "error", then "detail", then "message".
 
 7. Privacy
 
-Request text is processed for the request only. It is not stored or logged by the
-backend. The frontend keeps state in memory and does not use browser storage.
+The anonymous frontend workflow keeps its editing state in memory. Request text
+and clarification replies are sent to the backend and may be processed by the
+configured analysis provider. Optional account/history and cross-request response
+caching are disabled by default; enabling them changes retention behavior. Share
+links contain a readable encoded snapshot in the URL fragment. Provider and
+hosting retention/logging are not independently verified. Use synthetic or
+appropriately anonymized input and see docs/privacy.md for scope and limitations.
 
 8. Keeping this file current
 
