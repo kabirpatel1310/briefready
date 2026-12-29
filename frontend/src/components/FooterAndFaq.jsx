@@ -65,8 +65,8 @@ export default function FooterAndFaq() {
             },
             {
               icon: EyeOff,
-              title: "In-memory browser state",
-              desc: "Version history, including your request text, is saved in this browser until you clear it. Share links store data inside the URL hash.",
+              title: "Local browser history & revocable shares",
+              desc: "Projects, version history (including your request text), and the Decision Ledger persist in this browser's localStorage until you clear them. Default #/s/ share links are server-backed, expiring, and revocable; only older legacy #/share/ links embed data in the URL hash and cannot be revoked.",
             },
             {
               icon: Lock,
