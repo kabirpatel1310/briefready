@@ -1108,3 +1108,45 @@ test("context-aware clarification defense-in-depth: confirmed/excluded scalar to
   assert.ok(!topics.includes("payments"), "excluded payments must never be re-asked");
   assert.ok(topics.includes("goal"), "genuinely missing goal must still be asked");
 });
+
+test("Decision Ledger keeps distinct values for confirmed and excluded items on same category (platform, features, integrations)", () => {
+  const entries = buildLedgerEntries({
+    analysis: {
+      claims: [
+        { topic: "platform", label: "confirmed", text: "Platform: Android", quote: "Android", start: 0, end: 7 },
+        { topic: "features", label: "confirmed", text: "Feature requested: contact form", quote: "contact form", start: 10, end: 22 },
+        { topic: "integrations", label: "confirmed", text: "Integration: Google Maps", quote: "Google Maps", start: 30, end: 41 },
+      ],
+      excluded: [
+        { topic: "platform", label: "excluded", text: "Platform: iOS", quote: "iOS abhi nahi chahiye", start: 21, end: 42 },
+        { topic: "features", label: "excluded", text: "blog excluded", quote: "no blog", start: 45, end: 52 },
+        { topic: "integrations", label: "excluded", text: "Integration with Salesforce excluded", quote: "no Salesforce", start: 55, end: 68 },
+      ],
+    },
+    brief: {
+      fields: [
+        { name: "Platform", value: "Android (edited)", status: "manual", edited: true, quote: null },
+        { name: "Features", value: "contact form", status: "confirmed", quote: "contact form" },
+        { name: "Integrations", value: "Google Maps", status: "confirmed", quote: "Google Maps" },
+      ],
+    },
+  });
+
+  const platConf = entries.find((e) => e.topic === "platform" && e.classification === "manual");
+  const platExcl = entries.find((e) => e.topic === "platform" && e.classification === "excluded");
+  assert.ok(platConf, "confirmed/edited Android platform entry must exist");
+  assert.ok(platExcl, "excluded iOS platform entry must stay excluded even if Platform field was edited");
+  assert.equal(platExcl.value, "Platform: iOS");
+  assert.equal(platExcl.quote, "iOS abhi nahi chahiye");
+  assert.ok(!/android/i.test(platExcl.value), "excluded iOS entry must never display Android");
+
+  const featConf = entries.find((e) => e.topic === "features" && e.classification === "confirmed");
+  const featExcl = entries.find((e) => e.topic === "features" && e.classification === "excluded");
+  assert.match(featConf.value, /contact form/i);
+  assert.match(featExcl.value, /blog excluded/i);
+
+  const intConf = entries.find((e) => e.topic === "integrations" && e.classification === "confirmed");
+  const intExcl = entries.find((e) => e.topic === "integrations" && e.classification === "excluded");
+  assert.match(intConf.value, /google maps/i);
+  assert.match(intExcl.value, /salesforce/i);
+});
