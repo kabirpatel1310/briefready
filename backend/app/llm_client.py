@@ -30,7 +30,7 @@ _PER_PROVIDER_TIMEOUT = 12.0
 _TOTAL_BUDGET_SECONDS = 25.0
 
 _PROVIDER_DEFAULTS: dict[str, tuple[str, str]] = {
-    "groq": ("https://api.groq.com/openai/v1", "llama-3.1-8b-instant"),
+    "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b"),
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-2.5-flash"),
     "ollama": ("http://localhost:11434/v1", "qwen2.5:3b"),
 }
@@ -64,6 +64,11 @@ def _strip_markdown_fences(raw: str) -> str:
     cleaned = raw.strip()
     if cleaned.startswith("```"):
         cleaned = _FENCE_RE.sub("", cleaned).strip()
+    if not cleaned.startswith("{"):
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start != -1 and end > start:
+            cleaned = cleaned[start : end + 1].strip()
     return cleaned
 
 
@@ -348,8 +353,8 @@ def call_json_with_meta(
             last_error = exc
             status_code = getattr(exc, "status_code", None)
             default_model = _PROVIDER_DEFAULTS.get(prov, ("", ""))[1]
-            # If live Groq hits quota/rate-limit/model error on a custom larger model (e.g. llama-3.3-70b-versatile),
-            # fall back once to Groq's default high-limit instant model before tripping the breaker.
+            # If live Groq hits quota/rate-limit/model error on a custom or deprecated model (e.g. llama-3.3-70b-versatile),
+            # fall back once to Groq's default active model before tripping the breaker.
             if (
                 clients is None
                 and prov == "groq"

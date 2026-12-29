@@ -46,14 +46,14 @@ def test_version_endpoint_and_security_headers(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setenv("RENDER_GIT_COMMIT", "abc1234deadbeef")
     monkeypatch.setenv("LLM_PROVIDER", "groq")
     monkeypatch.setenv("LLM_API_KEY", "secret-should-not-leak")
-    monkeypatch.setenv("LLM_MODEL", "llama-3.1-8b-instant")
+    monkeypatch.setenv("LLM_MODEL", "openai/gpt-oss-120b")
 
     res = client.get("/version")
     assert res.status_code == 200
     body = res.json()
     assert body["git_sha"] == "abc1234deadbeef"
     assert body["provider"] == "groq"
-    assert body["model"] == "llama-3.1-8b-instant"
+    assert body["model"] == "openai/gpt-oss-120b"
     assert body["llm_configured"] is True
     assert body["shares"] is True
     assert body["accounts_enabled"] is False
@@ -426,11 +426,11 @@ def test_groq_model_fallback_and_safe_version_diagnostics(monkeypatch: pytest.Mo
     cli = type("Cli", (), {"chat": type("C", (), {"completions": comp})()})()
     monkeypatch.setattr("app.llm_client._get_shared_client", lambda *_a: cli)
 
-    # First verify 429 on llama-3.3-70b-versatile auto-recovers via llama-3.1-8b-instant
+    # First verify 429/404 on legacy llama model auto-recovers via openai/gpt-oss-120b
     res = client.post("/analyze", json={"request_text": "Build a website."})
     assert res.status_code == 200
     assert res.json()["mode"] == "llm"
-    assert comp.models == ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+    assert comp.models == ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"]
 
     # When both fail, /version surfaces safe error class/status without leaking any API key
     class _FailAll:
