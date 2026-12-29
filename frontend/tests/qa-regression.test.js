@@ -1081,3 +1081,30 @@ test("Phase 2 & 3 static contract checks: VoiceInputControl & DocumentUploadCont
   assert.match(apiSrc, /\/intake\/document/);
   assert.match(apiSrc, /endpoint_unavailable/);
 });
+
+test("context-aware clarification defense-in-depth: confirmed/excluded scalar topics never re-asked even without coverage row", () => {
+  const result = buildOpenTopicQuestions({
+    claims: [
+      { topic: "deliverable", label: "confirmed", quote: "website" },
+      { topic: "deadline", label: "confirmed", quote: "within one week" },
+      { topic: "budget", label: "confirmed", quote: "₹25,000" },
+    ],
+    excluded: [{ topic: "payments", quote: "No online payments" }],
+    missing: [
+      { topic: "deadline", importance: "high" },
+      { topic: "budget", importance: "high" },
+      { topic: "goal", importance: "high" },
+    ],
+    questions: [
+      { id: "q-dl", topic: "deadline", priority: 1, text: "What is your deadline?" },
+      { id: "q-b", topic: "budget", priority: 2, text: "What is your budget?" },
+      { id: "q-g", topic: "goal", priority: 3, text: "What is your goal?" },
+    ],
+    requirement_coverage: [],
+  });
+  const topics = result.questions.map((q) => q.topic);
+  assert.ok(!topics.includes("deadline"), "confirmed deadline must never be re-asked");
+  assert.ok(!topics.includes("budget"), "confirmed budget must never be re-asked");
+  assert.ok(!topics.includes("payments"), "excluded payments must never be re-asked");
+  assert.ok(topics.includes("goal"), "genuinely missing goal must still be asked");
+});
