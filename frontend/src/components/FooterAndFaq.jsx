@@ -18,7 +18,7 @@ const FAQS = [
   },
   {
     q: "Are my requests stored or used to train models?",
-    a: "The editor does not save requests to browser storage. Requests are sent to the analysis API and may be processed by a provider; server caching, logging and provider retention are not covered by a no-storage guarantee. Avoid confidential client data.",
+    a: "Projects, version history (including your request text), and the Decision Ledger persist in this browser's localStorage until you clear them (browser storage is not encrypted cloud storage). Requests sent for analysis may be processed by a server-side LLM provider; server logging and provider retention/training policies are not covered by a zero-retention guarantee. Default #/s/ share links are server-backed, expiring, and revocable; only legacy #/share/ links embed data in the URL hash and cannot be revoked. Avoid confidential client data.",
   },
   {
     q: "Can I use BriefReady without logging in?",
