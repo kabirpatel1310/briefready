@@ -16,6 +16,7 @@ import {
 } from "../src/history/ledger.js";
 import { buildFilteredPayload } from "../src/shares/store.js";
 import {
+  buildPrintHtml,
   buildVersionedHtml,
   buildVersionedJson,
   buildVersionedMarkdown,
@@ -28,10 +29,13 @@ import {
   filterTemplateGroupsByCoverage,
   getProjectTemplate,
   inferTemplatePromptTopic,
+  toggleSelectedPrompt,
 } from "../src/data/projectTemplates.js";
 import {
+  buildCombinedText,
   buildOpenTopicQuestions,
   canonicalQuestionSignature,
+  shouldApplyAnswersOnSkip,
 } from "../src/utils/clarifications.js";
 import {
   classifyInputIntentLocal,
@@ -51,7 +55,7 @@ import {
   updateResponsibilityStatus,
 } from "../src/history/responsibilities.js";
 import { listProposals, saveProposals } from "../src/history/proposals.js";
-import { deleteShareMetaForProject } from "../src/api.js";
+import { deleteShareMetaForProject, toBackendHistorySnapshot } from "../src/api.js";
 import { readFileSync } from "node:fs";
 const source = "Site for our bakery. Budget ₹20,000. No online payments.";
 const analysis = {
@@ -764,8 +768,6 @@ test("harsh merge: keep_earlier restores removed field, checklist item, and earl
   assert.equal(fixed.exclusions.length, 1);
 });
 
-import { toBackendHistorySnapshot } from "../src/api.js";
-
 test("r3-final-01 & r3-final-02: timeline surfaces unresolved conflict, use_newer updates brief, and snapshot resolutions normalize", () => {
   const earlier = {
     version_id: "v1",
@@ -809,4 +811,138 @@ test("r3-final-01 & r3-final-02: timeline surfaces unresolved conflict, use_newe
   assert.equal(backendSnap.resolutions[0].key, "deadline");
   assert.equal(backendSnap.resolutions[0].choice, "use_new");
   assert.equal(backendSnap.resolutions[0].value, "1 February 2027");
+});
+
+test("task 1 (Q05): buildPrintHtml matches buildVersionedHtml for client-ready vs internal and responsibilities", () => {
+  const snap = {
+    title: "Bakery Site",
+    fields: [{ name: "Deliverable", value: "3-page site", status: "confirmed", quote: "3-page site", edited: false }],
+    checklist: [{ item: "3-page site", status: "confirmed" }],
+    manual_checklist: [],
+    exclusions: [{ text: "No blog", quote: "raw internal exclusion quote" }],
+    questions: [{ topic: "deadline", text: "Launch date?", why: "Internal scheduling rationale", priority: 1 }],
+  };
+  const responsibilities = [{ description: "Provide brand logo", assigned_to: "client", status: "pending" }];
+
+  const clientMeta = { versionNumber: 2, approved: true, visibility: "client_ready", includeResponsibilities: false, responsibilities };
+  const clientPrint = buildPrintHtml(snap, clientMeta);
+  const clientDownload = buildVersionedHtml(snap, clientMeta);
+  assert.equal(clientPrint, clientDownload);
+  assert.match(clientPrint, /Client-ready/);
+  assert.doesNotMatch(clientPrint, /Internal scheduling rationale/);
+  assert.doesNotMatch(clientPrint, /raw internal exclusion quote/);
+  assert.doesNotMatch(clientPrint, /Provide brand logo/);
+
+  const internalMeta = { versionNumber: 2, approved: true, visibility: "internal", includeResponsibilities: true, responsibilities };
+  const internalPrint = buildPrintHtml(snap, internalMeta);
+  const internalDownload = buildVersionedHtml(snap, internalMeta);
+  assert.equal(internalPrint, internalDownload);
+  assert.match(internalPrint, /Internal/);
+  assert.match(internalPrint, /Internal scheduling rationale/);
+  assert.match(internalPrint, /raw internal exclusion quote/);
+  assert.match(internalPrint, /Provide brand logo/);
+
+  // Ensure ExportBar uses buildPrintHtml via iframe instead of direct window.print()
+  const exportBarSrc = readFileSync(new URL("../src/components/ExportBar.jsx", import.meta.url), "utf8");
+  assert.match(exportBarSrc, /buildPrintHtml\(snapshot,\s*meta\)/);
+  assert.match(exportBarSrc, /iframe\.srcdoc\s*=\s*html/);
+  assert.doesNotMatch(exportBarSrc, /window\.print\(\)/);
+});
+
+test("task 2 (Q06): discovery checklist selection never alters request text and preserves coverage filtering", () => {
+  const prompt = "Is a CMS or blog needed, or are pages static?";
+  let selected = [];
+  selected = toggleSelectedPrompt(selected, prompt);
+  assert.deepEqual(selected, [prompt]);
+  selected = toggleSelectedPrompt(selected, prompt);
+  assert.deepEqual(selected, []);
+
+  // Coverage filter still hides excluded/asked prompts
+  const website = getProjectTemplate("website");
+  const filtered = filterTemplateGroupsByCoverage(
+    website,
+    { requirement_coverage: [{ topic: "blog", status: "excluded", suppress_question: true }] },
+    [{ topic: "deadline" }]
+  );
+  const remaining = filtered.flatMap((g) => g.prompts);
+  assert.ok(!remaining.some((p) => /CMS or blog/i.test(p)));
+  assert.ok(!remaining.some((p) => /launch date/i.test(p)));
+
+  // Static check: TemplatePickerPanel toggles local state and never inserts clicked prompts into request composer
+  const pickerSrc = readFileSync(new URL("../src/components/TemplatePickerPanel.jsx", import.meta.url), "utf8");
+  assert.match(pickerSrc, /Discovery checklist \(\{selectedPrompts\.length\}\) — not submitted to analyzer/);
+  assert.match(pickerSrc, /Clear selected questions/);
+  assert.match(pickerSrc, /aria-pressed=\{isChecked\}/);
+  assert.match(pickerSrc, /Selected · /);
+  assert.doesNotMatch(pickerSrc, /handleInsertPrompt/);
+});
+
+test("Q03: answering clarification questions and clicking Skip remaining preserves answers instead of discarding them", () => {
+  const qs = [
+    { id: "q-budget", topic: "budget", priority: 1, text: "What is your budget?" },
+    { id: "q-goal", topic: "goal", priority: 2, text: "What is the goal?" },
+    { id: "q-hosting", topic: "hosting", priority: 3, text: "Where will this be hosted?" },
+    { id: "q-dod", topic: "definition_of_done", priority: 4, text: "Definition of done?" },
+  ];
+
+  // No real answers (empty or skip option) -> skip without extra network request
+  assert.equal(shouldApplyAnswersOnSkip(qs, {}), false);
+  assert.equal(shouldApplyAnswersOnSkip(qs, { "q-budget": ["Not decided"] }), false);
+
+  // Real answer on Budget -> must apply answers on skip
+  const answers = { "q-budget": ["Under ₹25,000"] };
+  assert.equal(shouldApplyAnswersOnSkip(qs, answers), true);
+  const combined = buildCombinedText(
+    "Build a 3-page bakery website with a contact form. No online payments. Launch on 15 January 2027.",
+    qs,
+    answers
+  );
+  assert.match(combined, /Clarification - budget: Under ₹25,000/);
+
+  // Multiple answers (Budget, Goal, Hosting, Definition of Done) all preserved in combined text
+  const multiCombined = buildCombinedText(
+    "Build a 3-page bakery website.",
+    qs,
+    {
+      "q-budget": ["Under ₹25,000"],
+      "q-goal": ["Show information or portfolio", "Collect enquiries or bookings"],
+      "q-hosting": ["Client hosts it"],
+      "q-dod": ["Working site live"],
+    }
+  );
+  assert.match(multiCombined, /Clarification - budget: Under ₹25,000/);
+  assert.match(multiCombined, /Clarification - goal: Show information or portfolio; Collect enquiries or bookings/);
+  assert.match(multiCombined, /Clarification - hosting: Client hosts it/);
+  assert.match(multiCombined, /Clarification - definition_of_done: Working site live/);
+
+  // Ensure App.jsx routes answered skips through handleUpdateAnalysis()
+  const appSrc = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  assert.match(appSrc, /if \(shouldApplyAnswersOnSkip\(initialQuestions, questionAnswers\)\)\s*\{\s*void handleUpdateAnalysis\(\);/);
+});
+
+test("Q10: toBackendHistorySnapshot normalizes resolutions to backend ResolutionItem schema (key + enum choice)", () => {
+  const snap = toBackendHistorySnapshot({
+    version_id: "v3",
+    number: 3,
+    trigger: "reply",
+    status: "approved",
+    sourceText: "Build a 3-page website. Deadline 15 January 2027. Deadline 1 February 2027.",
+    requirements: [],
+    resolutions: [
+      { topic: "deadline", quote: "1 February 2027", choice: "Use new" },
+      { topic: "budget", quote: "₹20,000", choice: "Keep old" },
+      { topic: "features", quote: "Custom search", choice: "Edit" },
+    ],
+    brief: { fields: [] },
+  });
+  assert.equal(snap.resolutions.length, 3);
+  assert.deepEqual(
+    snap.resolutions.map(({ key, choice, value, quote }) => ({ key, choice, value, quote })),
+    [
+      { key: "deadline", choice: "use_new", value: "1 February 2027", quote: "1 February 2027" },
+      { key: "budget", choice: "keep_old", value: "₹20,000", quote: "₹20,000" },
+      { key: "features", choice: "custom", value: "Custom search", quote: "Custom search" },
+    ]
+  );
+>>>>>>> origin/integration/harsh-selected-merge
 });

@@ -66,6 +66,7 @@ import {
   countCharacters,
   MAX_COMBINED_CHARS,
   MAX_REPLY_CHARS,
+  shouldApplyAnswersOnSkip,
 } from "./utils/clarifications";
 import {
   getScrollBehavior,
@@ -729,6 +730,12 @@ export default function App() {
 
   function handleSkipQuestions() {
     if (!initialAnalysis || analyzeAbortRef.current) return;
+    // Q03: If the user answered any clarification question and clicks Skip remaining,
+    // apply those answers instead of silently discarding them.
+    if (shouldApplyAnswersOnSkip(initialQuestions, questionAnswers)) {
+      void handleUpdateAnalysis();
+      return;
+    }
     setStepBError("");
     const nextBrief = buildEditableBrief(initialAnalysis.brief, initialAnalysis);
     const textUsed = originalTextAtAnalyze || requestText;

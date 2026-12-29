@@ -35,10 +35,13 @@ export default function DecisionReceiptPanel({
     setLoading(true);
     setError("");
     try {
-      const effectiveResolutions =
-        Array.isArray(resolutions) && resolutions.length > 0
+      const hasSnapshotResolutions =
+        Array.isArray(currentVersion.resolutions) && currentVersion.resolutions.length > 0;
+      const effectiveResolutions = hasSnapshotResolutions
+        ? []
+        : Array.isArray(resolutions)
           ? resolutions
-          : currentVersion.resolutions ?? [];
+          : [];
       const data = await generateDecisionReceipt({
         after: currentVersion,
         before: previousVersion,
@@ -136,7 +139,7 @@ export default function DecisionReceiptPanel({
           {receipt.receipts.length > 0 ? (
             <ul className="space-y-1.5">
               {receipt.receipts.map((item, idx) => (
-                <li key={item.key || `${item.topic}-${idx}`} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
+                <li key={`${item.key || item.topic || "item"}-${idx}`} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <strong className="text-[#0A0A0A] capitalize">{String(item.topic || "").replace(/_/g, " ")}</strong>
                     <span className="text-[10px] font-bold uppercase text-slate-600">{item.decision}</span>

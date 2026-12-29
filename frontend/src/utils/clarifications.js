@@ -270,3 +270,7 @@ export function buildCombinedText(originalText, questions, answers) {
 export function hasAnyAnswer(questions, answers) {
   return questions.some((q, i) => isQuestionAnswered(q, i, answers));
 }
+
+export function shouldApplyAnswersOnSkip(questions, answers) {
+  return Array.isArray(questions) && questions.length > 0 && hasAnyAnswer(questions, answers);
+}
