@@ -239,6 +239,25 @@ function findOwner(itemText, responsibilities) {
   return hit ? { assigned_to: hit.assigned_to || "unassigned", status: hit.status || "pending" } : null;
 }
 
+function stableRequirementId(categoryKey, title) {
+  const cat = normKey(categoryKey || "req")
+    .replace(/[^a-z0-9]+/g, "")
+    .toUpperCase()
+    .slice(0, 4) || "REQU";
+  const body = normText(title)
+    .replace(/^[^:]+:\s*/, "")
+    .replace(/[^a-z0-9]+/g, "");
+  // Deterministic FNV-1a 32-bit hash: order-independent, survives reorder/add/remove/restore/reload.
+  let h = 0x811c9dc5;
+  const key = `${normKey(categoryKey || "req")}:${body}`;
+  for (let i = 0; i < key.length; i += 1) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  const code = (h >>> 0).toString(36).toUpperCase().padStart(5, "0").slice(-5);
+  return `REQ-${cat}-${code}`;
+}
+
 export function buildTraceabilityMatrix({
   snapshot = null,
   brief = null,
@@ -273,7 +292,7 @@ export function buildTraceabilityMatrix({
     if (seenTitles.has(dedupe)) return;
     seenTitles.add(dedupe);
 
-    const id = `REQ-${String(rows.length + 1).padStart(3, "0")}`;
+    const id = stableRequirementId(category, cleanTitle);
     const generated = suggestedCriteriaAndTests(category, cleanTitle, value);
     const { dependencies, blockedCount } = findLinkedDependencies(
       `${cleanTitle} ${value || ""}`,

@@ -14,6 +14,8 @@ import {
 import AnimatedBlueBg from "./AnimatedBlueBg.jsx";
 import IntakeTranscriptPanel from "./IntakeTranscriptPanel.jsx";
 import TemplatePickerPanel from "./TemplatePickerPanel.jsx";
+import VoiceInputControl from "./VoiceInputControl.jsx";
+import DocumentUploadControl from "./DocumentUploadControl.jsx";
 const GuidedDemoModal = lazy(() => import("./GuidedDemoModal.jsx"));
 import { scrollToComposer, smoothScrollToElement } from "../utils/scroll";
 
@@ -275,6 +277,30 @@ export default function InputPanel({
             <p className="mt-1.5 hidden text-[11px] font-medium text-[#6d727e] [@media(pointer:fine)]:block">
               Enter to analyse, Shift+Enter for a new line.
             </p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <DocumentUploadControl
+                hasExistingText={Boolean(requestText.trim())}
+                onApplyText={(text, mode) => {
+                  if (inlineError) setInlineError("");
+                  if (mode === "replace" || !requestText.trim()) {
+                    onChangeText(text);
+                  } else {
+                    onChangeText(`${requestText.trimEnd()}\n\n${text}`);
+                  }
+                }}
+              />
+              <VoiceInputControl
+                hasExistingText={Boolean(requestText.trim())}
+                onApplyText={(text, mode) => {
+                  if (inlineError) setInlineError("");
+                  if (mode === "replace" || !requestText.trim()) {
+                    onChangeText(text);
+                  } else {
+                    onChangeText(`${requestText.trimEnd()}\n${text}`);
+                  }
+                }}
+              />
+            </div>
             <IntakeTranscriptPanel
               onUseText={(text) => {
                 if (inlineError) setInlineError("");

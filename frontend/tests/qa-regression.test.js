@@ -1011,7 +1011,7 @@ test("P1 traceability matrix & PM exports keep exact evidence, never claim tests
   });
 
   assert.ok(matrix.rows.length >= 2);
-  assert.equal(matrix.rows[0].id, "REQ-001");
+  assert.match(matrix.rows[0].id, /^REQ-[A-Z0-9]{1,4}-[A-Z0-9]{5}$/);
   assert.equal(matrix.rows[0].quote, "3-page clinic website");
   assert.equal(matrix.rows[0].testStatus, "not_run");
   assert.equal(matrix.rows[1].edited, true);
@@ -1020,23 +1020,38 @@ test("P1 traceability matrix & PM exports keep exact evidence, never claim tests
   assert.equal(matrix.metrics.unresolvedQuestions, 1);
   assert.equal(matrix.metrics.approvalStatus, "Draft");
 
+  // IDs must stay 100% stable under reorder, addition, and removal
+  const reorderedSnap = {
+    ...snap,
+    fields: [
+      { name: "Budget", value: "₹20,000", status: "confirmed", quote: "₹20,000", edited: false },
+      ...snap.fields.slice().reverse(),
+    ],
+  };
+  const reorderedMatrix = buildTraceabilityMatrix({ snapshot: reorderedSnap, dependencyGraph: graph });
+  const idByTitle1 = new Map(matrix.rows.map((r) => [r.title, r.id]));
+  const idByTitle2 = new Map(reorderedMatrix.rows.map((r) => [r.title, r.id]));
+  for (const [title, id] of idByTitle1.entries()) {
+    assert.equal(idByTitle2.get(title), id, `ID drifted for ${title}`);
+  }
+
   // CSV neutralizes formula injection and marks tests not_run
   const csv = buildTasksCsv(snap, { versionNumber: 2, approved: false, visibility: "internal", dependencyGraph: graph, responsibilities });
-  assert.match(csv, /REQ-001/);
+  assert.ok(csv.includes(matrix.rows[0].id));
   assert.match(csv, /"not_run"/);
   assert.doesNotMatch(csv, /"old quote"/);
   assert.ok(!csv.includes('"=HYPERLINK'), "formula cell must not start unescaped with =");
 
   // GitHub Issues and Jira exports retain REQ IDs and honest not_run status
   const gh = buildGitHubIssuesMarkdown(snap, { versionNumber: 2, approved: false, visibility: "internal", dependencyGraph: graph, responsibilities });
-  assert.match(gh, /\[REQ-001\]/);
+  assert.ok(gh.includes(`[${matrix.rows[0].id}]`));
   assert.match(gh, /DRAFT v2/);
   assert.match(gh, /not run/i);
 
   const jira = JSON.parse(buildJiraJson(snap, { versionNumber: 2, approved: true, visibility: "internal", dependencyGraph: graph, responsibilities }));
   assert.equal(jira.format, "jira_import_compatible");
   assert.equal(jira.approval_status, "approved");
-  assert.equal(jira.issues[0].external_id, "REQ-001");
+  assert.equal(jira.issues[0].external_id, matrix.rows[0].id);
 
   // Internal vs Client-ready isolation on JSON/Markdown exports
   const clientJson = JSON.parse(buildVersionedJson(snap, { versionNumber: 2, approved: true, visibility: "client_ready" }));
@@ -1044,4 +1059,25 @@ test("P1 traceability matrix & PM exports keep exact evidence, never claim tests
   const internalJson = JSON.parse(buildVersionedJson(snap, { versionNumber: 2, approved: true, visibility: "internal", dependencyGraph: graph }));
   assert.ok(Array.isArray(internalJson.traceability_matrix));
   assert.ok(internalJson.traceability_matrix.length >= 2);
+});
+
+test("Phase 2 & 3 static contract checks: VoiceInputControl & DocumentUploadControl wire cleanly into InputPanel", () => {
+  const inputSrc = readFileSync(new URL("../src/components/InputPanel.jsx", import.meta.url), "utf8");
+  assert.match(inputSrc, /<VoiceInputControl/);
+  assert.match(inputSrc, /<DocumentUploadControl/);
+
+  const voiceSrc = readFileSync(new URL("../src/components/VoiceInputControl.jsx", import.meta.url), "utf8");
+  assert.match(voiceSrc, /SpeechRecognition/);
+  assert.match(voiceSrc, /webkitSpeechRecognition/);
+  assert.match(voiceSrc, /not guaranteed offline/i);
+  assert.match(voiceSrc, /Confirm replace existing text\?/);
+
+  const docSrc = readFileSync(new URL("../src/components/DocumentUploadControl.jsx", import.meta.url), "utf8");
+  assert.match(docSrc, /extractDocumentFile/);
+  assert.match(docSrc, /\.pdf,\.docx,\.txt,\.md,\.markdown,\.csv/);
+  assert.match(docSrc, /not stored permanently/i);
+
+  const apiSrc = readFileSync(new URL("../src/api.js", import.meta.url), "utf8");
+  assert.match(apiSrc, /\/intake\/document/);
+  assert.match(apiSrc, /endpoint_unavailable/);
 });

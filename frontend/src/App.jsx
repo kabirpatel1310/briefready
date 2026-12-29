@@ -791,9 +791,15 @@ export default function App() {
     const nextBrief = buildEditableBrief(data.brief, data);
 
     const wasApproved = approved;
+    const resolvedTopics = new Set(nextResolutions.map((r) => String(r?.topic || "").trim().toLowerCase()).filter(Boolean));
+    const freshQuestions = buildOpenTopicQuestions(data).questions.filter((q) => {
+      const qt = String(q?.topic || "").trim().toLowerCase();
+      if (resolvedTopics.has(qt) && /conflicting statements/i.test(String(q?.text || ""))) return false;
+      return true;
+    });
     setAnalysis(data);
     setBrief(nextBrief);
-    setQuestions(buildOpenTopicQuestions(data).questions);
+    setQuestions(freshQuestions);
     setSourceText(nextSourceText);
 
     const evConf = recordLedgerEvent(activeProjectId, {

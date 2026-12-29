@@ -68,7 +68,7 @@ export default function TraceabilityMatrixPanel({
               </span>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-[#475569]">
-              Stable <code className="font-mono">REQ-xxx</code> IDs linking client-confirmed evidence to{" "}
+              Stable <code className="font-mono">REQ-*</code> IDs linking client-confirmed evidence to{" "}
               <span className="font-semibold text-[#334155]">suggested</span> acceptance criteria and test scenarios (status:{" "}
               <span className="font-semibold text-[#B45309]">not run</span>).
             </p>
