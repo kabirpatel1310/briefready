@@ -944,5 +944,4 @@ test("Q10: toBackendHistorySnapshot normalizes resolutions to backend Resolution
       { key: "features", choice: "custom", value: "Custom search", quote: "Custom search" },
     ]
   );
->>>>>>> origin/integration/harsh-selected-merge
 });
