@@ -1,6 +1,7 @@
 """FastAPI application entrypoint for BriefReady backend."""
 
 from contextlib import asynccontextmanager
+import logging
 import os
 import re
 from typing import Any, Literal, Optional
@@ -122,6 +123,13 @@ from app.validator import validate_claims
 
 _DEFAULT_CALL_JSON = call_json
 load_dotenv()
+
+_APP_LOGGER = logging.getLogger("briefready")
+if not _APP_LOGGER.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+    _APP_LOGGER.addHandler(_handler)
+_APP_LOGGER.setLevel(logging.INFO)
 
 # Strip ASCII control characters except \t, \n, \r so line-ending offsets stay exact.
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -300,7 +308,8 @@ def _extract_and_validate(
         raw_claims = llm_raw.get("claims", [])
         if not isinstance(raw_claims, list):
             raise LLMUnavailable("Invalid claims payload from LLM.")
-    except LLMUnavailable:
+    except LLMUnavailable as exc:
+        _APP_LOGGER.warning("AI fallback triggered (mode=rules_only): %s", exc)
         mode = "rules_only"
         raw_claims = extract_rules_claims(text)
         warnings.append("AI analysis unavailable. Showing rule-based fallback results.")
@@ -359,6 +368,11 @@ def version() -> dict[str, Any]:
         "provider": status["provider"],
         "model": status["model"],
         "llm_configured": status["llm_configured"],
+        "breaker_open": status["breaker_open"],
+        "daily_calls_used": status["daily_calls_used"],
+        "daily_quota_limit": status["daily_quota_limit"],
+        "last_error": status["last_error"],
+        "last_error_at": status["last_error_at"],
         "shares": shares,
         "shares_enabled": shares,
         "accounts_enabled": _is_accounts_enabled(),

@@ -40,6 +40,8 @@ _FAILURE_COUNTS: dict[str, int] = {}
 _OPEN_UNTIL: dict[str, float] = {}
 _QUOTA_DAY: str = ""
 _DAILY_LLM_CALLS: int = 0
+_LAST_ERROR_SUMMARY: Optional[str] = None
+_LAST_ERROR_AT: Optional[str] = None
 
 
 class LLMUnavailable(Exception):
@@ -48,12 +50,14 @@ class LLMUnavailable(Exception):
 
 def reset_llm_runtime_state() -> None:
     """Reset circuit breakers and daily quota counter (for tests)."""
-    global _QUOTA_DAY, _DAILY_LLM_CALLS
+    global _QUOTA_DAY, _DAILY_LLM_CALLS, _LAST_ERROR_SUMMARY, _LAST_ERROR_AT
     with _STATE_LOCK:
         _FAILURE_COUNTS.clear()
         _OPEN_UNTIL.clear()
         _QUOTA_DAY = ""
         _DAILY_LLM_CALLS = 0
+        _LAST_ERROR_SUMMARY = None
+        _LAST_ERROR_AT = None
 
 
 def _strip_markdown_fences(raw: str) -> str:
@@ -63,10 +67,18 @@ def _strip_markdown_fences(raw: str) -> str:
     return cleaned
 
 
+def _clean_env_value(raw: str) -> str:
+    """Strip whitespace and accidental surrounding single/double quotes from env vars."""
+    val = raw.strip()
+    if len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
+        val = val[1:-1].strip()
+    return val
+
+
 def _configured_providers() -> list[tuple[str, str, str, str]]:
     """Return ordered [(provider, base_url, api_key, model)] from env."""
-    raw_list = os.getenv("LLM_PROVIDERS", "").strip()
-    primary_provider = os.getenv("LLM_PROVIDER", "groq").strip().lower() or "groq"
+    raw_list = _clean_env_value(os.getenv("LLM_PROVIDERS", ""))
+    primary_provider = _clean_env_value(os.getenv("LLM_PROVIDER", "groq")).lower() or "groq"
     names = [p.strip().lower() for p in raw_list.split(",") if p.strip()] if raw_list else [primary_provider]
 
     specs: list[tuple[str, str, str, str]] = []
@@ -78,19 +90,19 @@ def _configured_providers() -> list[tuple[str, str, str, str]]:
         prefix = f"LLM_{name.upper()}_"
         is_primary = len(specs) == 0 and name == primary_provider
 
-        base_url = os.getenv(f"{prefix}BASE_URL", "").strip()
+        base_url = _clean_env_value(os.getenv(f"{prefix}BASE_URL", ""))
         if not base_url and (is_primary or not raw_list):
-            base_url = os.getenv("LLM_BASE_URL", "").strip()
+            base_url = _clean_env_value(os.getenv("LLM_BASE_URL", ""))
         if not base_url:
             base_url = _PROVIDER_DEFAULTS.get(name, ("", ""))[0]
 
-        api_key = os.getenv(f"{prefix}API_KEY", "").strip()
+        api_key = _clean_env_value(os.getenv(f"{prefix}API_KEY", ""))
         if not api_key and (is_primary or not raw_list):
-            api_key = os.getenv("LLM_API_KEY", "").strip()
+            api_key = _clean_env_value(os.getenv("LLM_API_KEY", ""))
 
-        model = os.getenv(f"{prefix}MODEL", "").strip()
+        model = _clean_env_value(os.getenv(f"{prefix}MODEL", ""))
         if not model and (is_primary or not raw_list):
-            model = os.getenv("LLM_MODEL", "").strip()
+            model = _clean_env_value(os.getenv("LLM_MODEL", ""))
         if not model:
             model = _PROVIDER_DEFAULTS.get(name, ("", ""))[1]
 
@@ -133,24 +145,32 @@ def is_verify_enabled() -> bool:
 
 
 def get_llm_status() -> dict[str, Any]:
-    """Return safe LLM configuration metadata for /version (never returns keys)."""
+    """Return safe LLM configuration and non-secret health metadata for /version."""
     specs = _configured_providers()
     active = [
         (prov, mod)
         for prov, base, key, mod in specs
         if base and mod and (prov == "ollama" or bool(key))
     ]
-    if active:
-        return {
-            "provider": active[0][0],
-            "model": active[0][1],
-            "llm_configured": True,
-        }
-    first = specs[0] if specs else ("groq", "", "", "")
+    provider = active[0][0] if active else (specs[0][0] if specs else "groq")
+    model = active[0][1] if active else (specs[0][3] if specs else "")
+    configured = bool(active)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    now = time.monotonic()
+    with _STATE_LOCK:
+        daily_used = _DAILY_LLM_CALLS if _QUOTA_DAY == today else 0
+        breaker_open = _OPEN_UNTIL.get(provider, 0.0) > now
+        last_error = _LAST_ERROR_SUMMARY
+        last_error_at = _LAST_ERROR_AT
     return {
-        "provider": first[0],
-        "model": first[3],
-        "llm_configured": False,
+        "provider": provider,
+        "model": model,
+        "llm_configured": configured,
+        "breaker_open": breaker_open,
+        "daily_calls_used": daily_used,
+        "daily_quota_limit": _get_daily_quota_limit(),
+        "last_error": last_error,
+        "last_error_at": last_error_at,
     }
 
 
@@ -187,14 +207,28 @@ def _is_breaker_open(provider: str) -> bool:
         return False
 
 
+def _safe_error_summary(provider: str, model: str, exc: Exception) -> str:
+    """Format a key-safe failure summary for logs and /version diagnostics."""
+    status_code = getattr(exc, "status_code", None)
+    status_note = f" HTTP {status_code}" if status_code is not None else ""
+    return f"{provider}/{model}: {type(exc).__name__}{status_note}"
+
+
 def _record_success(provider: str) -> None:
+    global _LAST_ERROR_SUMMARY, _LAST_ERROR_AT
     with _STATE_LOCK:
         _FAILURE_COUNTS[provider] = 0
         _OPEN_UNTIL.pop(provider, None)
+        _LAST_ERROR_SUMMARY = None
+        _LAST_ERROR_AT = None
 
 
-def _record_failure(provider: str) -> None:
+def _record_failure(provider: str, exc: Optional[Exception] = None, model: str = "") -> None:
+    global _LAST_ERROR_SUMMARY, _LAST_ERROR_AT
     with _STATE_LOCK:
+        if exc is not None:
+            _LAST_ERROR_SUMMARY = _safe_error_summary(provider, model or "unknown", exc)
+            _LAST_ERROR_AT = datetime.now(timezone.utc).isoformat()
         count = _FAILURE_COUNTS.get(provider, 0) + 1
         _FAILURE_COUNTS[provider] = count
         if count >= _BREAKER_THRESHOLD:
@@ -312,7 +346,35 @@ def call_json_with_meta(
             return parsed, fallback_used
         except Exception as exc:  # noqa: BLE001
             last_error = exc
-            _record_failure(prov)
+            status_code = getattr(exc, "status_code", None)
+            default_model = _PROVIDER_DEFAULTS.get(prov, ("", ""))[1]
+            # If live Groq hits quota/rate-limit/model error on a custom larger model (e.g. llama-3.3-70b-versatile),
+            # fall back once to Groq's default high-limit instant model before tripping the breaker.
+            if (
+                clients is None
+                and prov == "groq"
+                and default_model
+                and mod != default_model
+                and status_code in (400, 404, 429)
+                and (deadline - time.monotonic()) > 1.5
+            ):
+                _LOGGER.warning(
+                    "Groq model fallback: %s -> %s after HTTP %s",
+                    mod,
+                    default_model,
+                    status_code,
+                )
+                try:
+                    parsed = _invoke_single_provider(
+                        cli, prov, default_model, system_prompt, user_prompt, max_tokens, deadline
+                    )
+                    _record_success(prov)
+                    return parsed, None
+                except Exception as fallback_exc:  # noqa: BLE001
+                    last_error = fallback_exc
+                    _record_failure(prov, fallback_exc, default_model)
+                    continue
+            _record_failure(prov, exc, mod)
 
     if last_error is None:
         raise LLMUnavailable("All LLM providers are skipped or over budget.")
