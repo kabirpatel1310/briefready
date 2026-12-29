@@ -1,102 +1,145 @@
 <div align="center">
-  <img src="frontend/public/briefready.svg" alt="BriefReady logo" width="72" />
+  <img src="frontend/public/briefready.svg" alt="BriefReady logo" width="80" />
   <h1>BriefReady</h1>
   <h3>Clarify before you build.</h3>
-  <p>Turn messy client messages into evidence-backed, versioned project briefs with traceable decisions, dependency analysis, and revocable sharing.</p>
-  <p><a href="https://briefready-rose-nu.vercel.app/"><strong>Open BriefReady</strong></a> · <a href="https://briefready-6q2h.onrender.com/health">Backend health</a> · <a href="docs/api-contract.md">API contract</a></p>
+  <p>From messy client conversations to evidence-backed, versioned and human-approved project briefs.</p>
+  <p><strong>CodeWarriors India 2026 · Round 3 Finals · Team Two-Factor</strong></p>
+  <p><a href="https://briefready-rose-nu.vercel.app/"><strong>Launch live demo</strong></a> · <a href="https://briefready-6q2h.onrender.com/health">Backend health</a> · <a href="https://briefready-6q2h.onrender.com/version">Deployment status</a> · <a href="docs/api-contract.md">API contract</a></p>
+  <img alt="License MIT" src="https://img.shields.io/badge/license-MIT-blue" />
+  <img alt="Frontend React" src="https://img.shields.io/badge/frontend-React-087EA4" />
+  <img alt="Backend FastAPI" src="https://img.shields.io/badge/backend-FastAPI-009688" />
 </div>
 
----
+## Why BriefReady?
 
-## The problem
+Freelancers often receive incomplete requirements, contradictory follow-up messages and uncertain deadlines. Treating every sentence as agreed scope creates avoidable rework and inaccurate quotations.
 
-A client says, “Build a modern website quickly. Maybe add a checkout. No online payments.”
+BriefReady separates what the client actually said from what still needs a decision. It connects each requirement to evidence, ranks clarification questions, tracks changes across versions and keeps approval under human control.
 
-Treating vague wording, tentative features, and explicit exclusions as equally confirmed leads to inaccurate quotes, scope creep, and missed expectations. **BriefReady helps freelancers and clients turn ambiguity into traceable, human-approved decisions before build starts.**
+## Try it in two minutes
 
-## Workflow lifecycle
+Open the [live application](https://briefready-rose-nu.vercel.app/) — no account is required for the core workflow.
+
+```text
+Build a four-page website for a photography studio with a gallery and contact form.
+Budget ₹30,000. Deadline two weeks. No login or online payments.
+```
+
+1. Analyze the request and review confirmed requirements and exclusions.
+2. Answer the ranked clarification questions or leave unknown decisions open.
+3. Inspect the dependency graph, evidence and readiness blockers.
+4. Add a follow-up: `Change the deadline to three weeks.` Compare versions and resolve the change explicitly.
+5. Review the editable brief, approve when appropriate, and export or create a revocable share link.
+
+## Three Round 3 promises
+
+| Promise | Delivered workflow |
+|---|---|
+| Requirement history and change tracking | Version timeline, semantic comparison, explicit conflict resolution, decision ledger and receipts |
+| Dependency and scope impact | Interactive graph and table view, ranked questions, critical path, qualitative cost/time/complexity impact, non-mutating what-if preview |
+| Professional handoff | Approval readiness, version-bound exports, draft watermark, client-ready/internal views, expiring and revocable sharing, client feedback |
+
+## Product workflow
 
 ```mermaid
 flowchart TD
-    A["Client message, transcript, or TXT/MD intake"] --> B["FastAPI extraction + evidence validation"]
-    B -->|Provider unavailable| C["Labelled rules-only fallback"]
-    B --> D["Confirmed · Unclear · Missing · Excluded"]
-    C --> D
-    D --> E["Clarification questions + dependency/risk graph"]
-    E --> F["Readiness gate + Decision Ledger"]
-    F --> G["Draft brief & version history"]
-    G --> H["What-if sandbox & scope proposals"]
-    H --> I{"Human approval"}
-    I -->|Changes requested| E
-    I -->|Approved| J["Decision receipt · exports · revocable #/s/ share"]
+    A[Text / transcript / document / voice] --> B[Analyze request]
+    B --> C[Evidence validation]
+    C --> D[Confirmed / unclear / excluded / missing]
+    D --> E[Ranked clarification questions]
+    E --> F[Dependency graph and scope impact]
+    F --> G[Editable brief and version history]
+    G --> H{Human approval}
+    H -->|Clarify or revise| E
+    H -->|Approve| I[Versioned handoff and decision receipt]
+    G --> J[Watermarked draft export]
+    I --> K[Exports and revocable sharing]
 ```
 
-## Key features (Implemented)
+## Features
 
-| Area | Capabilities |
+| Capability | What it does |
 |---|---|
-| **Evidence-backed intake** | Pasted text, chat transcript parsing (`POST /intake/parse`), and local `.txt`/`.md` upload (up to 50 KB). Every confirmed or excluded claim links to an exact quote and Unicode code-point offsets. |
-| **Hinglish & negation handling** | Rules-mode and provider extraction distinguish confirmed, unclear, excluded, and optional wording (including Hinglish hedges like `"dekh lenge"`, `"ke aas paas"`, `"zaroori nahi"`, and negations like `"abhi nahi chahiye"`). |
-| **Multi-round clarification** | Prioritized client questions, multi-round replies, and conflict resolution without silently overwriting confirmed or approved items. |
-| **Decision Ledger** | Browser-local, project-isolated event log (`briefready.ledger.v1`) linking stable requirement IDs, quotes, offsets, clarification events, conflict resolutions, approvals, responsibilities, and receipts. |
-| **Dependency & scope management** | Interactive dependency graph, graph integrity checks (cycles, dangling/duplicate edges), non-mutating what-if impact sandbox (`POST /impact/sandbox`), and proposed change lifecycle (`Preview → Proposal → Accept as draft / Reject`) with stale-proposal guards. |
-| **Readiness & receipts** | Approval readiness checks (`POST /readiness`), structured change packets (`POST /history/change-packet`), and traceable decision receipts (`POST /history/receipt`). Receipts are provenance records, not legal e-signatures. |
-| **Version history** | Multi-project workspace with full local version history (no 5-version cap; 4 MB safety guard), immutable approved snapshots, and semantic diffing (e.g., `"3-page"` vs `"3 pages"`, reversed exclusions flagged as conflicts). |
-| **Collaboration & sharing** | Server-backed expiring/revocable share links (`#/s/<token>`) with server-side field redaction, client feedback/review (optional self-reported name clearly labelled unverified), and local responsibility tracking (`client` / `freelancer`). Legacy `#/share/` links remain supported with a non-revocable warning. |
-| **Professional exports** | Version-stamped Markdown, HTML (escaped), JSON, and PDF/print with **Client-ready / Internal** audience toggle, optional responsibilities section, `DRAFT` watermark on unapproved versions, and historical-version exports. |
-| **Requirement traceability & delivery readiness** | Stable `REQ-xxx` IDs linking confirmed requirements to exact client quotes (or `User-edited` markers), linked dependency graph prerequisites, owner assignments, live delivery readiness metrics, and clearly labelled **suggested** acceptance criteria & test scenarios (always marked `not run` — never claimed as executed). Included in **Internal** exports only. |
-| **PM interoperability exports** | Collapsible **PM exports** bar generating **CSV Tasks** (RFC 4180 escaped with spreadsheet formula-injection neutralization), **GitHub Issues (`.md`)**, and **Jira Import (`.json`)** — each preserving `REQ-xxx` IDs, evidence quotes, and suggested criteria/tests. |
-| **Templates & onboarding** | 7 optional, data-driven project-type templates (Website, E-commerce, Mobile App, SaaS, AI Application, Automation, General Software) plus an isolated 4-step synthetic guided demo. |
+| Flexible intake | Paste messages, parse chat transcripts, upload PDF/DOCX/TXT/MD/CSV documents or use supported browser voice dictation; review extracted text before analysis |
+| Evidence grounding | Source quotes and Unicode character offsets; distinguish confirmed facts, uncertain wording and explicit exclusions |
+| Language handling | English and supported Hinglish expressions, hedges, negations, budgets and deadlines |
+| Clarification | Prioritize missing decisions and avoid silently treating suggestions as agreed scope |
+| Version history | Compare snapshots, resolve conflicts and preserve earlier decisions |
+| Decision ledger | Trace requirement evidence, changes, approvals and receipts in the local workspace |
+| Dependencies | Interactive graph, accessible table view, cycle prevention and qualitative scope impact |
+| What-if sandbox | Preview changes without modifying the saved brief; accept or reject proposals explicitly |
+| Readiness gate | Surface unresolved decisions and conflicts; explicit acknowledgment for supported approval overrides |
+| Traceability | Stable requirement IDs, linked evidence, owners, suggested acceptance criteria and test scenarios marked not run |
+| Handoffs | Track client/freelancer responsibilities and due dates |
+| Exports | PDF via print, HTML, Markdown, JSON; internal PM exports for CSV tasks, GitHub Issues Markdown and Jira JSON |
+| Sharing | Expiring, revocable, redacted server-backed links and client review; legacy links clearly distinguished |
+| Templates | Seven optional project categories and a synthetic guided demo |
 
-## API overview
+## Architecture
 
-| Method | Route | Purpose |
-|---|---|---|
-| `GET` | `/health` | Service health check |
-| `GET` | `/version` | Build SHA, provider/model config, feature flags |
-| `GET` | `/examples` | Synthetic example requests |
-| `POST` | `/analyze` | Structured extraction, evidence offsets, graph, risks, and ranked questions |
-| `POST` | `/intake/parse` | Multi-turn chat/transcript parser |
-| `POST` | `/readiness` | Approval readiness status and blockers |
-| `POST` | `/impact/sandbox` | Non-mutating what-if dependency impact preview |
-| `POST` | `/history/change-packet` | Structured Markdown change packet between two versions |
-| `POST` | `/history/receipt` | Traceable decision receipt for a version |
-| `POST` | `/shares` | Create server-backed redacted share link (returns `token` + private `manage_token`) |
-| `GET` | `/shares/{token}` | Fetch redacted public share snapshot |
-| `POST` | `/shares/{token}/review` | Submit client review (`approve` / `request_changes`), optional self-reported name & comments |
-| `POST` | `/shares/lookup` | Owner lookup using private `manage_tokens` |
-| `POST` | `/shares/{id}/extend` | Extend expiry (requires `X-Manage-Token`) |
-| `POST` | `/shares/{id}/revoke` | Revoke share and wipe stored snapshot (requires `X-Manage-Token`) |
-| `POST` | `/shares/{id}/supersede` | Replace share link (requires `X-Manage-Token`) |
+```mermaid
+flowchart LR
+    U[User browser] --> F[React / Vite frontend]
+    F --> L[(Browser localStorage)]
+    F -->|HTTPS JSON / document intake| B[FastAPI backend]
+    B --> P[Configured AI provider]
+    P --> V[Evidence validation]
+    B -->|Provider unavailable| R[Rules-only extraction]
+    R --> V
+    V --> G[Requirements / graph / questions]
+    G --> F
+    B --> S[(Server share storage)]
+    F --> X[Versioned exports]
+```
 
-See [docs/api-contract.md](docs/api-contract.md) for schemas and [backend/README.md](backend/README.md) for backend details.
+The backend validates extraction results and provides a clearly labelled rules-only fallback when AI analysis is unavailable. The frontend manages the interactive workspace, review and export experience. Provider credentials remain server-side.
 
-## Storage, privacy & security model
+## Final-round testing and evidence
 
-### Browser-local storage (not encrypted at rest, no cross-device sync)
-- Projects, version history (`briefready.history.v1`), Decision Ledger (`briefready.ledger.v1`), proposals (`briefready.proposals.v1`), responsibilities (`briefready.responsibilities.v1`), and private share management tokens (`briefready.shareMeta.v1`) stay in browser `localStorage`.
-- Deleting a project removes its associated local history, Ledger, proposals, responsibilities, and share metadata **on that device**. Active server-backed shares must be revoked separately if you want to disable existing links.
+Results below are scoped to the runs reported on 29 December 2026; they are not a claim that every possible input or deployment is defect-free.
 
-### Server-backed sharing
-- Public share tokens and management tokens use `secrets.token_urlsafe`, stored only as SHA-256 hashes and verified with constant-time `hmac.compare_digest`.
-- Hidden fields, quotes, raw transcripts, exclusions, questions, and change history are redacted **server-side** before persistence and response.
-- Revoking a share wipes its stored snapshot (`{}`).
-- Share links use bearer-link access (no client accounts); anyone with a live `#/s/<token>` link can view the redacted snapshot. Self-reported reviewer names are **not** verified identities.
-- Rate limiting is process-local.
+| Check | Result | Scope |
+|---|---:|---|
+| Independent integrated regression suite | 191/191 | Earlier integrated candidate `0c01046` |
+| Independent rules-only benchmark | 130/130 | Same integrated candidate |
+| v4 remediation regression suite | 197/197 | Team-reported local candidate |
+| v4 rules-only benchmark | 130/130 | Team-reported local candidate |
+| Latest backend regression | 129/129 | Team-reported `10cbcfd` |
+| Evaluator unit tests | 24/24 | Latest backend report; 14 subtests also passed |
+| Clarification benchmark | 40/40 | Latest backend report |
+| Dependency cycle audit | 0 cycles / 80 prompts | Latest backend report |
+| Production smoke test | Passed | User-provided browser and `/version` screenshots after redeployment of `d1e30bc` |
 
-### External analysis provider
-- Request text sent to `/analyze` may be processed by the configured server-side LLM provider (e.g., Groq/Gemini). When unavailable, BriefReady explicitly labels results as `rules_only` fallback.
-- **Do not paste confidential client secrets or regulated data.**
+These are separate, overlapping test runs, not additive totals. Offline benchmark results measure rules-only behavior, not general AI accuracy.
 
-## Run locally (Windows PowerShell)
+```mermaid
+xychart-beta
+    title "Latest backend report: passed versus tested"
+    x-axis [Backend, Evaluator, Clarification, Cycle-free]
+    y-axis "Cases" 0 --> 140
+    bar [129, 24, 40, 80]
+    line [129, 24, 40, 80]
+```
 
-### 1. Backend (offline rules-only mode)
+The final production smoke test showed the updated AI configuration, no recorded provider error, no fallback warning, correct login/payment exclusions and no circular dependency warning for the photography example. This is screenshot-based evidence, not an independently rerun full production suite.
+
+## Technology stack
+
+- Frontend: React, Vite, Tailwind CSS, Framer Motion, Lucide.
+- Backend: Python, FastAPI, Pydantic, Uvicorn; SQLite or configured Postgres for server-backed storage.
+- Deployment: Vercel frontend and Render backend.
+- Quality assurance: pytest, Node.js test runner, evaluator benchmarks and browser workflow checks.
+
+## Run locally
+
+Clone the repository and open two terminals in its root. Use Python 3.11+ and a Node.js version compatible with the frontend package requirements.
+
+**Backend (Windows PowerShell, offline rules-only mode):**
 
 ```powershell
 cd backend
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-
 $env:LLM_PROVIDER = "groq"
 $env:LLM_API_KEY = ""
 $env:LLM_BASE_URL = "http://127.0.0.1:1/v1"
@@ -106,13 +149,12 @@ $env:ENABLE_RESPONSE_CACHE = "false"
 $env:ENABLE_SHARES = "true"
 $env:VERIFY = "false"
 $env:ALLOWED_ORIGINS = "http://localhost:5173"
-
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Configure server-side AI providers using the variable names documented in [backend/.env.example](backend/.env.example). Never place API keys in `VITE_*` frontend variables.
+Use a clean environment without provider-specific credentials for offline tests. For live AI, follow [backend/.env.example](backend/.env.example) and configure a supported model and valid key server-side. Never commit credentials or put them in `VITE_*` variables.
 
-### 2. Frontend
+**Frontend (second terminal):**
 
 ```powershell
 cd frontend
@@ -121,60 +163,70 @@ $env:VITE_API_BASE_URL = "http://localhost:8000"
 npm run dev -- --host localhost --port 5173 --strictPort
 ```
 
-Open `http://localhost:5173`. See [frontend/.env.example](frontend/.env.example) for client environment variables.
+Open `http://localhost:5173`. See [frontend/.env.example](frontend/.env.example).
 
-### 3. Tests & production build
+**Tests (from repository root):**
 
 ```powershell
-# Backend
 cd backend
-.\.venv\Scripts\pytest.exe tests -q
-
-# Frontend QA & build
-cd ..\frontend
+.\.venv\Scripts\python.exe -m pytest tests -q
+cd ..
+backend\.venv\Scripts\python.exe -m unittest discover -s eval -p "test*.py"
+cd frontend
 npm run test:qa
 npm run build
 ```
 
-GitHub Actions CI (`.github/workflows/ci.yml`) runs these checks on pushes to `feat/frontend` / `main` and on pull requests.
+## API overview
 
-## Deployment architecture
-
-| Component | Platform | Config |
+| Method | Endpoint | Purpose |
 |---|---|---|
-| Frontend | Vercel (Vite static build) | `frontend/vercel.json`, `npm run build` → `dist/`, env: `VITE_API_BASE_URL` (public) |
-| Backend | Render (FastAPI / Uvicorn) | `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, env: `LLM_PROVIDERS`, `LLM_API_KEY` (server-only), `ALLOWED_ORIGINS`, `ENABLE_SHARES=true` |
+| GET | `/health`, `/version`, `/examples` | Health, deployment diagnostics and examples |
+| POST | `/analyze` | Extraction, evidence, questions and dependencies |
+| POST | `/intake/parse`, `/intake/document` | Transcript and document intake |
+| POST | `/readiness` | Readiness and approval blockers |
+| POST | `/impact/sandbox` | Non-mutating impact preview |
+| POST | `/history/change-packet`, `/history/receipt` | Change packets and decision receipts |
+| POST | `/shares` | Create a redacted share |
+| GET | `/shares/{token}` | Retrieve a shared snapshot |
+| POST | `/shares/{token}/review` | Client review |
 
-## Verified test & evaluation results
+See the [API contract](docs/api-contract.md) and [backend documentation](backend/README.md) for more details.
 
-All automated evaluations below ran locally against the offline `rules_only` fallback (no paid LLM calls required to reproduce).
+## Privacy and limitations
 
-| Check | Measured result | Notes |
-|---|---|---|
-| Backend `pytest` | **107 / 107 PASS** | 17 upstream `slowapi` deprecation warnings |
-| Frontend `npm run test:qa` | **42 / 42 PASS** | Includes traceability, PM exports, CSV formula safety, `R3-RESIDUAL-01` |
-| Evaluator unit tests | **24 / 24 PASS** | `python -m unittest eval/test_run_eval.py` |
-| Production build (`vite build`) | **PASS (3.33 s)** | Main JS `449.84 kB` (`113.62 kB` gzip) |
-| 30-case strict benchmark (`eval/cases.json`) | **30 / 30 PASS** | `confirmed 47/47`, `unclear 21/21`, `excluded 9/9`, `missing 30/30`, `0` violations |
-| 50-case held-out set (`eval/held_out_cases.json`) | **47 / 50 strict** | `0` schema/offset/forbidden-confirmation errors; `confirmed 99/100`, `unclear 6/8`, `excluded 11/11`, `missing 73/73` (mean `12 ms`, p95 `30 ms`). All 6 Hinglish, 7 question-guard, 3 client-question, and prompt-injection cases passed. Three untouched recall misses: `HO-04` (`"online store"`), `HO-37` (`"No rush, whenever it is ready."`), `HO-39` (`"Budget is undecided for now."`). |
+- Local projects, ledger and history use browser storage, which is not encrypted at rest or synchronized across devices.
+- Analysis text may be processed by the configured external AI provider. Supported browser voice recognition may also use external processing. Do not submit confidential or regulated data.
+- Document intake requires extractable text; scanned-image OCR and native DOCX export are not shipped.
+- Server-backed shares use bearer links with expiry and revocation; anyone holding a valid link can access its redacted snapshot. Legacy links are not revocable. Deleting a local project does not automatically revoke server shares.
+- Reviewer names are self-reported, not verified identities. Receipts are provenance records, not legal signatures.
+- Suggested acceptance criteria and tests are not executed against client applications. Scope impact is qualitative, not a binding estimate.
+- Provider availability, quotas and process-local rate limits can affect hosted AI analysis; fallback is labelled explicitly. No authenticated accounts are required for the deployed core workflow.
 
-## Known limitations & deferred roadmap
+## Repository guide
 
-- No authenticated user/client accounts or cross-device sync for local projects, Ledger, proposals, or responsibilities.
-- Bearer-link sharing model; self-reported reviewer names are unverified.
-- Decision receipts provide structured provenance, not legally binding e-signatures.
-- Suggested acceptance criteria and test scenarios are generated heuristics marked `not run`; BriefReady does not execute automated tests against delivered client apps.
-- Rules-only fallback extraction is intentionally conservative and can miss nuanced context compared to provider-backed analysis.
-- **Deferred (not shipped):** PDF/DOCX binary upload, screenshot OCR, browser voice dictation, and native `.docx` export.
-- Live hosted backend provider status depends on server-side credentials and upstream provider availability; verify `/version` and `/analyze` after deploying.
-- Process-local rate limiting resets on restart and is not shared across replicas.
+| Path | Purpose |
+|---|---|
+| `frontend/` | Interactive product and frontend regression tests |
+| `backend/` | API, extraction, validation, graph, sharing and backend tests |
+| `eval/` | Reproducible benchmarks and evaluator tests |
+| `docs/` | API contract, QA evidence and project documentation |
+| `.github/workflows/` | Continuous integration |
 
-## Technology stack
+## Team Two-Factor
 
-- **Frontend:** React 18, Vite 6, Tailwind CSS 4, Framer Motion, Lucide, LZ-String
-- **Backend:** Python 3.12+, FastAPI, Pydantic, Uvicorn, SQLite (or Postgres when configured)
-- **Testing:** `pytest`, Node.js `node --test`, FastAPI `TestClient`
+| Member | Contribution |
+|---|---|
+| [Kabir Patel](https://github.com/kabirpatel1310) | Team lead, frontend, product integration and deployment |
+| [Tiya Rai](https://github.com/Tiya695) | Backend, extraction, validation, dependency logic and provider reliability |
+| [Harsh Shah](https://github.com/Harshshah931) | Independent QA, regression evaluation, integration verification and documentation |
+
+Built for CodeWarriors India 2026 — Round 3 Finals.
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+[MIT License](LICENSE).
+
+---
+
+<div align="center"><strong>Make the scope clear before the work begins.</strong><br/><a href="https://briefready-rose-nu.vercel.app/">Try BriefReady</a></div>
