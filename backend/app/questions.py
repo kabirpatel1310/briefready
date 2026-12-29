@@ -63,7 +63,7 @@ def _question_text_for_topic(topic: TopicType, unclear_claims: list[Claim]) -> s
     for claim in unclear_claims:
         q_lower = claim.quote.strip().lower()
         t_lower = f"{claim.quote} {claim.text}".lower()
-        if topic == "budget" and any(k in t_lower for k in ("undecided", "haven't finalized", "have not finalized", "discussed later")):
+        if topic == "budget" and any(k in t_lower for k in ("undecided", "not yet decided", "not finalized", "not finalised", "haven't finalized", "have not finalized", "hasn't been finalized", "yet to be determined", "discussed later", "discuss the budget later", "tbd", "decide nahi", "fix nahi", "baad mein")):
             return "You mentioned that the budget is undecided. Would you prefer a basic MVP estimate or an estimate for the complete feature set?"
         if topic == "deadline" and any(k in t_lower for k in ("asap", "urgent", "immediately", "quickly", "soon")):
             return "You mentioned that delivery is urgent. Is there a specific launch date we should plan around?"
