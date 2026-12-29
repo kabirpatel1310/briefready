@@ -446,3 +446,77 @@ def test_r3_residual_02_discovery_markers_and_client_questions(
         confirmed = {(c["topic"], c["quote"].lower()) for c in res["claims"] if c["label"] == "confirmed"}
         assert expected_subset.issubset(confirmed), f"Missing scope for {text!r}: got {confirmed}"
 
+
+def test_r3_residual_01_receipt_keeps_earliest_distinct_evidence_with_duplicate_keys() -> None:
+    m1 = "Build a 3-page website. Deadline 15 January 2027."
+    m2 = "Update: deadline 1 February 2027."
+
+    before = Snapshot(
+        version_id="v2",
+        number=2,
+        messages=[HistoryMessage(id="m1", text=m1), HistoryMessage(id="m2", text=m2)],
+        requirements=[
+            Requirement(
+                key="deadline",
+                topic="deadline",
+                label="confirmed",
+                value="15 January 2027",
+                text="Target date: 15 January 2027",
+                quote="15 January 2027",
+                source_message="m1",
+                start=m1.index("15 January 2027"),
+                end=m1.index("15 January 2027") + len("15 January 2027"),
+            ),
+            Requirement(
+                key="deadline",
+                topic="deadline",
+                label="confirmed",
+                value="1 February 2027",
+                text="Target date: 1 February 2027",
+                quote="1 February 2027",
+                source_message="m2",
+                start=m2.index("1 February 2027"),
+                end=m2.index("1 February 2027") + len("1 February 2027"),
+            ),
+        ],
+    )
+    after = Snapshot(
+        version_id="v3",
+        number=3,
+        status="approved",
+        messages=[HistoryMessage(id="m1", text=m1), HistoryMessage(id="m2", text=m2)],
+        requirements=[
+            Requirement(
+                key="deadline",
+                topic="deadline",
+                label="confirmed",
+                value="1 February 2027",
+                text="Target date: 1 February 2027",
+                quote="1 February 2027",
+                source_message="m2",
+                start=m2.index("1 February 2027"),
+                end=m2.index("1 February 2027") + len("1 February 2027"),
+            ),
+        ],
+        resolutions=[
+            ResolutionItem(
+                key="deadline",
+                choice="use_new",
+                value="1 February 2027",
+                quote="1 February 2027",
+            )
+        ],
+    )
+
+    resp = client.post(
+        "/history/receipt",
+        json={"before": before.model_dump(), "after": after.model_dump()},
+    )
+    assert resp.status_code == 200
+    items = resp.json()["receipts"]
+    assert len(items) == 1
+    assert items[0]["original_quote"] == "15 January 2027"
+    assert items[0]["reply_quote"] == "1 February 2027"
+    assert items[0]["final_value"] == "1 February 2027"
+
+
