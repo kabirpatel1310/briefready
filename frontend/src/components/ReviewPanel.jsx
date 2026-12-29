@@ -176,7 +176,7 @@ export default function ReviewPanel({
           data: updatedResponse,
           sourceText: newCombinedText,
           resolvedChange: visibleChanges.find((ch, idx) => `analysis-${ch.topic}-${idx}` === changeKey),
-          resolution: { topic, quote: valueText },
+          resolution: { topic, quote: valueText, choice: choiceLabel },
         });
       }
       setResolutions((prev) => ({

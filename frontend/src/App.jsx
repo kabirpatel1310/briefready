@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { analyze, getExamples, validateInputIntent } from "./api";
 import { isRejectedIntentResponse } from "./utils/inputIntent.js";
+import { approvalReason, hasOpposingEvidence, restoreAnalysis } from "./utils/workspaceSafety.js";
+import WorkspaceOverview from "./components/WorkspaceOverview";
 import AutomationStack from "./components/AutomationStack";
 import BrandLogo from "./components/BrandLogo";
 import BriefEditor from "./components/BriefEditor";
@@ -27,6 +29,7 @@ import ReadinessPanel from "./components/ReadinessPanel";
 import DecisionReceiptPanel from "./components/DecisionReceiptPanel";
 import DecisionLedgerPanel from "./components/DecisionLedgerPanel";
 import ResponsibilitiesPanel from "./components/ResponsibilitiesPanel";
+import TraceabilityMatrixPanel from "./components/TraceabilityMatrixPanel";
 import {
   clearLedgerEvents,
   deleteLedgerForProject,
@@ -64,6 +67,7 @@ import {
   countCharacters,
   MAX_COMBINED_CHARS,
   MAX_REPLY_CHARS,
+  shouldApplyAnswersOnSkip,
 } from "./utils/clarifications";
 import {
   getScrollBehavior,
@@ -81,7 +85,7 @@ export default function App() {
   const [updatingAnalysis, setUpdatingAnalysis] = useState(false);
   const [error, setError] = useState("");
 
-  // Step A -> B -> C -> D flow state (in-memory only; never stored in browser storage)
+  // Step A -> B -> C -> D flow state (active UI state in memory; saved projects/version history persist in localStorage)
   const [flowStage, setFlowStage] = useState("idle"); // "idle" | "questions" | "analysis"
   const [initialAnalysis, setInitialAnalysis] = useState(null);
   const [initialQuestions, setInitialQuestions] = useState([]);
@@ -105,6 +109,7 @@ export default function App() {
   const [exportVisibility, setExportVisibility] = useState("client_ready");
   const [exportIncludeResp, setExportIncludeResp] = useState(true);
   const [readinessOverrideConfirmed, setReadinessOverrideConfirmed] = useState(false);
+  const [readinessKey, setReadinessKey] = useState(null);
   const isRestoringRef = useRef(false);
 
   const [activeNav, setActiveNav] = useState("analyze");
@@ -226,29 +231,32 @@ export default function App() {
       // Q01: Restore unresolved conflicts & choices across reload.
       setChanges(Array.isArray(latest.changes) ? latest.changes : Array.isArray(latest.unresolved_conflicts) ? latest.unresolved_conflicts : []);
       setAcceptedResolutions(Array.isArray(latest.resolutions) ? latest.resolutions : []);
-      // Q08: Preserve excluded, missing, and requirement_coverage counts across reload.
+      // Q08 + Harsh restoreAnalysis: preserve full analysisState + ceeced1 fields across reload.
+      const baseRestored = restoreAnalysis(latest);
       const syntheticAnalysis = {
-        claims: latest.requirements ?? [],
-        excluded: latest.excluded ?? [],
-        missing: latest.missing ?? [],
-        requirement_coverage: latest.requirement_coverage ?? [],
-        request_type: latest.request_type ?? "other",
-        mode: latest.mode ?? undefined,
-        changes: Array.isArray(latest.changes) ? latest.changes : [],
-        warnings: [],
-        vague_terms: [],
-        questions: latest.questions ?? [],
+        ...baseRestored,
+        claims: baseRestored.claims ?? latest.requirements ?? [],
+        excluded: baseRestored.excluded?.length ? baseRestored.excluded : (latest.excluded ?? []),
+        missing: baseRestored.missing?.length ? baseRestored.missing : (latest.missing ?? []),
+        requirement_coverage: baseRestored.requirement_coverage ?? latest.requirement_coverage ?? [],
+        request_type: baseRestored.request_type ?? latest.request_type ?? "other",
+        mode: baseRestored.mode ?? latest.mode ?? undefined,
+        changes: Array.isArray(latest.changes) ? latest.changes : (baseRestored.changes ?? []),
+        questions: baseRestored.questions?.length ? baseRestored.questions : (latest.questions ?? []),
         brief: latest.brief,
-        dependency_graph: latest.dependency_graph ?? null,
-        critical_path: latest.critical_path ?? [],
-        risks: latest.risks ?? [],
+        dependency_graph: baseRestored.dependency_graph ?? latest.dependency_graph ?? null,
+        critical_path: baseRestored.critical_path?.length ? baseRestored.critical_path : (latest.critical_path ?? []),
+        risks: baseRestored.risks?.length ? baseRestored.risks : (latest.risks ?? []),
         restored: true,
       };
       setInitialAnalysis(syntheticAnalysis);
       setAnalysis(syntheticAnalysis);
       setBrief(latest.brief);
-      setQuestions(latest.questions ?? []);
-      setApproved(latest.status === "approved");
+      setQuestions(syntheticAnalysis.questions);
+      // Do not restore as approved when opposing evidence or legacyReviewRequired applies.
+      const cannotRestoreApproved =
+        hasOpposingEvidence(syntheticAnalysis) || Boolean(syntheticAnalysis.legacyReviewRequired);
+      setApproved(latest.status === "approved" && !cannotRestoreApproved);
       setFlowStage("analysis");
     } else {
       isRestoringRef.current = false;
@@ -317,12 +325,44 @@ export default function App() {
     loadProjectIntoWorkspace(projectId);
   }
 
+  function syncTimelineConflictPicks(earlier, later, picks) {
+    const resolvedEntries = [];
+    for (const [fieldName, pick] of Object.entries(picks || {})) {
+      const t = fieldName.trim().toLowerCase().replace(/\s+/g, "_");
+      const conflict = changes.find(
+        (ch) => ch.type === "contradiction" && (ch.topic || "").trim().toLowerCase().replace(/\s+/g, "_") === t
+      );
+      if (!conflict) continue;
+      const pickedVal =
+        pick.choice === "keep_earlier"
+          ? conflict.old?.quote || conflict.old?.value || ""
+          : pick.choice === "custom"
+            ? String(pick.value || "").trim()
+            : conflict.new?.quote || conflict.new?.value || "";
+      resolvedEntries.push({
+        topic: conflict.topic || t,
+        quote: pickedVal,
+        value: pickedVal,
+        choice: pick.choice === "keep_earlier" ? "keep_old" : pick.choice === "custom" ? "custom" : "use_new",
+      });
+    }
+    if (resolvedEntries.length > 0) {
+      const resolvedTopics = new Set(resolvedEntries.map((r) => r.topic));
+      setChanges((prev) => prev.filter((ch) => !(ch.type === "contradiction" && resolvedTopics.has(ch.topic))));
+      setAcceptedResolutions((prev) => {
+        const next = prev.filter((r) => !resolvedTopics.has(r.topic));
+        return [...next, ...resolvedEntries];
+      });
+    }
+  }
+
   function handleApplyVersionChoices(earlier, later, picks) {
     if (reviewBusy) return "Wait for the current update to finish.";
     if (versionRef.current?.version_id !== later.version_id) {
       return "Only choices for the newest version on screen can be applied.";
     }
     setBrief(resolveBrief(earlier, later, picks));
+    syncTimelineConflictPicks(earlier, later, picks);
     setApproved(false);
     setBriefUpdatedNotice("Conflict choices applied to the brief as a draft. Review and approve when ready.");
     return "Choices applied to the brief.";
@@ -332,10 +372,20 @@ export default function App() {
     if (reviewBusy || versionRef.current?.version_id !== later.version_id) {
       return "Only the newest version of the brief on screen can be approved.";
     }
-    if (changes.some((ch) => ch.type === "contradiction" && !ch.resolution)) {
+    const pickedTopics = new Set(
+      Object.keys(picks || {}).map((k) => k.trim().toLowerCase().replace(/\s+/g, "_"))
+    );
+    const remainingUnresolved = changes.filter(
+      (ch) =>
+        ch.type === "contradiction" &&
+        !ch.resolution &&
+        !pickedTopics.has((ch.topic || "").trim().toLowerCase().replace(/\s+/g, "_"))
+    );
+    if (remainingUnresolved.length > 0) {
       return "Resolve the conflict cards in the results first.";
     }
     setBrief(resolveBrief(earlier, later, picks));
+    syncTimelineConflictPicks(earlier, later, picks);
     setApproved(true);
     const res = recordLedgerEvent(activeProjectId, {
       type: "version_approved",
@@ -681,6 +731,12 @@ export default function App() {
 
   function handleSkipQuestions() {
     if (!initialAnalysis || analyzeAbortRef.current) return;
+    // Q03: If the user answered any clarification question and clicks Skip remaining,
+    // apply those answers instead of silently discarding them.
+    if (shouldApplyAnswersOnSkip(initialQuestions, questionAnswers)) {
+      void handleUpdateAnalysis();
+      return;
+    }
     setStepBError("");
     const nextBrief = buildEditableBrief(initialAnalysis.brief, initialAnalysis);
     const textUsed = originalTextAtAnalyze || requestText;
@@ -735,9 +791,15 @@ export default function App() {
     const nextBrief = buildEditableBrief(data.brief, data);
 
     const wasApproved = approved;
+    const resolvedTopics = new Set(nextResolutions.map((r) => String(r?.topic || "").trim().toLowerCase()).filter(Boolean));
+    const freshQuestions = buildOpenTopicQuestions(data).questions.filter((q) => {
+      const qt = String(q?.topic || "").trim().toLowerCase();
+      if (resolvedTopics.has(qt) && /conflicting statements/i.test(String(q?.text || ""))) return false;
+      return true;
+    });
     setAnalysis(data);
     setBrief(nextBrief);
-    setQuestions(buildOpenTopicQuestions(data).questions);
+    setQuestions(freshQuestions);
     setSourceText(nextSourceText);
 
     const evConf = recordLedgerEvent(activeProjectId, {
@@ -769,8 +831,20 @@ export default function App() {
     .filter((ch) => ch.type === "contradiction" && !ch.resolution)
     .map((ch) => ch.topic || "conflict");
   // Q02: Detect fields that are both confirmed/manual in brief.fields AND present in exclusions.
+  // For multi-item topics (platform, features, integrations), compare actual item values so
+  // "Android confirmed, iOS excluded" (IND-07) is NOT falsely flagged as a conflict.
   const exclusionConflicts = [];
   if (brief) {
+    const multiItemExclTopics = new Set(["platform", "platforms", "features", "integrations"]);
+    const stripItemNeg = (s) =>
+      String(s ?? "")
+        .trim()
+        .toLowerCase()
+        .replace(/^(?:platform|feature|integration|payments?|accounts?)\s*:\s*/i, "")
+        .replace(/^(?:no|without|exclude|excluding|not)\s+/i, "")
+        .replace(/\s+(?:abhi\s+)?(?:nahi\s+chahiye|nahi|excluded|not\s+required)$/i, "")
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim();
     const exclList = brief.exclusions ?? [];
     for (const f of brief.fields ?? []) {
       if (f.status !== "confirmed" && f.status !== "manual") continue;
@@ -778,18 +852,42 @@ export default function App() {
       const ft = fn.replace(/\s+/g, "_");
       const val = String(f.value || "").trim().toLowerCase();
       if (!val || val === "to be confirmed") continue;
+      const valItems = val.split(/[;,]+/).map(stripItemNeg).filter(Boolean);
       const hit = exclList.some((ex) => {
         const et = String(ex?.topic || "").trim().toLowerCase();
         const etxt = String(ex?.text || "").trim().toLowerCase();
+        const exItem = stripItemNeg(ex?.quote || ex?.text || "");
+        if (multiItemExclTopics.has(ft) || multiItemExclTopics.has(et)) {
+          if (et !== ft && et !== fn) return false;
+          return Boolean(exItem && valItems.some((vi) => vi === exItem));
+        }
         return (et && (et === ft || et === fn)) || (etxt && (etxt.includes(fn) && fn.length > 2));
       });
       if (hit) exclusionConflicts.push(f.name);
     }
   }
+  const currentRevision = JSON.stringify({
+    sourceText,
+    brief,
+    changes,
+    resolutions: acceptedResolutions,
+  });
   const hasReadinessBlockers = Boolean(readinessState && !readinessState.can_approve && (readinessState.blockers?.length ?? 0) > 0);
+  const rawApprovalReason = approvalReason({
+    analysis,
+    changes,
+    readiness: readinessState,
+    historyError,
+  });
   const approvalBlockedByConflict = unresolvedConflictFields.length > 0 || exclusionConflicts.length > 0;
   const approvalBlockedByReadiness = hasReadinessBlockers && !readinessOverrideConfirmed;
-  const approvalBlocked = approvalBlockedByConflict || approvalBlockedByReadiness;
+  // Preserve ceeced1's explicit allow_override checkbox when readiness reports open blockers;
+  // block via approvalBlockReason for history errors, opposing evidence, legacy snapshots, or pending readiness.
+  const approvalBlockReason =
+    readinessOverrideConfirmed && hasReadinessBlockers && rawApprovalReason === "Resolve the core readiness blockers first."
+      ? ""
+      : rawApprovalReason;
+  const approvalBlocked = approvalBlockedByConflict || approvalBlockedByReadiness || Boolean(approvalBlockReason);
 
   function handleToggleApprove() {
     if (reviewOperationRef.current) return;
@@ -987,7 +1085,9 @@ export default function App() {
 
         {flowStage !== "idle" && initialAnalysis && (
           <DependencySection
+            key={`deps-${activeProjectId}`}
             projectId={activeProjectId}
+            revision={currentRevision}
             analysis={flowStage === "analysis" ? analysis : initialAnalysis}
             approved={effectiveApproved}
             currentVersionId={versionRef.current?.version_id ?? versions.at(-1)?.version_id ?? null}
@@ -1071,6 +1171,7 @@ export default function App() {
         )}
 
         <VersionTimeline
+          key={`versions-${activeProjectId}`}
           versions={versions}
           error={historyError}
           onClear={handleClearHistory}
@@ -1081,11 +1182,22 @@ export default function App() {
         {/* Steps C & D — Analysis tabs + Conflicts -> Project brief + Add more -> Export */}
         {showWorkspace && (
           <div className="space-y-6 pb-10">
+            <WorkspaceOverview
+              brief={brief}
+              analysis={analysis}
+              conflicts={unresolvedConflictFields.length + exclusionConflicts.length}
+              approved={effectiveApproved}
+              versionNumber={currentVersionNumber}
+              readiness={readinessState}
+            />
             <ReadinessPanel
+              key={`readiness-${activeProjectId}`}
               analysis={analysis}
               questions={questions}
               changes={changes}
               approved={effectiveApproved}
+              inputKey={currentRevision}
+              onReadinessKey={setReadinessKey}
               onReadinessChange={setReadinessState}
             />
             <DecisionLedgerPanel
@@ -1095,6 +1207,16 @@ export default function App() {
               versions={versions}
               events={ledgerEvents}
               readiness={readinessState}
+            />
+            <TraceabilityMatrixPanel
+              snapshot={snapshot}
+              brief={brief}
+              dependencyGraph={analysis?.dependency_graph ?? null}
+              responsibilities={responsibilities}
+              questions={questions}
+              unresolvedConflictFields={[...unresolvedConflictFields, ...exclusionConflicts]}
+              approved={effectiveApproved}
+              versionNumber={currentVersionNumber}
             />
             <ResponsibilitiesPanel
               items={responsibilities}
@@ -1149,6 +1271,7 @@ export default function App() {
                 versionNumber={currentVersionNumber}
                 busy={reviewBusy}
                 approvalBlocked={approvalBlocked}
+                approvalReason={approvalBlockReason}
                 conflictFields={[...unresolvedConflictFields, ...exclusionConflicts]}
                 readinessBlockers={readinessState?.blockers ?? []}
                 readinessOverrideConfirmed={readinessOverrideConfirmed}
@@ -1173,6 +1296,7 @@ export default function App() {
               />
 
               <ExportBar
+                key={`export-${activeProjectId}`}
                 projectId={activeProjectId}
                 snapshot={snapshot}
                 approved={effectiveApproved}
@@ -1180,6 +1304,8 @@ export default function App() {
                 versions={versions}
                 originalText={sourceText || originalTextAtAnalyze || requestText}
                 responsibilities={responsibilities}
+                dependencyGraph={analysis?.dependency_graph ?? null}
+                unresolvedConflictFields={[...unresolvedConflictFields, ...exclusionConflicts]}
                 visibility={exportVisibility}
                 onVisibilityChange={setExportVisibility}
                 includeResponsibilities={exportIncludeResp}
@@ -1188,6 +1314,7 @@ export default function App() {
               <DecisionReceiptPanel
                 currentVersion={versions.at(-1) ?? null}
                 previousVersion={versions.length >= 2 ? versions.at(-2) : null}
+                versions={versions}
                 resolutions={acceptedResolutions}
                 ledgerEvents={ledgerEvents}
                 onReceiptGenerated={(receipt) => {

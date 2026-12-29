@@ -122,8 +122,17 @@ export function buildLedgerEntries({
   for (const c of claims) {
     const topic = norm(c.topic || "general").replace(/\s+/g, "_");
     const reqId = makeRequirementId(topic, c.quote || c.text);
-    const matchingField = fields.find((f) => norm(f.name).replace(/\s+/g, "_") === topic);
-    const isEdited = Boolean(matchingField?.edited) || matchingField?.status === "manual";
+    const isExcluded = norm(c.label) === "excluded";
+    const isMultiItem = topic === "platform" || topic === "platforms" || topic === "features" || topic === "integrations";
+    // Never overwrite an excluded or multi-item entry with the included scalar brief field value
+    // (fixes Decision Ledger showing "Android" on the excluded "iOS" entry).
+    const matchingField = isExcluded ? null : fields.find((f) => norm(f.name).replace(/\s+/g, "_") === topic);
+    const isEdited = !isExcluded && (Boolean(matchingField?.edited) || matchingField?.status === "manual");
+    const displayValue = isExcluded
+      ? (c.text || c.quote || "")
+      : isMultiItem
+      ? (c.text || c.quote || matchingField?.value || "")
+      : (matchingField?.value || c.quote || c.text || "");
     const linkedQuestions = questions.filter((q) => norm(q.topic).replace(/\s+/g, "_") === topic);
     const linkedBlockers = blockers.filter((b) => norm(b.linked_topic).replace(/\s+/g, "_") === topic);
     const linkedNodeIds = new Set(
@@ -138,7 +147,7 @@ export function buildLedgerEntries({
       requirement_id: reqId,
       topic,
       title: matchingField?.name || topic.replace(/_/g, " "),
-      value: matchingField?.value || c.quote || c.text || "",
+      value: displayValue,
       classification: isEdited ? "manual" : c.label || "unclear",
       quote: isEdited ? null : (c.quote ?? null),
       start: Number.isInteger(c.start) && c.start >= 0 ? c.start : null,

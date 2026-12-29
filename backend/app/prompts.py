@@ -18,9 +18,9 @@ deliverable, goal, audience, pages, features, content, style, deadline, budget, 
 
 Rules:
 1. "quote" MUST be copied character-for-character from inside <request>. If you cannot quote it verbatim, do NOT output the claim. Keep each quote short and specific to one topic (do not lump two topics into one quote).
-2. label="confirmed": explicit, concrete, and unambiguous requirement (e.g., "website", "3-page", "₹20,000", "15 January 2027", "contact form", "Android app").
-3. label="unclear": vague, subjective, or hedged wording (e.g., "modern", "quickly", "soon", "ASAP", "clean", "simple", "flexible", "nothing fancy", "maybe ...", "might ...", "ideally ...", "something like ...").
-4. label="excluded": the client explicitly says they do NOT want it (e.g., "No online payments", "do not need user accounts", "no blog", "Do not integrate with Salesforce"). Never mark an exclusion as confirmed.
+2. label="confirmed": explicit, concrete, and unambiguous requirement (e.g., "website", "3-page", "₹20,000", "between ₹20,000 and ₹30,000", "15 January 2027", "within one week", "by tomorrow", "within 48 hours", "contact form", "Android app"). Do NOT convert relative deadlines into calendar dates.
+3. label="unclear": vague, subjective, flexible, undecided, or hedged wording (e.g., "modern", "quickly", "soon", "ASAP", "clean", "simple", "flexible", "no rush", "budget is undecided", "nothing fancy", "maybe ...", "might ..."). Never invent an amount or date.
+4. label="excluded": the client explicitly says they do NOT want it (e.g., "No online payments", "do not need user accounts", "no blog", "iOS abhi nahi chahiye"). Never mark an exclusion as confirmed. Apply negation strictly to the clause/item negated — e.g., in "Android app banana hai, iOS abhi nahi chahiye", Android is confirmed and iOS is excluded.
 5. Do NOT output missing topics and do NOT invent requirements. Only extract what is actually written.
 6. When unsure between confirmed and unclear, ALWAYS choose unclear.
 7. Existing client-supplied assets like "logo ready", "logo is ready", "existing logo", or "we will provide copy and photos" belong to "content", NEVER "deliverable".

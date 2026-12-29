@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Ban, CheckCircle2, HelpCircle, MinusCircle } from "lucide-react";
 import ClaimCard, { CATEGORY_STYLES } from "./ClaimCard";
 
@@ -27,6 +27,7 @@ export default function AnalysisTabs({
   onSelectClaimCard,
 }) {
   const tabRefs = useRef({});
+  const [search, setSearch] = useState("");
 
   const itemsByTab = {
     confirmed,
@@ -69,7 +70,13 @@ export default function AnalysisTabs({
     );
   }
 
-  const activeItems = itemsByTab[activeTab] || [];
+  const activeItems = (itemsByTab[activeTab] || []).filter(
+    (item) =>
+      !search.trim() ||
+      [item.topic, item.text, item.quote, item.reason].some((v) =>
+        String(v ?? "").toLowerCase().includes(search.trim().toLowerCase())
+      )
+  );
   const activeMeta = TAB_CONFIG.find((t) => t.id === activeTab) || TAB_CONFIG[0];
 
   return (
@@ -128,6 +135,31 @@ export default function AnalysisTabs({
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor="evidence-search" className="text-xs font-semibold text-slate-700">
+          Search evidence
+        </label>
+        <input
+          id="evidence-search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Topic, phrase or quote"
+          className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        />
+        {search && (
+          <button
+            type="button"
+            onClick={() => setSearch("")}
+            className="text-xs font-semibold text-blue-800 underline"
+          >
+            Clear
+          </button>
+        )}
+        <span aria-live="polite" className="text-xs text-slate-600">
+          {activeItems.length} shown
+        </span>
+      </div>
+
       {/* Only selected tab panel is visible */}
       <div
         id={`analysis-panel-${activeTab}`}
@@ -142,7 +174,7 @@ export default function AnalysisTabs({
           </p>
         ) : activeTab === "missing" ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {missing.map((m, idx) => (
+            {activeItems.map((m, idx) => (
               <ClaimCard
                 key={`${m.topic}-${idx}`}
                 item={{

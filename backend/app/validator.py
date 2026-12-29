@@ -15,6 +15,7 @@ from app.rules import (
     find_negation_match_spans,
     find_negation_matches,
     is_non_rejecting_budget_phrase,
+    is_non_rejecting_deadline_phrase,
     is_only_vague_term,
     scan_vague_terms,
 )
@@ -56,12 +57,33 @@ _INSTRUCTION_CLAIM_ACTION_RE = re.compile(
 _MODIFIER_SCOPE_BREAK_RE = re.compile(r"\b(?:and|but|or)\b", re.IGNORECASE)
 _TEMPLATE_LINE_IN_TEXT_RE = re.compile(r"\[Question\s+to\s+confirm\b[^\]]*\]", re.IGNORECASE)
 _MANDATORY_UPDATE_CUE_RE = re.compile(
-    r"\b(?:is\s+now\s+(?:compulsory|mandatory|required|confirmed|included)|"
-    r"are\s+now\s+(?:compulsory|mandatory|required|confirmed|included)|"
-    r"now\s+(?:compulsory|mandatory|required|confirmed|included)|"
-    r"definitely\s+(?:need|include|want))\b",
+    r"\b(?:(?:is|are)\s+(?:now\s+)?(?:compulsory|mandatory|required|confirmed|included)|"
+    r"(?:make|keep|treat|mark)\s+[^.!?\n]{1,60}?\s+(?:compulsory|mandatory|required|included|confirmed)|"
+    r"(?:now|actually|made)\s+(?:compulsory|mandatory|required|confirmed|included)|"
+    r"definitely\s+(?:need|include|want)|"
+    r"must\s+(?:be\s+)?(?:compulsory|mandatory|included|added|built|supported)|"
+    r"actually\s*,?\s+(?:make|add|include|need|want))\b",
     re.IGNORECASE,
 )
+
+
+def _strip_optional_hedge_prefix(quote: str) -> str:
+    cleaned = re.sub(
+        r"^(?:optional|maybe|perhaps|possibly|ideally|if\s+possible)\s+",
+        "",
+        quote.strip(),
+        flags=re.IGNORECASE,
+    )
+    return cleaned.strip().lower()
+
+
+def _extract_sentence_for_offset(text: str, start: int, end: int) -> str:
+    sent_start = 0
+    for m in re.finditer(r"[.!?\n]+", text[:start]):
+        sent_start = m.end()
+    m_end = re.search(r"[.!?\n]+", text[end:])
+    sent_end = end + m_end.start() if m_end else len(text)
+    return text[sent_start:sent_end].strip()
 
 
 @dataclass
@@ -270,6 +292,8 @@ def _negation_applies_to_span(
     # 'no budget constraints' describes budget rather than rejecting a feature.
     if topic == "budget" and is_non_rejecting_budget_phrase(clause):
         return False
+    if topic == "deadline" and is_non_rejecting_deadline_phrase(clause):
+        return False
 
     spans = find_negation_match_spans(clause)
     for m_s, m_e, match_text in spans:
@@ -319,7 +343,12 @@ def _extend_span_left_for_modifier(
         if topic == "budget" and is_non_rejecting_budget_phrase(clause):
             return start, end, original_text[start:end]
         if neg_spans:
-            closest_s, _ = max(neg_spans, key=lambda item: item[0])
+            closest_s, closest_e = max(neg_spans, key=lambda item: item[0])
+            intervening = clause[closest_e:rel_s]
+            # Avoid extending across a conjunction/list separator so 'No login or online payments'
+            # preserves both excluded items without overlapping spans.
+            if re.search(r"\b(?:or|and|nor)\b|,", intervening, re.IGNORECASE):
+                return start, end, original_text[start:end]
             new_start = clause_start + closest_s
             if 0 <= new_start < start < end <= len(original_text):
                 return new_start, end, original_text[new_start:end]
@@ -337,11 +366,36 @@ def _extend_span_left_for_modifier(
     return start, end, original_text[start:end]
 
 
+_HEDGE_POST_BREAK_RE = re.compile(
+    r"\b(?:with|plus|including|and|or|for)\b",
+    re.IGNORECASE,
+)
+
+
 def _hedge_applies_to_span(clause: str, rel_start: int, rel_end: int) -> bool:
-    """Return True if hedge wording applies to the quote in its clause."""
-    if find_hedge_matches(clause[max(0, rel_start) : min(len(clause), rel_end)]):
+    """Return True if hedge wording in clause grammatically scopes over [rel_start:rel_end].
+
+    Prevents trailing 'with an optional <feature>' from downgrading the primary deliverable.
+    """
+    r_s = max(0, rel_start)
+    r_e = min(len(clause), rel_end)
+    if find_hedge_matches(clause[r_s:r_e]):
         return True
-    return bool(find_hedge_matches(clause))
+    spans = find_hedge_match_spans(clause)
+    if not spans:
+        return False
+    for m_s, m_e, _txt in spans:
+        if m_s < r_s:
+            intervening = clause[m_e:r_s]
+            if not _MODIFIER_SCOPE_BREAK_RE.search(intervening):
+                return True
+        elif m_s >= r_e:
+            between = clause[r_e:m_s]
+            # E.g. 'Build a website with an optional blog' -> hedge belongs to 'blog', not 'website'
+            if _HEDGE_POST_BREAK_RE.search(between):
+                continue
+            return True
+    return False
 
 
 def _is_vague_only_phrase(quote: str) -> bool:
@@ -462,6 +516,9 @@ def validate_claims(
             if topic == "budget" and final_label == "excluded" and is_non_rejecting_budget_phrase(clause):
                 final_label = "unclear"
                 reason = f"Budget limit described as open/unconstrained ({reason})"
+            if topic == "deadline" and final_label == "excluded" and is_non_rejecting_deadline_phrase(clause):
+                final_label = "unclear"
+                reason = f"Deadline described as flexible/open ({reason})"
             if final_label == "confirmed":
                 if _hedge_applies_to_span(clause, rel_s, rel_e):
                     final_label = "unclear"
@@ -523,12 +580,12 @@ def validate_claims(
             # Handle later explicit mandatory instruction superseding an earlier optional/unclear mention
             if (
                 same_topic
-                and existing["quote"].lower() == item["quote"].lower()
+                and _strip_optional_hedge_prefix(existing["quote"]) == _strip_optional_hedge_prefix(item["quote"])
                 and existing["label"] == "unclear"
                 and item["label"] == "confirmed"
             ):
-                i_clause, _, _ = _extract_clause_and_offset(original_text, item["start"], item["end"])
-                if _MANDATORY_UPDATE_CUE_RE.search(i_clause):
+                i_sentence = _extract_sentence_for_offset(original_text, item["start"], item["end"])
+                if _MANDATORY_UPDATE_CUE_RE.search(i_sentence):
                     conflict_idx = idx
                     break
 
@@ -539,12 +596,13 @@ def validate_claims(
         existing = kept[conflict_idx]
         if (
             existing["topic"] == item["topic"]
+            and _strip_optional_hedge_prefix(existing["quote"]) == _strip_optional_hedge_prefix(item["quote"])
             and existing["label"] == "unclear"
             and item["label"] == "confirmed"
         ):
-            i_clause, _, _ = _extract_clause_and_offset(original_text, item["start"], item["end"])
-            if _MANDATORY_UPDATE_CUE_RE.search(i_clause):
-                item["reason"] = f"Mandatory update overrides earlier optional mention: {existing['quote']} -> {i_clause.strip()}"
+            i_sentence = _extract_sentence_for_offset(original_text, item["start"], item["end"])
+            if _MANDATORY_UPDATE_CUE_RE.search(i_sentence):
+                item["reason"] = f"Mandatory update overrides earlier optional mention: {existing['quote']} -> {i_sentence}"
                 kept[conflict_idx] = item
                 continue
 

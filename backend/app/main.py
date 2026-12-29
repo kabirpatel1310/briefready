@@ -6,7 +6,7 @@ import re
 from typing import Any, Literal, Optional
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -39,6 +39,12 @@ from app.auth import (
     verify_token,
 )
 from app.brief import build_brief
+from app.intake_docs import (
+    DocumentExtractResponse,
+    DocumentExtractionError,
+    MAX_UPLOAD_BYTES,
+    extract_document,
+)
 from app.cache import ResponseCache
 from app.clarifications import (
     merge_clarifications,
@@ -613,6 +619,41 @@ async def history_receipt(request: Request, payload: HistoryReceiptRequest) -> H
 def intake_parse(request: Request, payload: IntakeParseRequest) -> IntakeParseResponse:
     """Statelessly parse pasted chat or plain-text transcripts into numbered turns."""
     return parse_chat_intake(payload)
+
+
+@app.post("/intake/document", response_model=DocumentExtractResponse)
+@limiter.limit("20/minute")
+async def intake_document(
+    request: Request,
+    file: UploadFile = File(...),
+) -> DocumentExtractResponse | JSONResponse:
+    """Statelessly extract text + provenance from PDF, DOCX, TXT, Markdown, or CSV (never retained)."""
+    try:
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = await file.read(64 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_UPLOAD_BYTES:
+                return JSONResponse(
+                    status_code=413,
+                    content={
+                        "error": "file_too_large",
+                        "message": f"File exceeds the {MAX_UPLOAD_BYTES // (1024 * 1024)} MB upload limit.",
+                    },
+                )
+            chunks.append(chunk)
+        content = b"".join(chunks)
+        return extract_document(file.filename, content)
+    except DocumentExtractionError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": exc.code, "message": exc.message},
+        )
+    finally:
+        await file.close()
 
 
 @app.post("/shares")

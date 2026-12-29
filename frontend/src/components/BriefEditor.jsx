@@ -52,6 +52,7 @@ export default function BriefEditor({
   versionNumber = 1,
   busy,
   approvalBlocked,
+  approvalReason = "",
   conflictFields = [],
   readinessBlockers = [],
   readinessOverrideConfirmed = false,
@@ -342,10 +343,15 @@ export default function BriefEditor({
           </div>
         </div>
 
+        {approvalReason && !approved && (
+          <p role="status" className="text-xs font-semibold text-amber-900">
+            {approvalReason}
+          </p>
+        )}
         {/* Right group: Approve brief */}
         <button
           type="button"
-          disabled={busy || approvalBlocked}
+          disabled={busy || approvalBlocked || Boolean(approvalReason)}
           onClick={onToggleApprove}
           style={
             approved

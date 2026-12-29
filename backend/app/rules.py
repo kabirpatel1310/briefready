@@ -71,7 +71,7 @@ NEGATION_PATTERNS: tuple[Pattern[str], ...] = (
     re.compile(r"(?<!\w)no\s+need\s+for\b", re.IGNORECASE),
     re.compile(r"(?<!\w)(?:nahi\s+chahiye|mat\s+daalna|zaroorat\s+nahi|nahi\s+lagana)\b", re.IGNORECASE),
     re.compile(r"(?<!\w)bina\s+[a-z0-9]", re.IGNORECASE),
-    re.compile(r"(?<!\w)(?:online\s+payments?|payments?|login|accounts?|blog)\s+nahi\b", re.IGNORECASE),
+    re.compile(r"(?<!\w)(?:online\s+payments?|payments?|payment\s+gateway|login|accounts?|blog|cms|android|ios|iphone|web|admin\s+panel|contact\s+form|checkout|dark\s+mode)\s+nahi\b", re.IGNORECASE),
 )
 
 VAGUE_TERMS: dict[str, str] = {
@@ -211,9 +211,21 @@ def get_vague_term_topic(term: str) -> TopicType:
     return _VAGUE_TOPIC_OVERRIDES.get(term.strip().lower(), "style")
 
 
+_NON_REJECTING_DEADLINE_RE = re.compile(
+    r"\b(?:no\s+(?:fixed|strict|hard|set)\s+(?:deadline|timeline|launch\s+date|delivery\s+date)|"
+    r"no\s+(?:rush|hurry)|not\s+urgent|whenever\s+(?:it(?:'s|\s+is)\s+)?ready)\b",
+    re.IGNORECASE,
+)
+
+
 def is_non_rejecting_budget_phrase(text: str) -> bool:
     """Return True for phrases like 'no budget constraints' that describe budget rather than excluding a feature."""
     return bool(_NON_REJECTING_BUDGET_RE.search(text))
+
+
+def is_non_rejecting_deadline_phrase(text: str) -> bool:
+    """Return True for phrases like 'no fixed deadline' or 'no rush' that mean unclear deadline, not excluded."""
+    return bool(_NON_REJECTING_DEADLINE_RE.search(text))
 
 
 def find_hedge_match_spans(text: str) -> list[tuple[int, int, str]]:

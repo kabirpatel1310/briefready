@@ -443,12 +443,20 @@ export function toBackendHistorySnapshot(localSnapshot) {
         }))
     : [];
 
+  const fullSource = typeof s.sourceText === "string" ? s.sourceText : null;
+  const sourcePoints = fullSource === null ? [] : Array.from(fullSource);
   const rawReqs = Array.isArray(s.requirements) ? s.requirements : [];
   const requirements = rawReqs
     .filter((r) => r && r.topic)
     .slice(0, 100)
     .map((r) => {
       const label = VALID_REQ_LABELS.has(r.label) ? r.label : "unclear";
+      const hasValidSpan =
+        fullSource !== null &&
+        Number.isInteger(r.start) &&
+        Number.isInteger(r.end) &&
+        r.start >= 0 &&
+        sourcePoints.slice(r.start, r.end).join("") === r.quote;
       return {
         key: r.key ? String(r.key).slice(0, 128) : null,
         topic: String(r.topic).slice(0, 64),
@@ -456,7 +464,11 @@ export function toBackendHistorySnapshot(localSnapshot) {
         value: String(r.value ?? r.quote ?? r.text ?? "").slice(0, 1000),
         text: String(r.text ?? r.value ?? r.quote ?? "").slice(0, 1000),
         quote: r.quote != null ? String(r.quote).slice(0, 1000) : null,
-        source_message: r.source_message ? String(r.source_message).slice(0, 64) : null,
+        source_message: hasValidSpan
+          ? "source"
+          : r.source_message
+            ? String(r.source_message).slice(0, 64)
+            : null,
         start: Number.isInteger(r.start) && r.start >= 0 ? r.start : null,
         end: Number.isInteger(r.end) && r.end >= 0 ? r.end : null,
         user_edited: Boolean(r.user_edited || r.edited),
@@ -470,9 +482,11 @@ export function toBackendHistorySnapshot(localSnapshot) {
     trigger: TRIGGER_TO_BACKEND[s.trigger] || "initial",
     status: s.status === "approved" ? "approved" : "draft",
     approved_at: s.approved_at ? String(s.approved_at).slice(0, 64) : null,
-    messages,
+    messages: fullSource !== null ? [{ id: "source", role: "client", text: fullSource }] : messages,
     requirements,
-    resolutions: Array.isArray(s.resolutions) ? s.resolutions.slice(0, 100) : [],
+    resolutions: Array.isArray(s.resolutions)
+      ? s.resolutions.map(toBackendResolutionItem).filter(Boolean).slice(0, 100)
+      : [],
     brief: s.brief && typeof s.brief === "object" ? s.brief : {},
   };
 }
@@ -601,19 +615,46 @@ export async function generateChangePacket({
   return data;
 }
 
+function normalizeResolutionChoice(raw) {
+  const s = String(raw ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (s === "keep_old" || s === "keep_earlier" || s === "old") return "keep_old";
+  if (s === "custom" || s === "edit") return "custom";
+  return "use_new";
+}
+
+function toBackendResolutionItem(r) {
+  if (!r || typeof r !== "object") return null;
+  const key = String(r.key || r.topic || "").trim().slice(0, 128);
+  if (!key) return null;
+  const value = String(r.value ?? r.final_value ?? r.quote ?? "").slice(0, 1000);
+  const label = VALID_REQ_LABELS.has(r.label) ? r.label : null;
+  return {
+    key,
+    choice: normalizeResolutionChoice(r.choice ?? r.decision),
+    value,
+    ...(label ? { label } : {}),
+    ...(r.text != null ? { text: String(r.text).slice(0, 1000) } : {}),
+    ...(r.quote != null ? { quote: String(r.quote).slice(0, 1000) } : {}),
+    ...(r.source_message ? { source_message: String(r.source_message).slice(0, 64) } : {}),
+    ...(Number.isInteger(r.start) && r.start >= 0 ? { start: r.start } : {}),
+    ...(Number.isInteger(r.end) && r.end >= 0 ? { end: r.end } : {}),
+  };
+}
+
 function normalizeReceiptResolution(r) {
   if (!r || typeof r !== "object") return null;
   const key = String(r.key || r.topic || "").trim();
   if (!key) return null;
+  const choice = normalizeResolutionChoice(r.choice ?? r.decision);
   return {
     key,
     topic: r.topic || key,
-    decision: r.decision || r.choice || "use_new",
+    decision: r.decision ? normalizeResolutionChoice(r.decision) : choice,
     final_value: r.final_value ?? r.value ?? r.quote ?? "",
     previous_value: r.previous_value ?? r.old_value ?? null,
     quote: r.quote ?? r.value ?? null,
     source_message: r.source_message ?? null,
-    choice: r.choice || (r.decision === "keep_old" || r.decision === "keep_earlier" ? "keep_old" : r.decision === "custom" ? "custom" : "use_new"),
+    choice,
     value: r.value ?? r.final_value ?? r.quote ?? "",
   };
 }
@@ -644,4 +685,75 @@ export async function generateDecisionReceipt({
     throw new Error("Decision receipt endpoint returned an unexpected response.");
   }
   return data;
+}
+
+export async function extractDocumentFile(file, { signal } = {}) {
+  if (!file) throw new Error("Choose a file to extract.");
+  const form = new FormData();
+  form.append("file", file);
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, REQUEST_TIMEOUT_MS);
+  const onExternalAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort();
+    } else {
+      signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
+  try {
+    const res = await fetch(`${API_URL}/intake/document`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      body: form,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      let message = "";
+      let code = "";
+      try {
+        const errBody = await res.json();
+        code = typeof errBody?.error === "string" ? errBody.error : "";
+        message = typeof errBody?.message === "string" ? errBody.message : "";
+      } catch {
+        // non-JSON response
+      }
+      if (res.status === 404 || res.status === 405) {
+        const err = new Error(
+          "Document extraction is temporarily unavailable on this backend version. You can still upload TXT/MD via Transcript intake or paste the text directly."
+        );
+        err.code = "endpoint_unavailable";
+        err.status = res.status;
+        throw err;
+      }
+      const err = new Error(message || `Could not extract text from this document (HTTP ${res.status}).`);
+      err.code = code || `http_${res.status}`;
+      err.status = res.status;
+      throw err;
+    }
+    const data = await res.json();
+    if (!data || typeof data.extracted_text !== "string" || !data.source_id) {
+      throw new Error("Document extractor returned an unexpected response.");
+    }
+    return data;
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      if (timedOut) {
+        throw new Error("Document extraction timed out. Try a smaller file.");
+      }
+      const cancelled = new Error("Upload cancelled.");
+      cancelled.code = "cancelled";
+      throw cancelled;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener("abort", onExternalAbort);
+  }
 }

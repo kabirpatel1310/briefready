@@ -298,10 +298,14 @@ def build_decision_receipts(
         req_by_key[k] = req
 
     before_by_key: dict[str, Any] = {}
+    before_all_by_key: dict[str, list[Any]] = {}
     if before is not None:
         for req in before.requirements:
             k = req.key.strip() if req.key and req.key.strip() else canonical_item_key(req.topic, req.value, req.quote or "", req.text)
-            before_by_key[k] = req
+            # Keep earliest entry by default so a conflicting duplicate in `before`
+            # never overwrites the original baseline evidence (R3-RESIDUAL-01).
+            before_by_key.setdefault(k, req)
+            before_all_by_key.setdefault(k, []).append(req)
 
     # Collect explicit resolutions from snapshot + request payload
     combined_resolutions: list[tuple[str, str, str, bool]] = []
@@ -383,11 +387,20 @@ def build_decision_receipts(
                 orig_s = b_req.start
                 orig_e = b_req.end
         elif choice == "use_new":
-            if b_req:
-                orig_quote = b_req.quote
-                orig_msg = b_req.source_message
-                orig_s = b_req.start
-                orig_e = b_req.end
+            orig_candidate = b_req
+            if req and not req.user_edited and req.quote:
+                selected_norm = (req.quote or req.value or "").strip().lower()
+                distinct = [
+                    r for r in before_all_by_key.get(r_key, [])
+                    if (r.quote or r.value or "").strip().lower() != selected_norm
+                ]
+                if distinct:
+                    orig_candidate = distinct[0]
+            if orig_candidate:
+                orig_quote = orig_candidate.quote
+                orig_msg = orig_candidate.source_message
+                orig_s = orig_candidate.start
+                orig_e = orig_candidate.end
             if req and not req.user_edited:
                 reply_quote = req.quote
                 reply_msg = req.source_message

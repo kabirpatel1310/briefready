@@ -181,6 +181,15 @@ export function getProjectTemplate(id) {
   return PROJECT_TEMPLATES.find((t) => t.id === id) || null;
 }
 
+export function toggleSelectedPrompt(selected = [], prompt) {
+  const value = String(prompt ?? "").trim();
+  if (!value) return Array.isArray(selected) ? [...selected] : [];
+  const current = Array.isArray(selected) ? selected : [];
+  return current.includes(value)
+    ? current.filter((p) => p !== value)
+    : [...current, value];
+}
+
 export function buildTemplatePromptSnippet(template, prompt) {
   return `[Question to confirm — ${template.label}]: ${prompt}`;
 }

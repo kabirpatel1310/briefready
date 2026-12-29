@@ -16,27 +16,41 @@ import {
 } from "../src/history/ledger.js";
 import { buildFilteredPayload } from "../src/shares/store.js";
 import {
+  buildGitHubIssuesMarkdown,
+  buildJiraJson,
+  buildPrintHtml,
+  buildTasksCsv,
   buildVersionedHtml,
   buildVersionedJson,
   buildVersionedMarkdown,
   safeExportFilename,
   sanitizeExportSnapshot,
 } from "../src/utils/exportFormats.js";
+import { buildTraceabilityMatrix } from "../src/utils/traceability.js";
 import {
   PROJECT_TEMPLATES,
   buildTemplatePromptSnippet,
   filterTemplateGroupsByCoverage,
   getProjectTemplate,
   inferTemplatePromptTopic,
+  toggleSelectedPrompt,
 } from "../src/data/projectTemplates.js";
 import {
+  buildCombinedText,
   buildOpenTopicQuestions,
   canonicalQuestionSignature,
+  shouldApplyAnswersOnSkip,
 } from "../src/utils/clarifications.js";
 import {
   classifyInputIntentLocal,
   isRejectedIntentResponse,
 } from "../src/utils/inputIntent.js";
+import {
+  approvalReason,
+  hasOpposingEvidence,
+  proposalIsStale,
+  restoreAnalysis,
+} from "../src/utils/workspaceSafety.js";
 import { inspectGraphIntegrity } from "../src/utils/graphChecks.js";
 import {
   addResponsibility,
@@ -45,7 +59,8 @@ import {
   updateResponsibilityStatus,
 } from "../src/history/responsibilities.js";
 import { listProposals, saveProposals } from "../src/history/proposals.js";
-import { deleteShareMetaForProject } from "../src/api.js";
+import { deleteShareMetaForProject, toBackendHistorySnapshot } from "../src/api.js";
+import { selectBeforeVersionForReceipt } from "../src/history/receiptHelpers.js";
 import { readFileSync } from "node:fs";
 const source = "Site for our bakery. Budget ₹20,000. No online payments.";
 const analysis = {
@@ -685,4 +700,453 @@ test("phase 8: sanitizeExportSnapshot drops confirmed/excluded scalar questions 
   );
   assert.equal(out.questions.length, 1);
   assert.equal(out.questions[0].topic, "deadline");
+});
+
+test("harsh merge: narrow style normalization keeps 'with red accent' distinct from 'red accent'", () => {
+  const make = (name, value) => ({
+    version_id: value,
+    number: 1,
+    status: "draft",
+    brief: { fields: [{ name, value, status: "confirmed" }], exclusions: [], checklist: [] },
+    messages: [],
+  });
+  assert.equal(diffSnapshots(make("Style", "blue"), make("Style", "blue style")).rows.length, 0);
+  assert.equal(diffSnapshots(make("Style", "minimal"), make("Style", "minimal theme")).rows.length, 0);
+  assert.equal(
+    diffSnapshots(make("Style", "blue with red accent"), make("Style", "blue red accent")).summary.conflicts,
+    1,
+    "narrow style rule must not strip meaningful words like 'with'"
+  );
+  assert.equal(diffSnapshots(make("Deadline", "3 weeks"), make("Deadline", "in three weeks")).rows.length, 0);
+  assert.equal(diffSnapshots(make("Deadline", "3 weeks"), make("Deadline", "4 weeks")).summary.conflicts, 1);
+});
+
+test("harsh merge: proposalIsStale matches both version id and content revision", () => {
+  const p = { base_version_id: "v1", base_revision: "old" };
+  assert.equal(proposalIsStale(p, "v1", "old"), false);
+  assert.equal(proposalIsStale(p, "v1", "new"), true);
+  assert.equal(proposalIsStale(p, "v2", "old"), true);
+  assert.equal(proposalIsStale({}, null, ""), true);
+});
+
+test("harsh merge: workspaceSafety detects opposing evidence, blocks approval, and restores legacy safely", () => {
+  const opposing = {
+    claims: [{ topic: "payments", label: "confirmed", quote: "online payments" }],
+    excluded: [{ topic: "payments", quote: "No online payments" }],
+  };
+  assert.equal(hasOpposingEvidence(opposing), true);
+  assert.match(approvalReason({ analysis: opposing, changes: [], readiness: { can_approve: true } }), /overlaps/i);
+  assert.match(approvalReason({ analysis: {}, changes: [], readiness: null, historyError: "disk full" }), /history/i);
+  assert.match(approvalReason({ analysis: { legacyReviewRequired: true }, changes: [], readiness: { can_approve: true } }), /older snapshot/i);
+  const restored = restoreAnalysis({
+    requirements: [{ topic: "payments", label: "excluded", quote: "No online payments" }],
+    brief: { fields: [] },
+    questions: [],
+  });
+  assert.equal(restored.legacyReviewRequired, true);
+  assert.equal(restored.excluded.length, 1);
+  assert.equal(restored.claims.length, 0);
+});
+
+test("harsh merge: keep_earlier restores removed field, checklist item, and earlier exclusion", () => {
+  const f = { name: "Features", value: "Contact form", status: "confirmed" };
+  const early = {
+    brief: {
+      fields: [f],
+      checklist: [{ topic: "features", item: "Contact form", status: "confirmed" }],
+      exclusions: [{ topic: "payments", text: "Online payments excluded" }],
+    },
+  };
+  const late = {
+    brief: {
+      fields: [{ name: "Payments", value: "Online payments", status: "confirmed" }],
+      checklist: [],
+      exclusions: [],
+    },
+  };
+  const fixed = resolveBrief(early, late, {
+    Features: { choice: "keep_earlier" },
+    Payments: { choice: "keep_earlier" },
+  });
+  assert.equal(fixed.fields[0].name, "Features");
+  assert.equal(fixed.checklist.length, 1);
+  assert.equal(fixed.exclusions.length, 1);
+});
+
+test("r3-final-01 & r3-final-02: timeline surfaces unresolved conflict, use_newer updates brief, and snapshot resolutions normalize", () => {
+  const earlier = {
+    version_id: "v1",
+    number: 1,
+    status: "approved",
+    messages: [{ id: "m1", text: "Build a 3-page website. Deadline 15 January 2027." }],
+    brief: { fields: [{ name: "Deadline", value: "15 January 2027", status: "confirmed", quote: "15 January 2027" }], checklist: [], exclusions: [] },
+  };
+  const later = {
+    version_id: "v2",
+    number: 2,
+    status: "draft",
+    messages: [{ id: "m1", text: "Build a 3-page website. Deadline 15 January 2027.\n\nUpdate: deadline 1 February 2027" }],
+    changes: [
+      {
+        topic: "deadline",
+        type: "contradiction",
+        old: { value: "15 January 2027", quote: "15 January 2027" },
+        new: { value: "1 February 2027", quote: "1 February 2027" },
+        resolution: null,
+      },
+    ],
+    resolutions: [{ topic: "deadline", quote: "1 February 2027", choice: "Use new" }],
+    brief: { fields: [{ name: "Deadline", value: "To be confirmed", status: "unclear", quote: null }], checklist: [], exclusions: [] },
+  };
+
+  const diff = diffSnapshots(earlier, later);
+  assert.equal(diff.summary.conflicts, 1);
+  assert.equal(diff.summary.removed, 0);
+  const deadlineRow = diff.rows.find((r) => r.field === "Deadline");
+  assert.equal(deadlineRow.change, "conflict");
+  assert.equal(deadlineRow.after.value, "1 February 2027");
+
+  const resolvedBrief = resolveBrief(earlier, later, { Deadline: { choice: "use_newer" } });
+  const dField = resolvedBrief.fields.find((f) => f.name === "Deadline");
+  assert.equal(dField.status, "confirmed");
+  assert.equal(dField.value, "1 February 2027");
+
+  const backendSnap = toBackendHistorySnapshot(later);
+  assert.equal(backendSnap.resolutions.length, 1);
+  assert.equal(backendSnap.resolutions[0].key, "deadline");
+  assert.equal(backendSnap.resolutions[0].choice, "use_new");
+  assert.equal(backendSnap.resolutions[0].value, "1 February 2027");
+});
+
+test("task 1 (Q05): buildPrintHtml matches buildVersionedHtml for client-ready vs internal and responsibilities", () => {
+  const snap = {
+    title: "Bakery Site",
+    fields: [{ name: "Deliverable", value: "3-page site", status: "confirmed", quote: "3-page site", edited: false }],
+    checklist: [{ item: "3-page site", status: "confirmed" }],
+    manual_checklist: [],
+    exclusions: [{ text: "No blog", quote: "raw internal exclusion quote" }],
+    questions: [{ topic: "deadline", text: "Launch date?", why: "Internal scheduling rationale", priority: 1 }],
+  };
+  const responsibilities = [{ description: "Provide brand logo", assigned_to: "client", status: "pending" }];
+
+  const clientMeta = { versionNumber: 2, approved: true, visibility: "client_ready", includeResponsibilities: false, responsibilities };
+  const clientPrint = buildPrintHtml(snap, clientMeta);
+  const clientDownload = buildVersionedHtml(snap, clientMeta);
+  assert.equal(clientPrint, clientDownload);
+  assert.match(clientPrint, /Client-ready/);
+  assert.doesNotMatch(clientPrint, /Internal scheduling rationale/);
+  assert.doesNotMatch(clientPrint, /raw internal exclusion quote/);
+  assert.doesNotMatch(clientPrint, /Provide brand logo/);
+
+  const internalMeta = { versionNumber: 2, approved: true, visibility: "internal", includeResponsibilities: true, responsibilities };
+  const internalPrint = buildPrintHtml(snap, internalMeta);
+  const internalDownload = buildVersionedHtml(snap, internalMeta);
+  assert.equal(internalPrint, internalDownload);
+  assert.match(internalPrint, /Internal/);
+  assert.match(internalPrint, /Internal scheduling rationale/);
+  assert.match(internalPrint, /raw internal exclusion quote/);
+  assert.match(internalPrint, /Provide brand logo/);
+
+  // Ensure ExportBar uses buildPrintHtml via iframe instead of direct window.print()
+  const exportBarSrc = readFileSync(new URL("../src/components/ExportBar.jsx", import.meta.url), "utf8");
+  assert.match(exportBarSrc, /buildPrintHtml\(snapshot,\s*meta\)/);
+  assert.match(exportBarSrc, /iframe\.srcdoc\s*=\s*html/);
+  assert.doesNotMatch(exportBarSrc, /window\.print\(\)/);
+});
+
+test("task 2 (Q06): discovery checklist selection never alters request text and preserves coverage filtering", () => {
+  const prompt = "Is a CMS or blog needed, or are pages static?";
+  let selected = [];
+  selected = toggleSelectedPrompt(selected, prompt);
+  assert.deepEqual(selected, [prompt]);
+  selected = toggleSelectedPrompt(selected, prompt);
+  assert.deepEqual(selected, []);
+
+  // Coverage filter still hides excluded/asked prompts
+  const website = getProjectTemplate("website");
+  const filtered = filterTemplateGroupsByCoverage(
+    website,
+    { requirement_coverage: [{ topic: "blog", status: "excluded", suppress_question: true }] },
+    [{ topic: "deadline" }]
+  );
+  const remaining = filtered.flatMap((g) => g.prompts);
+  assert.ok(!remaining.some((p) => /CMS or blog/i.test(p)));
+  assert.ok(!remaining.some((p) => /launch date/i.test(p)));
+
+  // Static check: TemplatePickerPanel toggles local state and never inserts clicked prompts into request composer
+  const pickerSrc = readFileSync(new URL("../src/components/TemplatePickerPanel.jsx", import.meta.url), "utf8");
+  assert.match(pickerSrc, /Discovery checklist \(\{selectedPrompts\.length\}\) — not submitted to analyzer/);
+  assert.match(pickerSrc, /Clear selected questions/);
+  assert.match(pickerSrc, /aria-pressed=\{isChecked\}/);
+  assert.match(pickerSrc, /Selected · /);
+  assert.doesNotMatch(pickerSrc, /handleInsertPrompt/);
+});
+
+test("Q03: answering clarification questions and clicking Skip remaining preserves answers instead of discarding them", () => {
+  const qs = [
+    { id: "q-budget", topic: "budget", priority: 1, text: "What is your budget?" },
+    { id: "q-goal", topic: "goal", priority: 2, text: "What is the goal?" },
+    { id: "q-hosting", topic: "hosting", priority: 3, text: "Where will this be hosted?" },
+    { id: "q-dod", topic: "definition_of_done", priority: 4, text: "Definition of done?" },
+  ];
+
+  // No real answers (empty or skip option) -> skip without extra network request
+  assert.equal(shouldApplyAnswersOnSkip(qs, {}), false);
+  assert.equal(shouldApplyAnswersOnSkip(qs, { "q-budget": ["Not decided"] }), false);
+
+  // Real answer on Budget -> must apply answers on skip
+  const answers = { "q-budget": ["Under ₹25,000"] };
+  assert.equal(shouldApplyAnswersOnSkip(qs, answers), true);
+  const combined = buildCombinedText(
+    "Build a 3-page bakery website with a contact form. No online payments. Launch on 15 January 2027.",
+    qs,
+    answers
+  );
+  assert.match(combined, /Clarification - budget: Under ₹25,000/);
+
+  // Multiple answers (Budget, Goal, Hosting, Definition of Done) all preserved in combined text
+  const multiCombined = buildCombinedText(
+    "Build a 3-page bakery website.",
+    qs,
+    {
+      "q-budget": ["Under ₹25,000"],
+      "q-goal": ["Show information or portfolio", "Collect enquiries or bookings"],
+      "q-hosting": ["Client hosts it"],
+      "q-dod": ["Working site live"],
+    }
+  );
+  assert.match(multiCombined, /Clarification - budget: Under ₹25,000/);
+  assert.match(multiCombined, /Clarification - goal: Show information or portfolio; Collect enquiries or bookings/);
+  assert.match(multiCombined, /Clarification - hosting: Client hosts it/);
+  assert.match(multiCombined, /Clarification - definition_of_done: Working site live/);
+
+  // Ensure App.jsx routes answered skips through handleUpdateAnalysis()
+  const appSrc = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  assert.match(appSrc, /if \(shouldApplyAnswersOnSkip\(initialQuestions, questionAnswers\)\)\s*\{\s*void handleUpdateAnalysis\(\);/);
+});
+
+test("Q10: toBackendHistorySnapshot normalizes resolutions to backend ResolutionItem schema (key + enum choice)", () => {
+  const snap = toBackendHistorySnapshot({
+    version_id: "v3",
+    number: 3,
+    trigger: "reply",
+    status: "approved",
+    sourceText: "Build a 3-page website. Deadline 15 January 2027. Deadline 1 February 2027.",
+    requirements: [],
+    resolutions: [
+      { topic: "deadline", quote: "1 February 2027", choice: "Use new" },
+      { topic: "budget", quote: "₹20,000", choice: "Keep old" },
+      { topic: "features", quote: "Custom search", choice: "Edit" },
+    ],
+    brief: { fields: [] },
+  });
+  assert.equal(snap.resolutions.length, 3);
+  assert.deepEqual(
+    snap.resolutions.map(({ key, choice, value, quote }) => ({ key, choice, value, quote })),
+    [
+      { key: "deadline", choice: "use_new", value: "1 February 2027", quote: "1 February 2027" },
+      { key: "budget", choice: "keep_old", value: "₹20,000", quote: "₹20,000" },
+      { key: "features", choice: "custom", value: "Custom search", quote: "Custom search" },
+    ]
+  );
+});
+
+test("R3-RESIDUAL-01: selectBeforeVersionForReceipt picks the pre-conflict version (v1) instead of intermediate v2", () => {
+  const v1 = {
+    version_id: "v1",
+    number: 1,
+    status: "approved",
+    requirements: [{ topic: "deadline", label: "confirmed", quote: "15 January 2027", value: "15 January 2027" }],
+    brief: { fields: [{ name: "Deadline", value: "15 January 2027", status: "confirmed", quote: "15 January 2027" }] },
+  };
+  const v2 = {
+    version_id: "v2",
+    number: 2,
+    status: "draft",
+    requirements: [{ topic: "deadline", label: "confirmed", quote: "1 February 2027", value: "1 February 2027" }],
+    brief: { fields: [{ name: "Deadline", value: "1 February 2027", status: "confirmed", quote: "1 February 2027" }] },
+  };
+  const v3 = {
+    version_id: "v3",
+    number: 3,
+    status: "approved",
+    requirements: [{ topic: "deadline", label: "confirmed", quote: "1 February 2027", value: "1 February 2027" }],
+    resolutions: [{ key: "deadline", topic: "deadline", choice: "use_new", value: "1 February 2027", quote: "1 February 2027" }],
+    brief: { fields: [{ name: "Deadline", value: "1 February 2027", status: "confirmed", quote: "1 February 2027" }] },
+  };
+
+  const chosen = selectBeforeVersionForReceipt([v1, v2, v3], v3, v3.resolutions);
+  assert.equal(chosen?.version_id, "v1", "must pick v1 (15 January 2027), not v2 (already 1 February 2027)");
+});
+
+test("P1 traceability matrix & PM exports keep exact evidence, never claim tests ran, and neutralize CSV formulas", () => {
+  const snap = {
+    title: "Clinic Portal",
+    fields: [
+      { name: "Deliverable", value: "Website", status: "confirmed", quote: "3-page clinic website", edited: false },
+      { name: "Features", value: "=HYPERLINK('evil') Contact form", status: "manual", quote: "old quote", edited: true },
+    ],
+    checklist: [{ item: "Contact form", status: "confirmed", quote: "contact form" }],
+    manual_checklist: [],
+    exclusions: [{ text: "No online payments", quote: "no online payments" }],
+    questions: [{ topic: "budget", text: "What is your budget?", why: "Internal cost check", priority: 1 }],
+  };
+  const graph = {
+    nodes: [
+      { id: "contact_form", label: "Contact form", topic: "features" },
+      { id: "email_delivery", label: "Email delivery", topic: "integrations" },
+    ],
+    edges: [{ source: "email_delivery", target: "contact_form", kind: "requires" }],
+  };
+  const responsibilities = [{ description: "Contact form copy", assigned_to: "client", status: "pending" }];
+
+  const matrix = buildTraceabilityMatrix({
+    snapshot: snap,
+    dependencyGraph: graph,
+    responsibilities,
+    questions: snap.questions,
+    unresolvedConflictFields: ["Deadline"],
+    approved: false,
+    versionNumber: 2,
+  });
+
+  assert.ok(matrix.rows.length >= 2);
+  assert.match(matrix.rows[0].id, /^REQ-[A-Z0-9]{1,4}-[A-Z0-9]{5}$/);
+  assert.equal(matrix.rows[0].quote, "3-page clinic website");
+  assert.equal(matrix.rows[0].testStatus, "not_run");
+  assert.equal(matrix.rows[1].edited, true);
+  assert.equal(matrix.rows[1].quote, null, "edited requirement must never expose old quote");
+  assert.equal(matrix.metrics.openConflicts, 1);
+  assert.equal(matrix.metrics.unresolvedQuestions, 1);
+  assert.equal(matrix.metrics.approvalStatus, "Draft");
+
+  // IDs must stay 100% stable under reorder, addition, and removal
+  const reorderedSnap = {
+    ...snap,
+    fields: [
+      { name: "Budget", value: "₹20,000", status: "confirmed", quote: "₹20,000", edited: false },
+      ...snap.fields.slice().reverse(),
+    ],
+  };
+  const reorderedMatrix = buildTraceabilityMatrix({ snapshot: reorderedSnap, dependencyGraph: graph });
+  const idByTitle1 = new Map(matrix.rows.map((r) => [r.title, r.id]));
+  const idByTitle2 = new Map(reorderedMatrix.rows.map((r) => [r.title, r.id]));
+  for (const [title, id] of idByTitle1.entries()) {
+    assert.equal(idByTitle2.get(title), id, `ID drifted for ${title}`);
+  }
+
+  // CSV neutralizes formula injection and marks tests not_run
+  const csv = buildTasksCsv(snap, { versionNumber: 2, approved: false, visibility: "internal", dependencyGraph: graph, responsibilities });
+  assert.ok(csv.includes(matrix.rows[0].id));
+  assert.match(csv, /"not_run"/);
+  assert.doesNotMatch(csv, /"old quote"/);
+  assert.ok(!csv.includes('"=HYPERLINK'), "formula cell must not start unescaped with =");
+
+  // GitHub Issues and Jira exports retain REQ IDs and honest not_run status
+  const gh = buildGitHubIssuesMarkdown(snap, { versionNumber: 2, approved: false, visibility: "internal", dependencyGraph: graph, responsibilities });
+  assert.ok(gh.includes(`[${matrix.rows[0].id}]`));
+  assert.match(gh, /DRAFT v2/);
+  assert.match(gh, /not run/i);
+
+  const jira = JSON.parse(buildJiraJson(snap, { versionNumber: 2, approved: true, visibility: "internal", dependencyGraph: graph, responsibilities }));
+  assert.equal(jira.format, "jira_import_compatible");
+  assert.equal(jira.approval_status, "approved");
+  assert.equal(jira.issues[0].external_id, matrix.rows[0].id);
+
+  // Internal vs Client-ready isolation on JSON/Markdown exports
+  const clientJson = JSON.parse(buildVersionedJson(snap, { versionNumber: 2, approved: true, visibility: "client_ready" }));
+  assert.equal(clientJson.traceability_matrix, undefined);
+  const internalJson = JSON.parse(buildVersionedJson(snap, { versionNumber: 2, approved: true, visibility: "internal", dependencyGraph: graph }));
+  assert.ok(Array.isArray(internalJson.traceability_matrix));
+  assert.ok(internalJson.traceability_matrix.length >= 2);
+});
+
+test("Phase 2 & 3 static contract checks: VoiceInputControl & DocumentUploadControl wire cleanly into InputPanel", () => {
+  const inputSrc = readFileSync(new URL("../src/components/InputPanel.jsx", import.meta.url), "utf8");
+  assert.match(inputSrc, /<VoiceInputControl/);
+  assert.match(inputSrc, /<DocumentUploadControl/);
+
+  const voiceSrc = readFileSync(new URL("../src/components/VoiceInputControl.jsx", import.meta.url), "utf8");
+  assert.match(voiceSrc, /SpeechRecognition/);
+  assert.match(voiceSrc, /webkitSpeechRecognition/);
+  assert.match(voiceSrc, /not guaranteed offline/i);
+  assert.match(voiceSrc, /Confirm replace existing text\?/);
+
+  const docSrc = readFileSync(new URL("../src/components/DocumentUploadControl.jsx", import.meta.url), "utf8");
+  assert.match(docSrc, /extractDocumentFile/);
+  assert.match(docSrc, /\.pdf,\.docx,\.txt,\.md,\.markdown,\.csv/);
+  assert.match(docSrc, /not stored permanently/i);
+
+  const apiSrc = readFileSync(new URL("../src/api.js", import.meta.url), "utf8");
+  assert.match(apiSrc, /\/intake\/document/);
+  assert.match(apiSrc, /endpoint_unavailable/);
+});
+
+test("context-aware clarification defense-in-depth: confirmed/excluded scalar topics never re-asked even without coverage row", () => {
+  const result = buildOpenTopicQuestions({
+    claims: [
+      { topic: "deliverable", label: "confirmed", quote: "website" },
+      { topic: "deadline", label: "confirmed", quote: "within one week" },
+      { topic: "budget", label: "confirmed", quote: "₹25,000" },
+    ],
+    excluded: [{ topic: "payments", quote: "No online payments" }],
+    missing: [
+      { topic: "deadline", importance: "high" },
+      { topic: "budget", importance: "high" },
+      { topic: "goal", importance: "high" },
+    ],
+    questions: [
+      { id: "q-dl", topic: "deadline", priority: 1, text: "What is your deadline?" },
+      { id: "q-b", topic: "budget", priority: 2, text: "What is your budget?" },
+      { id: "q-g", topic: "goal", priority: 3, text: "What is your goal?" },
+    ],
+    requirement_coverage: [],
+  });
+  const topics = result.questions.map((q) => q.topic);
+  assert.ok(!topics.includes("deadline"), "confirmed deadline must never be re-asked");
+  assert.ok(!topics.includes("budget"), "confirmed budget must never be re-asked");
+  assert.ok(!topics.includes("payments"), "excluded payments must never be re-asked");
+  assert.ok(topics.includes("goal"), "genuinely missing goal must still be asked");
+});
+
+test("Decision Ledger keeps distinct values for confirmed and excluded items on same category (platform, features, integrations)", () => {
+  const entries = buildLedgerEntries({
+    analysis: {
+      claims: [
+        { topic: "platform", label: "confirmed", text: "Platform: Android", quote: "Android", start: 0, end: 7 },
+        { topic: "features", label: "confirmed", text: "Feature requested: contact form", quote: "contact form", start: 10, end: 22 },
+        { topic: "integrations", label: "confirmed", text: "Integration: Google Maps", quote: "Google Maps", start: 30, end: 41 },
+      ],
+      excluded: [
+        { topic: "platform", label: "excluded", text: "Platform: iOS", quote: "iOS abhi nahi chahiye", start: 21, end: 42 },
+        { topic: "features", label: "excluded", text: "blog excluded", quote: "no blog", start: 45, end: 52 },
+        { topic: "integrations", label: "excluded", text: "Integration with Salesforce excluded", quote: "no Salesforce", start: 55, end: 68 },
+      ],
+    },
+    brief: {
+      fields: [
+        { name: "Platform", value: "Android (edited)", status: "manual", edited: true, quote: null },
+        { name: "Features", value: "contact form", status: "confirmed", quote: "contact form" },
+        { name: "Integrations", value: "Google Maps", status: "confirmed", quote: "Google Maps" },
+      ],
+    },
+  });
+
+  const platConf = entries.find((e) => e.topic === "platform" && e.classification === "manual");
+  const platExcl = entries.find((e) => e.topic === "platform" && e.classification === "excluded");
+  assert.ok(platConf, "confirmed/edited Android platform entry must exist");
+  assert.ok(platExcl, "excluded iOS platform entry must stay excluded even if Platform field was edited");
+  assert.equal(platExcl.value, "Platform: iOS");
+  assert.equal(platExcl.quote, "iOS abhi nahi chahiye");
+  assert.ok(!/android/i.test(platExcl.value), "excluded iOS entry must never display Android");
+
+  const featConf = entries.find((e) => e.topic === "features" && e.classification === "confirmed");
+  const featExcl = entries.find((e) => e.topic === "features" && e.classification === "excluded");
+  assert.match(featConf.value, /contact form/i);
+  assert.match(featExcl.value, /blog excluded/i);
+
+  const intConf = entries.find((e) => e.topic === "integrations" && e.classification === "confirmed");
+  const intExcl = entries.find((e) => e.topic === "integrations" && e.classification === "excluded");
+  assert.match(intConf.value, /google maps/i);
+  assert.match(intExcl.value, /salesforce/i);
 });

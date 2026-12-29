@@ -37,10 +37,8 @@ export default function IntakeTranscriptPanel({ onUseText }) {
         setError("The selected file contains no readable text.");
         return;
       }
-      if (text.length > 12000) {
-        setError(
-          `File has ${text.length.toLocaleString()} characters, exceeding the 12,000-character limit. Trim it before uploading so important details (like deadlines) are not silently dropped.`
-        );
+      if (Array.from(text).length > 12000) {
+        setError("Transcript exceeds 12,000 characters. Nothing was imported. Split the file first.");
         return;
       }
       setFilename(file.name);
@@ -51,6 +49,7 @@ export default function IntakeTranscriptPanel({ onUseText }) {
   }
 
   async function handleParse() {
+    if (loading || Array.from(rawText).length > 12000) return;
     setLoading(true);
     setError("");
     setParsed(null);
@@ -69,6 +68,10 @@ export default function IntakeTranscriptPanel({ onUseText }) {
 
   function handleSendToAnalyzer() {
     if (!parsed?.combined_text) return;
+    if (Array.from(parsed.combined_text).length > 5000) {
+      setError("Parsed transcript exceeds the 5,000-character analyzer limit. Shorten it before importing.");
+      return;
+    }
     onUseText?.(parsed.combined_text);
     setRawText("");
     setFilename("");
@@ -133,7 +136,6 @@ export default function IntakeTranscriptPanel({ onUseText }) {
         <textarea
           id="intake-raw-text"
           rows={4}
-          maxLength={12000}
           placeholder={"Client: Website banani hai, login chahiye.\nFreelancer: Delivery kitne time mein?\nClient: 3 weeks mein possible hai?"}
           value={rawText}
           onChange={(e) => setRawText(e.target.value)}
@@ -154,14 +156,15 @@ export default function IntakeTranscriptPanel({ onUseText }) {
         </label>
         <button
           type="button"
-          disabled={loading || !rawText.trim()}
+          disabled={loading || !rawText.trim() || Array.from(rawText).length > 12000}
           onClick={handleParse}
           className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full bg-[#0A0A0A] px-4 text-xs font-semibold text-white hover:bg-[#191B23] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed]"
         >
           {loading ? "Parsing…" : "Parse transcript"}
         </button>
         <span className="text-[11px] text-[#434655]">
-          {rawText.length.toLocaleString()} / 12,000 chars
+          {Array.from(rawText).length.toLocaleString()} / 12,000 chars{" "}
+          {Array.from(rawText).length > 12000 ? "— shorten before parsing" : ""}
         </span>
       </div>
 

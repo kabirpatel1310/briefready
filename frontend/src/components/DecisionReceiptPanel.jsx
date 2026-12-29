@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, FileCheck2, ShieldAlert, X } from "lucide-react";
 import { generateDecisionReceipt } from "../api";
+import { selectBeforeVersionForReceipt } from "../history/receiptHelpers.js";
 
 export default function DecisionReceiptPanel({
   currentVersion,
   previousVersion = null,
+  versions = [],
   resolutions = [],
   ledgerEvents = [],
   onReceiptGenerated,
@@ -12,6 +14,14 @@ export default function DecisionReceiptPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState(null);
+  const activeRef = useRef(true);
+
+  useEffect(() => {
+    activeRef.current = true;
+    return () => {
+      activeRef.current = false;
+    };
+  }, []);
 
   if (!currentVersion) return null;
 
@@ -27,25 +37,32 @@ export default function DecisionReceiptPanel({
     setLoading(true);
     setError("");
     try {
-      const effectiveResolutions =
-        Array.isArray(resolutions) && resolutions.length > 0
+      const hasSnapshotResolutions =
+        Array.isArray(currentVersion.resolutions) && currentVersion.resolutions.length > 0;
+      const effectiveResolutions = hasSnapshotResolutions
+        ? []
+        : Array.isArray(resolutions)
           ? resolutions
-          : currentVersion.resolutions ?? [];
+          : [];
+      const effectiveBefore =
+        selectBeforeVersionForReceipt(versions, currentVersion, resolutions) ?? previousVersion;
       const data = await generateDecisionReceipt({
         after: currentVersion,
-        before: previousVersion,
+        before: effectiveBefore,
         resolutions: effectiveResolutions,
         ledger_events: ledgerEvents,
       });
+      if (!activeRef.current) return;
       setReceipt({
         ...data,
         version_id: currentVersion.version_id || null,
       });
       onReceiptGenerated?.(data);
     } catch (err) {
+      if (!activeRef.current) return;
       setError(err?.message || "Could not generate decision receipt.");
     } finally {
-      setLoading(false);
+      if (activeRef.current) setLoading(false);
     }
   }
 
@@ -126,7 +143,7 @@ export default function DecisionReceiptPanel({
           {receipt.receipts.length > 0 ? (
             <ul className="space-y-1.5">
               {receipt.receipts.map((item, idx) => (
-                <li key={item.key || `${item.topic}-${idx}`} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
+                <li key={`${item.key || item.topic || "item"}-${idx}`} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <strong className="text-[#0A0A0A] capitalize">{String(item.topic || "").replace(/_/g, " ")}</strong>
                     <span className="text-[10px] font-bold uppercase text-slate-600">{item.decision}</span>
@@ -142,6 +159,16 @@ export default function DecisionReceiptPanel({
                   {(item.source || item.quote) && (
                     <p className="mt-0.5 text-[11px] text-[#475569]">
                       Source: {item.source || `"${item.quote}"`}
+                    </p>
+                  )}
+                  {item.original_quote && (
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      Earlier evidence: &ldquo;{item.original_quote}&rdquo; ({item.original_source_message ?? "source"})
+                    </p>
+                  )}
+                  {item.reply_quote && (
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      Selected evidence: &ldquo;{item.reply_quote}&rdquo; ({item.reply_source_message ?? "source"})
                     </p>
                   )}
                 </li>

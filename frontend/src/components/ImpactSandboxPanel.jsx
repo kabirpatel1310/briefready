@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, FlaskConical, Minus, Plus, X, XCircle } from "lucide-react";
 import { previewImpactSandbox } from "../api";
 import { listProposals, saveProposals } from "../history/proposals.js";
+import { proposalIsStale } from "../utils/workspaceSafety.js";
 
 const TOPIC_OPTIONS = [
   "features",
@@ -29,6 +30,7 @@ function makeProposalId() {
 
 export default function ImpactSandboxPanel({
   projectId = null,
+  revision = null,
   analysis,
   approved = false,
   currentVersionId = null,
@@ -56,6 +58,7 @@ export default function ImpactSandboxPanel({
 
   async function handleRun(e) {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     setError("");
     try {
@@ -74,6 +77,7 @@ export default function ImpactSandboxPanel({
         _topic: topic,
         _value: value.trim(),
         _base_version_id: currentVersionId,
+        _base_revision: revision,
         _base_version_number: currentVersionNumber,
       });
     } catch (err) {
@@ -84,12 +88,27 @@ export default function ImpactSandboxPanel({
   }
 
   function persistProposals(next) {
+    if (projectId && !saveProposals(projectId, next)) {
+      setError("Could not save proposals in this browser.");
+      return false;
+    }
     setProposals(next);
-    if (projectId) saveProposals(projectId, next);
+    return true;
   }
 
   function handleCreateProposal() {
-    if (!preview) return;
+    if (
+      !preview ||
+      (revision != null &&
+        proposalIsStale(
+          { base_version_id: preview._base_version_id, base_revision: preview._base_revision },
+          currentVersionId,
+          revision
+        ))
+    ) {
+      setError("Run the preview on the current saved version first.");
+      return;
+    }
     const prop = {
       proposal_id: makeProposalId(),
       project_id: projectId,
@@ -98,6 +117,7 @@ export default function ImpactSandboxPanel({
       value: preview._value,
       proposed_label: preview.proposed_label,
       base_version_id: preview._base_version_id,
+      base_revision: preview._base_revision,
       base_version_number: preview._base_version_number,
       added_nodes: preview.added_nodes ?? [],
       removed_nodes: preview.removed_nodes ?? [],
@@ -105,10 +125,17 @@ export default function ImpactSandboxPanel({
       status: "proposed",
       created_at: new Date().toISOString(),
     };
-    persistProposals([prop, ...proposals]);
+    if (!persistProposals([prop, ...proposals])) return;
     setPreview(null);
     setError("");
     onProposalCreated?.(prop);
+  }
+
+  function isProposalStale(prop) {
+    if (revision != null && prop.base_revision != null) {
+      return proposalIsStale(prop, currentVersionId, revision);
+    }
+    return Boolean(prop.base_version_id && currentVersionId && prop.base_version_id !== currentVersionId);
   }
 
   function handleAccept(prop) {
@@ -117,7 +144,7 @@ export default function ImpactSandboxPanel({
       setError("This proposal belongs to a different project and cannot be accepted here.");
       return;
     }
-    if (prop.base_version_id && currentVersionId && prop.base_version_id !== currentVersionId) {
+    if (isProposalStale(prop)) {
       setError(
         `Proposal "${prop.value}" is stale (created on v${prop.base_version_number}, current is v${currentVersionNumber}). Re-run the preview on the current version before accepting.`
       );
@@ -143,9 +170,13 @@ export default function ImpactSandboxPanel({
       return;
     }
     setError("");
-    persistProposals(
-      proposals.map((p) => (p.proposal_id === prop.proposal_id ? { ...p, status: "rejected" } : p))
-    );
+    if (
+      !persistProposals(
+        proposals.map((p) => (p.proposal_id === prop.proposal_id ? { ...p, status: "rejected" } : p))
+      )
+    ) {
+      return;
+    }
     onRejectProposal?.(prop);
   }
 
@@ -300,11 +331,7 @@ export default function ImpactSandboxPanel({
           </h4>
           <ul className="space-y-2">
             {proposals.map((prop) => {
-              const isStale =
-                prop.status === "proposed" &&
-                prop.base_version_id &&
-                currentVersionId &&
-                prop.base_version_id !== currentVersionId;
+              const isStale = prop.status === "proposed" && isProposalStale(prop);
               return (
                 <li
                   key={prop.proposal_id}

@@ -13,6 +13,10 @@ import {
 } from "lucide-react";
 import { lookupShares } from "../api";
 import {
+  buildGitHubIssuesMarkdown,
+  buildJiraJson,
+  buildPrintHtml,
+  buildTasksCsv,
   buildVersionedHtml,
   buildVersionedJson,
   buildVersionedMarkdown,
@@ -40,6 +44,8 @@ export default function ExportBar({
   versions = [],
   originalText = "",
   responsibilities = [],
+  dependencyGraph = null,
+  unresolvedConflictFields = [],
   visibility: controlledVisibility,
   onVisibilityChange,
   includeResponsibilities: controlledIncludeResp,
@@ -54,6 +60,7 @@ export default function ExportBar({
   const [shares, setShares] = useState([]);
   const [localVisibility, setLocalVisibility] = useState("client_ready");
   const [localIncludeResp, setLocalIncludeResp] = useState(true);
+  const [showPmExports, setShowPmExports] = useState(false);
 
   const visibility = controlledVisibility ?? localVisibility;
   const setVisibility = onVisibilityChange ?? setLocalVisibility;
@@ -67,6 +74,8 @@ export default function ExportBar({
     visibility,
     includeResponsibilities: hasResponsibilities && includeResponsibilities,
     responsibilities,
+    dependencyGraph,
+    unresolvedConflictFields,
   };
   const markdown = buildVersionedMarkdown(snapshot, meta);
 
@@ -125,6 +134,74 @@ export default function ExportBar({
       safeExportFilename(snapshot?.title, versionNumber, approved, "json"),
       "application/json;charset=utf-8"
     );
+  }
+
+  function handleDownloadCsv() {
+    const csv = buildTasksCsv(snapshot, meta);
+    downloadFile(
+      csv,
+      safeExportFilename(snapshot?.title, versionNumber, approved, "csv"),
+      "text/csv;charset=utf-8"
+    );
+  }
+
+  function handleDownloadGitHubIssues() {
+    const md = buildGitHubIssuesMarkdown(snapshot, meta);
+    downloadFile(
+      md,
+      safeExportFilename(`${snapshot?.title || "brief"}-github-issues`, versionNumber, approved, "md"),
+      "text/markdown;charset=utf-8"
+    );
+  }
+
+  function handleDownloadJiraJson() {
+    const json = buildJiraJson(snapshot, meta);
+    downloadFile(
+      json,
+      safeExportFilename(`${snapshot?.title || "brief"}-jira`, versionNumber, approved, "json"),
+      "application/json;charset=utf-8"
+    );
+  }
+
+  function handlePrint() {
+    setExportError("");
+    const html = buildPrintHtml(snapshot, meta);
+    const iframe = document.createElement("iframe");
+    iframe.setAttribute("aria-hidden", "true");
+    iframe.setAttribute("sandbox", "allow-modals allow-same-origin");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+
+    const cleanup = () => {
+      try {
+        iframe.remove();
+      } catch {
+        // ignore if already removed
+      }
+    };
+
+    iframe.onload = () => {
+      try {
+        const win = iframe.contentWindow;
+        if (!win) {
+          throw new Error("Print frame unavailable.");
+        }
+        win.addEventListener?.("afterprint", cleanup, { once: true });
+        win.focus();
+        win.print();
+        setTimeout(cleanup, 1500);
+      } catch {
+        cleanup();
+        setExportError("Could not open print preview. Use Download HTML instead.");
+      }
+    };
+
+    iframe.srcdoc = html;
+    document.body.appendChild(iframe);
   }
 
   async function handleGenerateLegacyLink() {
@@ -245,7 +322,7 @@ export default function ExportBar({
 
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={handlePrint}
             className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#191B23] shadow-sm transition hover:bg-[#EFF6FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             <Printer className="h-3.5 w-3.5 text-[#2563EB]" aria-hidden="true" />
@@ -302,8 +379,53 @@ export default function ExportBar({
             <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{copiedLink ? "Legacy link copied!" : "Legacy link"}</span>
           </button>
+
+          <button
+            type="button"
+            aria-expanded={showPmExports}
+            onClick={() => setShowPmExports((v) => !v)}
+            className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-full border border-white/35 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{showPmExports ? "Hide PM exports" : "PM exports"}</span>
+          </button>
         </div>
       </div>
+
+      {showPmExports && (
+        <div className="relative z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-white/20 bg-[#0B0D12]/30 p-3.5 text-xs backdrop-blur-sm">
+          <div className="text-white/90">
+            <strong className="font-semibold text-white">Task &amp; PM exports:</strong> Every task keeps its{" "}
+            <code className="font-mono">REQ-xxx</code> ID, evidence quote, and suggested criteria/tests (not executed).
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadCsv}
+              className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-[#0F172A] hover:bg-[#EFF6FF]"
+            >
+              <Download className="h-3 w-3 text-[#2563EB]" aria-hidden="true" />
+              CSV Tasks
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadGitHubIssues}
+              className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-[#0F172A] hover:bg-[#EFF6FF]"
+            >
+              <FileCode2 className="h-3 w-3 text-[#2563EB]" aria-hidden="true" />
+              GitHub Issues (.md)
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadJiraJson}
+              className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-[#0F172A] hover:bg-[#EFF6FF]"
+            >
+              <FileJson className="h-3 w-3 text-[#2563EB]" aria-hidden="true" />
+              Jira Import (.json)
+            </button>
+          </div>
+        </div>
+      )}
 
       {exportError && (
         <p role="status" className="relative z-10 mt-3 rounded-lg bg-white/15 px-3 py-2 text-xs font-semibold text-white">
