@@ -15,7 +15,7 @@ _MULTI_ITEM_QUESTION_TOPICS: frozenset[TopicType] = frozenset({"features", "inte
 
 _SEMANTIC_QUESTION_SIGNATURES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("budget:budget_amount", re.compile(r"\b(?:budget|how\s+much\s+can\s+you\s+spend|financial\s+limit|available\s+budget|spend)\b", re.I)),
-    ("deadline:target_date", re.compile(r"\b(?:deadline|launch\s+date|expected\s+(?:date|delivery)|when\s+(?:do\s+you\s+need|should\s+this))\b", re.I)),
+    ("deadline:target_date", re.compile(r"\b(?:deadline|launch\s+date|completion\s+date|project\s+timeline|expected\s+(?:date|delivery|timeline)|when\s+(?:do\s+you\s+need|should\s+(?:this|we\s+deliver)))\b", re.I)),
     ("style:visual_direction", re.compile(r"\b(?:colou?r\s+scheme|visual\s+style|reference\s+(?:websites?|links?)|kind\s+of\s+ui)\b", re.I)),
     ("payments:payment_methods", re.compile(r"\b(?:payment\s+(?:methods?|gateway)|how\s+should\s+(?:users|customers)\s+pay)\b", re.I)),
     ("definition_of_done:responsive", re.compile(r"\b(?:responsive|mobile\s+friendly)\b", re.I)),
@@ -59,9 +59,16 @@ def deduplicate_questions(questions: list[Question]) -> list[Question]:
 
 
 def _question_text_for_topic(topic: TopicType, unclear_claims: list[Claim]) -> str:
-    """Use vague-term ask if an unclear claim directly matches one, else template."""
+    """Use contextual phrasing for undecided/urgent/vague claims before falling back to templates."""
     for claim in unclear_claims:
         q_lower = claim.quote.strip().lower()
+        t_lower = f"{claim.quote} {claim.text}".lower()
+        if topic == "budget" and any(k in t_lower for k in ("undecided", "haven't finalized", "have not finalized", "discussed later")):
+            return "You mentioned that the budget is undecided. Would you prefer a basic MVP estimate or an estimate for the complete feature set?"
+        if topic == "deadline" and any(k in t_lower for k in ("asap", "urgent", "immediately", "quickly", "soon")):
+            return "You mentioned that delivery is urgent. Is there a specific launch date we should plan around?"
+        if topic == "deadline" and any(k in t_lower for k in ("flexible", "no rush", "no fixed", "whenever")):
+            return "You mentioned the deadline is flexible. Is there a preferred target window we should keep in mind?"
         if q_lower in VAGUE_TERMS:
             return VAGUE_TERMS[q_lower]
     template = QUESTION_TEMPLATES.get(topic)

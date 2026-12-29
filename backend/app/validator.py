@@ -343,7 +343,12 @@ def _extend_span_left_for_modifier(
         if topic == "budget" and is_non_rejecting_budget_phrase(clause):
             return start, end, original_text[start:end]
         if neg_spans:
-            closest_s, _ = max(neg_spans, key=lambda item: item[0])
+            closest_s, closest_e = max(neg_spans, key=lambda item: item[0])
+            intervening = clause[closest_e:rel_s]
+            # Avoid extending across a conjunction/list separator so 'No login or online payments'
+            # preserves both excluded items without overlapping spans.
+            if re.search(r"\b(?:or|and|nor)\b|,", intervening, re.IGNORECASE):
+                return start, end, original_text[start:end]
             new_start = clause_start + closest_s
             if 0 <= new_start < start < end <= len(original_text):
                 return new_start, end, original_text[new_start:end]

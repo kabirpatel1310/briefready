@@ -24,9 +24,12 @@ _PAGES_RE = re.compile(
 )
 
 _BUDGET_RE = re.compile(
-    r"(?:₹|\$|€|£|rs\.?|inr|usd)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
-    r"|\b\d[\d,]*\s*(?:k\s*(?:inr|usd|rs)?|inr|usd|hazaar|hazar|lakh)\b"
-    r"|\bbudget\s*(?:is|of|:|under|around|max)?\s*(?:₹|\$|€|£)?\s*\d[\d,]*(?:\s*(?:k|hazaar|hazar|lakh))?\b",
+    r"\bbetween\s+(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\s*(?:and|to|-|–)\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
+    r"|(?:₹|\$|€|£|rs\.?|inr|usd)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\s*(?:to|-|–)\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
+    r"|\b(?:max(?:imum)?|min(?:imum)?|total|development)\s+budget\s*(?:is|of|:|under|around|max)?\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
+    r"|\bbudget\s*(?:is|of|:|under|around|max|up\s+to)?\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
+    r"|(?:₹|\$|€|£|rs\.?|inr|usd)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
+    r"|\b\d[\d,]*\s*(?:k\s*(?:inr|usd|rs)?|inr|usd|hazaar|hazar|lakh)\b",
     re.IGNORECASE,
 )
 
@@ -35,9 +38,12 @@ _DEADLINE_RE = re.compile(
     r"(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\s+\d{1,2}(?:,?\s+\d{4})?|"
     r"(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\s+\d{4}|"
     r"\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4}|"
-    r"(?:in|within)\s+(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:days?|weeks?|months?)|"
+    r"(?:in|within|next)\s+(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|24|48|72)\s+(?:hours?|hrs?|days?|weeks?|months?)|"
+    r"(?:deadline|timeline|delivery|complete(?:d)?|launch)\s*(?:is|of|:|in|within)?\s*(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|24|48|72)\s+(?:hours?|hrs?|days?|weeks?|months?)|"
+    r"(?:by|before)\s+(?:tomorrow|tonight|next\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|month))|"
+    r"(?:before|by)\s+(?:the\s+)?end\s+of\s+(?:this|the)\s+(?:week|month|year)|"
     r"(?:\d+|ek|do|teen|chaar|char|paanch|panch)\s+(?:days?|weeks?|months?|hafte|hafta|din|mahine|mahina)\s+(?:mein|tak|me)|"
-    r"end\s+of\s+(?:the\s+)?(?:month|week|year)|q[1-4]\s+\d{4})\b",
+    r"end\s+of\s+(?:this|the)\s+(?:month|week|year)|q[1-4]\s+\d{4})\b",
     re.IGNORECASE,
 )
 

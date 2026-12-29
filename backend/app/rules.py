@@ -71,7 +71,7 @@ NEGATION_PATTERNS: tuple[Pattern[str], ...] = (
     re.compile(r"(?<!\w)no\s+need\s+for\b", re.IGNORECASE),
     re.compile(r"(?<!\w)(?:nahi\s+chahiye|mat\s+daalna|zaroorat\s+nahi|nahi\s+lagana)\b", re.IGNORECASE),
     re.compile(r"(?<!\w)bina\s+[a-z0-9]", re.IGNORECASE),
-    re.compile(r"(?<!\w)(?:online\s+payments?|payments?|login|accounts?|blog)\s+nahi\b", re.IGNORECASE),
+    re.compile(r"(?<!\w)(?:online\s+payments?|payments?|payment\s+gateway|login|accounts?|blog|cms|android|ios|iphone|web|admin\s+panel|contact\s+form|checkout|dark\s+mode)\s+nahi\b", re.IGNORECASE),
 )
 
 VAGUE_TERMS: dict[str, str] = {
