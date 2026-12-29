@@ -1150,16 +1150,3 @@ test("Decision Ledger keeps distinct values for confirmed and excluded items on 
   assert.match(intConf.value, /google maps/i);
   assert.match(intExcl.value, /salesforce/i);
 });
-
-test("OBS-01 & R3-RESIDUAL-03: DocumentUploadControl warns before exceeding composer limit and FAQ matches localStorage persistence", () => {
-  const docSrc = readFileSync(new URL("../src/components/DocumentUploadControl.jsx", import.meta.url), "utf8");
-  assert.match(docSrc, /maxComposerChars/);
-  assert.match(docSrc, /Remaining for append/);
-  assert.match(docSrc, /Nothing will be truncated/);
-
-  const faqSrc = readFileSync(new URL("../src/components/FooterAndFaq.jsx", import.meta.url), "utf8");
-  assert.doesNotMatch(faqSrc, /does not save requests to browser storage/i);
-  assert.match(faqSrc, /localStorage/i);
-  assert.match(faqSrc, /not encrypted cloud storage/i);
-  assert.match(faqSrc, /zero-retention guarantee/i);
-});

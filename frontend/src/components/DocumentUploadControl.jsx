@@ -14,8 +14,6 @@ function formatBytes(bytes) {
 export default function DocumentUploadControl({
   onApplyText,
   hasExistingText = false,
-  currentCharCount = 0,
-  maxComposerChars = 5000,
   resetKey = null,
 }) {
   const [open, setOpen] = useState(false);
@@ -287,31 +285,6 @@ export default function DocumentUploadControl({
               >
                 Editable extracted text preview
               </label>
-              {(() => {
-                const insertedText = formatWithSourceHeader(att);
-                const insertedLen = Array.from(insertedText).length;
-                const sepLen = hasExistingText ? 2 : 0; // "\n\n"
-                const remainingAppend = Math.max(0, maxComposerChars - currentCharCount - sepLen);
-                const projectedAppend = currentCharCount + sepLen + insertedLen;
-                const appendOver = projectedAppend > maxComposerChars;
-                const replaceOver = insertedLen > maxComposerChars;
-                return (
-                  <div className="mb-1.5 space-y-1">
-                    <p className="text-[11px] text-[#475569]">
-                      With header: <strong>{insertedLen.toLocaleString()} chars</strong> · Composer:{" "}
-                      <strong>{currentCharCount.toLocaleString()} / {maxComposerChars.toLocaleString()}</strong> · Remaining for append:{" "}
-                      <strong>{remainingAppend.toLocaleString()} chars</strong>
-                    </p>
-                    {(appendOver || replaceOver) && (
-                      <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-950">
-                        {replaceOver
-                          ? `Exceeds the ${maxComposerChars.toLocaleString()}-char analysis limit by ${(insertedLen - maxComposerChars).toLocaleString()} chars. Nothing will be truncated — edit/trim this preview or split the document into sections before analyzing.`
-                          : `Appending would reach ${projectedAppend.toLocaleString()} / ${maxComposerChars.toLocaleString()} chars (over by ${(projectedAppend - maxComposerChars).toLocaleString()}). Trim the preview, use Replace, or split the document before analyzing.`}
-                      </p>
-                    )}
-                  </div>
-                );
-              })()}
               <textarea
                 id={`doc-preview-${att.source_id}`}
                 rows={4}

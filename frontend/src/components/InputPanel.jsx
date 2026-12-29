@@ -280,8 +280,6 @@ export default function InputPanel({
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <DocumentUploadControl
                 hasExistingText={Boolean(requestText.trim())}
-                currentCharCount={charCount}
-                maxComposerChars={MAX_CHARS}
                 onApplyText={(text, mode) => {
                   if (inlineError) setInlineError("");
                   if (mode === "replace" || !requestText.trim()) {
