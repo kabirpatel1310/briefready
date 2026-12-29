@@ -13,7 +13,7 @@ from app.validator import _CLAUSE_SPLIT_RE, _hedge_applies_to_span, _negation_ap
 
 _DELIVERABLE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(?:web\s*app|mobile\s+applications?|mobile\s+app|android\s+app|ios\s+app|saas|app)\b", re.IGNORECASE), "An application is requested"),
-    (re.compile(r"\b(?:landing\s+page|e-?commerce\s+(?:store|site|website)|website|web\s+site|site|dashboard|portal|directory|portfolio)\b", re.IGNORECASE), "A website/web deliverable is requested"),
+    (re.compile(r"\b(?:landing\s+page|e-?commerce\s+(?:store|site|website)|online\s+(?:store|shop)|website|web\s+site|site|dashboard|portal|directory|portfolio)\b", re.IGNORECASE), "A website/web deliverable is requested"),
     (re.compile(r"\b(?:logo|brand\s+identity|branding|mockup|wireframe|prototype|ui/?ux\s+design)\b", re.IGNORECASE), "A design deliverable is requested"),
 )
 
@@ -431,17 +431,27 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "confidence": 0.78,
                 }
             )
-        elif "budget" in clause.lower() and ("flexible" in clause.lower() or hedged):
+        elif "budget" in clause.lower() and (
+            "flexible" in clause.lower()
+            or hedged
+            or re.search(
+                r"\b(?:undecided|not\s+(?:decided|finali[sz]ed|fixed|sure|set)|"
+                r"haven'?t\s+(?:decided|finali[sz]ed|set)|have\s+not\s+(?:decided|finali[sz]ed|set)|"
+                r"will\s+be\s+discussed(?:\s+later)?|discussed\s+later|to\s+be\s+(?:decided|confirmed|discussed)|tbd)\b",
+                clause,
+                re.IGNORECASE,
+            )
+        ):
             candidates.append(
                 {
                     "topic": "budget",
                     "label": "unclear",
-                    "text": "Budget is described as flexible/uncertain",
+                    "text": "Budget is described as flexible/undecided",
                     "quote": clause,
                     "start": clause_start,
                     "end": clause_start + len(clause),
-                    "reason": "Budget is not fixed (rules mode)",
-                    "confidence": 0.75,
+                    "reason": "Budget is not finalized (rules mode)",
+                    "confidence": 0.76,
                 }
             )
 
@@ -460,10 +470,23 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "confidence": 0.82,
                 }
             )
-        elif any(k in clause.lower() for k in ("deadline", "timeline", "launch", "schedule", "delivery")) and (
-            "flexible" in clause.lower() or hedged
+        elif (
+            any(k in clause.lower() for k in ("deadline", "timeline", "launch", "schedule", "delivery"))
+            and (
+                "flexible" in clause.lower()
+                or hedged
+                or re.search(r"\b(?:no\s+fixed|not\s+fixed|no\s+strict|open|tbd|to\s+be\s+decided)\b", clause, re.IGNORECASE)
+            )
+        ) or re.search(
+            r"\b(?:no\s+rush|no\s+hurry|not\s+urgent|whenever\s+(?:it(?:'s|\s+is)\s+)?ready|no\s+fixed\s+deadline)\b",
+            clause,
+            re.IGNORECASE,
         ):
-            m_flex = re.search(r"\bflexible\b", clause, re.IGNORECASE)
+            m_flex = re.search(
+                r"\b(?:no\s+rush|no\s+hurry|not\s+urgent|whenever\s+(?:it(?:'s|\s+is)\s+)?ready|no\s+fixed\s+deadline|flexible)\b",
+                clause,
+                re.IGNORECASE,
+            )
             candidates.append(
                 {
                     "topic": "deadline",

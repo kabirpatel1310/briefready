@@ -15,6 +15,7 @@ from app.rules import (
     find_negation_match_spans,
     find_negation_matches,
     is_non_rejecting_budget_phrase,
+    is_non_rejecting_deadline_phrase,
     is_only_vague_term,
     scan_vague_terms,
 )
@@ -291,6 +292,8 @@ def _negation_applies_to_span(
     # 'no budget constraints' describes budget rather than rejecting a feature.
     if topic == "budget" and is_non_rejecting_budget_phrase(clause):
         return False
+    if topic == "deadline" and is_non_rejecting_deadline_phrase(clause):
+        return False
 
     spans = find_negation_match_spans(clause)
     for m_s, m_e, match_text in spans:
@@ -508,6 +511,9 @@ def validate_claims(
             if topic == "budget" and final_label == "excluded" and is_non_rejecting_budget_phrase(clause):
                 final_label = "unclear"
                 reason = f"Budget limit described as open/unconstrained ({reason})"
+            if topic == "deadline" and final_label == "excluded" and is_non_rejecting_deadline_phrase(clause):
+                final_label = "unclear"
+                reason = f"Deadline described as flexible/open ({reason})"
             if final_label == "confirmed":
                 if _hedge_applies_to_span(clause, rel_s, rel_e):
                     final_label = "unclear"
