@@ -32,8 +32,10 @@ import {
   toggleSelectedPrompt,
 } from "../src/data/projectTemplates.js";
 import {
+  buildCombinedText,
   buildOpenTopicQuestions,
   canonicalQuestionSignature,
+  shouldApplyAnswersOnSkip,
 } from "../src/utils/clarifications.js";
 import {
   classifyInputIntentLocal,
@@ -828,4 +830,47 @@ test("task 2 (Q06): discovery checklist selection never alters request text and 
   assert.match(pickerSrc, /aria-pressed=\{isChecked\}/);
   assert.match(pickerSrc, /Selected · /);
   assert.doesNotMatch(pickerSrc, /handleInsertPrompt/);
+});
+
+test("Q03: answering clarification questions and clicking Skip remaining preserves answers instead of discarding them", () => {
+  const qs = [
+    { id: "q-budget", topic: "budget", priority: 1, text: "What is your budget?" },
+    { id: "q-goal", topic: "goal", priority: 2, text: "What is the goal?" },
+    { id: "q-hosting", topic: "hosting", priority: 3, text: "Where will this be hosted?" },
+    { id: "q-dod", topic: "definition_of_done", priority: 4, text: "Definition of done?" },
+  ];
+
+  // No real answers (empty or skip option) -> skip without extra network request
+  assert.equal(shouldApplyAnswersOnSkip(qs, {}), false);
+  assert.equal(shouldApplyAnswersOnSkip(qs, { "q-budget": ["Not decided"] }), false);
+
+  // Real answer on Budget -> must apply answers on skip
+  const answers = { "q-budget": ["Under ₹25,000"] };
+  assert.equal(shouldApplyAnswersOnSkip(qs, answers), true);
+  const combined = buildCombinedText(
+    "Build a 3-page bakery website with a contact form. No online payments. Launch on 15 January 2027.",
+    qs,
+    answers
+  );
+  assert.match(combined, /Clarification - budget: Under ₹25,000/);
+
+  // Multiple answers (Budget, Goal, Hosting, Definition of Done) all preserved in combined text
+  const multiCombined = buildCombinedText(
+    "Build a 3-page bakery website.",
+    qs,
+    {
+      "q-budget": ["Under ₹25,000"],
+      "q-goal": ["Show information or portfolio", "Collect enquiries or bookings"],
+      "q-hosting": ["Client hosts it"],
+      "q-dod": ["Working site live"],
+    }
+  );
+  assert.match(multiCombined, /Clarification - budget: Under ₹25,000/);
+  assert.match(multiCombined, /Clarification - goal: Show information or portfolio; Collect enquiries or bookings/);
+  assert.match(multiCombined, /Clarification - hosting: Client hosts it/);
+  assert.match(multiCombined, /Clarification - definition_of_done: Working site live/);
+
+  // Ensure App.jsx routes answered skips through handleUpdateAnalysis()
+  const appSrc = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  assert.match(appSrc, /if \(shouldApplyAnswersOnSkip\(initialQuestions, questionAnswers\)\)\s*\{\s*void handleUpdateAnalysis\(\);/);
 });
