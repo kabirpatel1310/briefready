@@ -118,7 +118,7 @@ export default function DocumentUploadControl({
   function formatWithSourceHeader(att) {
     const label = att.was_edited
       ? `[Document: ${att.filename} (edited preview)]`
-      : `[Document: ${att.filename}${att.page_count ? ` · ${att.page_count} page(s)` : ""}]`;
+      : `[Document: ${att.filename}]`;
     return `${label}\n${att.edited_text.trim()}`;
   }
 
