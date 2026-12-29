@@ -21,6 +21,13 @@ _WORD_NUMBERS: dict[str, int] = {
     "ten": 10,
     "eleven": 11,
     "twelve": 12,
+    "ek": 1,
+    "do": 2,
+    "teen": 3,
+    "chaar": 4,
+    "char": 4,
+    "paanch": 5,
+    "panch": 5,
 }
 
 _MONTHS: dict[str, int] = {
@@ -90,6 +97,26 @@ def parse_deadline_value(text: str) -> Optional[str]:
         year = m_mdy.group(3)
         return f"{year}-{month:02d}-{day:02d}" if year else f"{month:02d}-{day:02d}"
 
+    m_my = re.search(rf"\b({month_pat})\s+(\d{{4}})\b", text, re.IGNORECASE)
+    if m_my:
+        month = _MONTHS[m_my.group(1).lower()]
+        year = m_my.group(2)
+        return f"{year}-{month:02d}"
+
+    word_pat = "|".join(_WORD_NUMBERS.keys())
+    m_rel = re.search(
+        rf"\b(?:in|within)?\s*(\d+|{word_pat})\s+(days?|weeks?|months?|hafte|hafta|din|mahine|mahina)(?:\s+(?:mein|tak|me))?\b",
+        text,
+        re.IGNORECASE,
+    )
+    if m_rel:
+        raw_n = m_rel.group(1).lower()
+        num = _WORD_NUMBERS.get(raw_n) if raw_n in _WORD_NUMBERS else int(raw_n)
+        raw_unit = m_rel.group(2).lower().rstrip("s")
+        unit_map = {"hafte": "week", "hafta": "week", "din": "day", "mahine": "month", "mahina": "month"}
+        unit = unit_map.get(raw_unit, raw_unit)
+        return f"rel:{num}:{unit}"
+
     return None
 
 
@@ -108,15 +135,20 @@ def _detect_currency(text: str) -> Optional[str]:
 
 
 def parse_budget_value(text: str) -> Optional[str]:
-    """Normalize currency amount with currency tag (handles '₹20,000' vs '$20,000', '$500', '25k')."""
-    m = re.search(r"(\d[\d,]*(?:\.\d+)?)\s*(k)?", text, re.IGNORECASE)
+    """Normalize currency amount with currency tag (handles '₹20,000', '$20,000', '25k', '20 hazaar')."""
+    m = re.search(r"(\d[\d,]*(?:\.\d+)?)\s*(k|hazaar|hazar|lakh)?", text, re.IGNORECASE)
     if not m:
         return None
     raw_num = float(m.group(1).replace(",", ""))
-    if m.group(2):
+    suffix = (m.group(2) or "").lower()
+    if suffix in ("k", "hazaar", "hazar"):
         raw_num *= 1000
+    elif suffix == "lakh":
+        raw_num *= 100000
     amount = str(int(raw_num)) if raw_num.is_integer() else f"{raw_num:.2f}"
     currency = _detect_currency(text)
+    if not currency and suffix in ("hazaar", "hazar", "lakh"):
+        currency = "INR"
     return f"{currency}:{amount}" if currency else amount
 
 
@@ -236,6 +268,136 @@ def _extract_previous_state(
                 prev_missing.add(topic)  # type: ignore[arg-type]
 
     return prev_claims, prev_excluded, prev_missing
+
+
+_INTRA_CORRECTION_RE = re.compile(
+    r"\b(?:actually|instead|wait|changed\s+to|updated\s+to|revised\s+to|but\s+(?:the\s+)?client(?:\s+says)?|however|contradict)\b",
+    re.IGNORECASE,
+)
+_SUB_SCOPE_BUDGET_RE = re.compile(
+    r"\b(?:ads|marketing|ad|media|hosting|maintenance|monthly|annual|yearly)\s+budget\b",
+    re.IGNORECASE,
+)
+
+
+def detect_intra_request_conflicts(
+    claims: list[Claim],
+    excluded: list[Claim],
+    clean_text: str = "",
+) -> tuple[list[Claim], list[Change]]:
+    """Detect conflicting statements within the same initial prompt.
+
+    Never picks one value silently: conflicting scalar claims are downgraded to 'unclear'
+    and surfaced as 'contradiction' changes so the user must resolve them.
+    """
+    changes: list[Change] = []
+    conflicting_claim_ids: set[str] = set()
+    scalar_conflict_topics: frozenset[TopicType] = frozenset({"pages", "deadline", "budget", "hosting", "maintenance"})
+
+    def _is_instruction_guard(claim: Claim) -> bool:
+        return "instruction-only" in claim.reason.lower()
+
+    def _is_sub_scoped_budget(claim: Claim) -> bool:
+        if claim.topic != "budget":
+            return False
+        window_start = max(0, claim.start - 25)
+        snippet = clean_text[window_start : claim.end] if clean_text else f"{claim.quote} {claim.text}"
+        return bool(_SUB_SCOPE_BUDGET_RE.search(snippet))
+
+    def _has_correction_context(claim: Claim) -> bool:
+        if not clean_text:
+            return False
+        window_start = max(0, claim.start - 45)
+        return bool(_INTRA_CORRECTION_RE.search(clean_text[window_start : claim.end]))
+
+    confirmed_by_topic: dict[TopicType, list[Claim]] = {}
+    for c in claims:
+        if c.label == "confirmed" and not _is_instruction_guard(c) and not _is_sub_scoped_budget(c):
+            confirmed_by_topic.setdefault(c.topic, []).append(c)
+
+    # 1. Conflicting scalar values (e.g. "June 2027" vs "August 2027")
+    for topic in scalar_conflict_topics:
+        c_list = confirmed_by_topic.get(topic, [])
+        if len(c_list) < 2:
+            continue
+        first = c_list[0]
+        first_norm = normalize_topic_value(topic, first.quote, first.text)
+        distinct_other = next(
+            (c for c in c_list[1:] if normalize_topic_value(topic, c.quote, c.text) != first_norm),
+            None,
+        )
+        if distinct_other is not None and (topic == "deadline" or _has_correction_context(distinct_other)):
+            for item in c_list:
+                conflicting_claim_ids.add(item.id)
+            changes.append(
+                Change(
+                    topic=topic,
+                    type="contradiction",
+                    old=ChangeValue(value=first.quote or first.text, quote=first.quote),
+                    new=ChangeValue(
+                        value=distinct_other.quote or distinct_other.text,
+                        quote=distinct_other.quote,
+                    ),
+                    resolution=None,
+                )
+            )
+
+    # 2. Same topic/item both confirmed AND explicitly excluded in the same prompt
+    seen_excl_conflicts: set[tuple[str, str]] = set()
+    for excl in excluded:
+        c_list = confirmed_by_topic.get(excl.topic, [])
+        for conf in c_list:
+            if excl.topic in _MULTI_ITEM_TOPICS and not items_match_semantically(excl.topic, conf.quote, excl.quote):
+                continue
+            sig = (excl.topic, normalize_topic_value(excl.topic, excl.quote, excl.text) if excl.topic in _MULTI_ITEM_TOPICS else "__scalar__")
+            if sig in seen_excl_conflicts:
+                continue
+            seen_excl_conflicts.add(sig)
+            conflicting_claim_ids.add(conf.id)
+            changes.append(
+                Change(
+                    topic=excl.topic,
+                    type="contradiction",
+                    old=ChangeValue(value=conf.quote or conf.text, quote=conf.quote),
+                    new=ChangeValue(value=excl.quote or excl.text, quote=excl.quote),
+                    resolution=None,
+                )
+            )
+
+    # 3. Mandatory update overriding earlier optional mention (e.g. X11: "A blog is optional. A blog is now compulsory.")
+    for c in claims:
+        if c.label == "confirmed" and "Mandatory update overrides earlier optional mention:" in c.reason:
+            detail = c.reason.split("Mandatory update overrides earlier optional mention:", 1)[1].strip()
+            old_part, _, new_part = detail.partition("->")
+            changes.append(
+                Change(
+                    topic=c.topic,
+                    type="update",
+                    old=ChangeValue(value=f"{old_part.strip()} (optional)", quote=old_part.strip() or None),
+                    new=ChangeValue(value=new_part.strip() or c.quote, quote=c.quote),
+                    resolution=None,
+                )
+            )
+
+    if not conflicting_claim_ids:
+        return claims, changes
+
+    updated_claims: list[Claim] = []
+    for c in claims:
+        if c.id in conflicting_claim_ids and c.label == "confirmed":
+            updated_claims.append(
+                c.model_copy(
+                    update={
+                        "label": "unclear",
+                        "reason": f"Conflicting statements in request require confirmation ({c.reason})",
+                        "confidence": round(min(c.confidence, 0.7), 2),
+                    }
+                )
+            )
+        else:
+            updated_claims.append(c)
+
+    return updated_claims, changes
 
 
 def detect_changes(

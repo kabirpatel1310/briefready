@@ -1,7 +1,7 @@
 """Pydantic models matching Section 6 history & diff contract."""
 
 from typing import Any, Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 HistoryTriggerType = Literal["initial", "client_reply", "clarification", "manual_edit", "restore"]
 SnapshotStatusType = Literal["draft", "approved"]
@@ -38,6 +38,33 @@ class ResolutionItem(BaseModel):
     key: str = Field(..., min_length=1, max_length=128)
     choice: ResolutionChoiceType
     value: str = Field(default="", max_length=1000)
+    label: Optional[Literal["confirmed", "unclear", "missing", "excluded"]] = None
+    text: Optional[str] = Field(default=None, max_length=1000)
+    quote: Optional[str] = Field(default=None, max_length=1000)
+    source_message: Optional[str] = Field(default=None, max_length=64)
+    start: Optional[int] = Field(default=None, ge=0)
+    end: Optional[int] = Field(default=None, ge=0)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_legacy_ui_resolution(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        out = dict(data)
+        if not out.get("key") and out.get("topic"):
+            out["key"] = str(out["topic"]).strip()
+        raw_choice = str(out.get("choice") or out.get("decision") or "").strip().lower()
+        if raw_choice in ("keep old", "keep_old", "keep_earlier", "keep earlier"):
+            out["choice"] = "keep_old"
+        elif raw_choice in ("use new", "use_new", "use_newer", "use newer"):
+            out["choice"] = "use_new"
+        elif raw_choice in ("edit", "custom", "edited"):
+            out["choice"] = "custom"
+        elif not raw_choice and out.get("quote"):
+            out["choice"] = "use_new"
+        if not out.get("value") and out.get("quote") is not None:
+            out["value"] = str(out["quote"])
+        return out
 
 
 class Snapshot(BaseModel):
@@ -120,6 +147,7 @@ class HistoryDiffResponse(BaseModel):
     entries: list[DiffEntry] = Field(default_factory=list)
     brief_changes: list[BriefChange] = Field(default_factory=list)
     blocking: list[str] = Field(default_factory=list)
+    readiness: Optional[dict[str, Any]] = None
 
 
 class HistoryApplyRequest(BaseModel):
@@ -127,9 +155,12 @@ class HistoryApplyRequest(BaseModel):
 
     after: Snapshot
     resolutions: list[ResolutionItem] = Field(default_factory=list)
+    before: Optional[Snapshot] = None
 
 
 class HistoryApplyResponse(BaseModel):
     """Response body for POST /history/apply."""
 
     snapshot: Snapshot
+    readiness: Optional[dict[str, Any]] = None
+    decision_receipts: list[dict[str, Any]] = Field(default_factory=list)

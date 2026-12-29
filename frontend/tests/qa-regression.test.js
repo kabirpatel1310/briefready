@@ -7,8 +7,51 @@ import { validAnalysis } from "../src/utils/analysisValidation.js";
 import { diffSnapshots, resolveBrief } from "../src/history/diff.js";
 import { listSnapshots, saveSnapshot, createProject, clearSnapshots } from "../src/history/store.js";
 import { buildSnapshot } from "../src/history/buildSnapshot.js";
+import {
+  buildLedgerEntries,
+  clearLedgerEvents,
+  listLedgerEvents,
+  makeRequirementId,
+  recordLedgerEvent,
+} from "../src/history/ledger.js";
 import { buildFilteredPayload } from "../src/shares/store.js";
-import { buildVersionedHtml, buildVersionedJson, buildVersionedMarkdown } from "../src/utils/exportFormats.js";
+import {
+  buildVersionedHtml,
+  buildVersionedJson,
+  buildVersionedMarkdown,
+  safeExportFilename,
+  sanitizeExportSnapshot,
+} from "../src/utils/exportFormats.js";
+import {
+  PROJECT_TEMPLATES,
+  buildTemplatePromptSnippet,
+  filterTemplateGroupsByCoverage,
+  getProjectTemplate,
+  inferTemplatePromptTopic,
+} from "../src/data/projectTemplates.js";
+import {
+  buildOpenTopicQuestions,
+  canonicalQuestionSignature,
+} from "../src/utils/clarifications.js";
+import {
+  classifyInputIntentLocal,
+  isRejectedIntentResponse,
+} from "../src/utils/inputIntent.js";
+import {
+  approvalReason,
+  hasOpposingEvidence,
+  proposalIsStale,
+  restoreAnalysis,
+} from "../src/utils/workspaceSafety.js";
+import { inspectGraphIntegrity } from "../src/utils/graphChecks.js";
+import {
+  addResponsibility,
+  deleteResponsibility,
+  listResponsibilities,
+  updateResponsibilityStatus,
+} from "../src/history/responsibilities.js";
+import { listProposals, saveProposals } from "../src/history/proposals.js";
+import { deleteShareMetaForProject } from "../src/api.js";
 import { readFileSync } from "node:fs";
 const source = "Site for our bakery. Budget ₹20,000. No online payments.";
 const analysis = {
@@ -276,4 +319,494 @@ test("approving unchanged draft updates in place; editing after approval creates
   assert.equal(all[1].status, "draft");
   assert.equal(all[1].brief.fields[0].value, "₹35,000");
   clearSnapshots(project.project_id);
+});
+
+test("diffSnapshots treats 3-page and 3 pages as equivalent and flags reversed exclusions as conflict",()=>{
+  const v1 = {
+    version_id: "v1", number: 1, status: "draft",
+    messages: [{ id: "m1", role: "client", text: "3-page site. No payments." }],
+    brief: {
+      fields: [{ name: "Pages", value: "3-page", status: "confirmed", quote: "3-page" }],
+      checklist: [],
+      exclusions: [{ topic: "payments", text: "No payments", quote: "No payments" }],
+    },
+  };
+  const v2 = {
+    version_id: "v2", number: 2, status: "draft",
+    messages: [{ id: "m1", role: "client", text: "3 pages site. Add payments." }],
+    brief: {
+      fields: [
+        { name: "Pages", value: "3 pages", status: "confirmed", quote: "3 pages" },
+        { name: "Payments", value: "Stripe", status: "confirmed", quote: "payments" },
+      ],
+      checklist: [],
+      exclusions: [],
+    },
+  };
+  const d = diffSnapshots(v1, v2);
+  assert.equal(d.rows.some((r) => r.field === "Pages"), false);
+  const payRow = d.rows.find((r) => r.field === "Payments");
+  assert.equal(payRow.change, "conflict");
+  assert.equal(payRow.note, "previously excluded");
+});
+
+test("Decision Ledger records deduplicated, project-isolated events and links blockers/evidence",()=>{
+  const data = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => (data.has(k) ? data.get(k) : null),
+      setItem: (k, v) => data.set(k, String(v)),
+      removeItem: (k) => data.delete(k),
+    },
+  };
+  assert.deepEqual(listLedgerEvents("legacy-proj"), []);
+  const r1 = recordLedgerEvent("proj-a", {
+    type: "version_approved",
+    summary: "Approved v1",
+    topic: "budget",
+    version_number: 1,
+    dedupe_key: "approve:v1",
+  });
+  assert.equal(r1.ok, true);
+  const rDup = recordLedgerEvent("proj-a", {
+    type: "version_approved",
+    summary: "Approved v1",
+    dedupe_key: "approve:v1",
+  });
+  assert.equal(rDup.duplicate, true);
+  assert.equal(listLedgerEvents("proj-a").length, 1);
+  assert.equal(listLedgerEvents("proj-b").length, 0);
+
+  const idA = makeRequirementId("budget", "₹20,000");
+  assert.equal(idA, makeRequirementId("Budget", "₹20,000"));
+
+  const entries = buildLedgerEntries({
+    analysis: {
+      claims: [{ topic: "budget", label: "confirmed", quote: "₹20,000", start: 10, end: 17 }],
+      excluded: [],
+    },
+    brief: {
+      fields: [{ name: "Budget", value: "₹20,000", status: "confirmed", quote: "₹20,000", edited: false }],
+    },
+    questions: [{ topic: "budget", text: "Is GST included?" }],
+    versions: [{ number: 1, status: "approved" }],
+    events: listLedgerEvents("proj-a"),
+    readiness: { blockers: [{ id: "b1", linked_topic: "budget", title: "Confirm GST", next_action: "Ask client" }] },
+  });
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].requirement_id, idA);
+  assert.equal(entries[0].questions.length, 1);
+  assert.equal(entries[0].blockers.length, 1);
+  assert.equal(entries[0].events.length, 1);
+  clearLedgerEvents("proj-a");
+});
+
+test("inspectGraphIntegrity detects cycles, dangling edges, and duplicates without mutating inputs",()=>{
+  const nodes = [{ id: "a" }, { id: "b" }];
+  const edges = [
+    { from: "a", to: "b", relation: "blocks" },
+    { from: "b", to: "a", relation: "blocks" },
+    { from: "a", to: "b", relation: "blocks" },
+    { from: "a", to: "missing", relation: "requires" },
+  ];
+  const res = inspectGraphIntegrity(nodes, edges);
+  assert.equal(res.hasCycle, true);
+  assert.deepEqual(res.cycleNodes.sort(), ["a", "b"]);
+  assert.equal(res.duplicateEdges, 1);
+  assert.equal(res.danglingEdges.length, 1);
+});
+
+test("responsibilities and proposals stay isolated per project",()=>{
+  const data = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => (data.has(k) ? data.get(k) : null),
+      setItem: (k, v) => data.set(k, String(v)),
+      removeItem: (k) => data.delete(k),
+    },
+  };
+  const added = addResponsibility("p1", { description: "Provide logo", assigned_to: "client", due_date: "2027-01-10" });
+  assert.equal(added.ok, true);
+  assert.equal(listResponsibilities("p1").length, 1);
+  assert.equal(listResponsibilities("p2").length, 0);
+  const updated = updateResponsibilityStatus("p1", added.item.responsibility_id, "completed");
+  assert.equal(updated.ok, true);
+  assert.equal(listResponsibilities("p1")[0].status, "completed");
+  deleteResponsibility("p1", added.item.responsibility_id);
+  assert.equal(listResponsibilities("p1").length, 0);
+
+  assert.equal(saveProposals("p1", [{ proposal_id: "prop-1", status: "proposed" }]), true);
+  assert.equal(listProposals("p1").length, 1);
+  assert.equal(listProposals("p2").length, 0);
+});
+
+test("deleteShareMetaForProject removes only deleted project tokens and preserves others",()=>{
+  const data = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => (data.has(k) ? data.get(k) : null),
+      setItem: (k, v) => data.set(k, String(v)),
+      removeItem: (k) => data.delete(k),
+    },
+  };
+  data.set(
+    "briefready.shareMeta.v1",
+    JSON.stringify([
+      { share_id: "s1", project_id: "p1", manage_token: "tok-1" },
+      { share_id: "s2", project_id: "p2", manage_token: "tok-2" },
+    ])
+  );
+  deleteShareMetaForProject("p1");
+  const remaining = JSON.parse(data.get("briefready.shareMeta.v1"));
+  assert.equal(remaining.length, 1);
+  assert.equal(remaining[0].share_id, "s2");
+});
+
+test("phase 7: all 7 project-type templates exist and insert optional prompts only", () => {
+  const expectedIds = [
+    "website",
+    "ecommerce",
+    "mobile_app",
+    "saas",
+    "ai_app",
+    "automation",
+    "general",
+  ];
+  assert.equal(PROJECT_TEMPLATES.length, 7);
+  for (const id of expectedIds) {
+    const tpl = getProjectTemplate(id);
+    assert.ok(tpl, `missing template ${id}`);
+    assert.ok(tpl.groups.length >= 1, `template ${id} must have prompt groups`);
+    for (const g of tpl.groups) {
+      assert.ok(g.prompts.length >= 1);
+      for (const p of g.prompts) {
+        const snippet = buildTemplatePromptSnippet(tpl, p);
+        assert.match(snippet, /\[Question to confirm/);
+      }
+    }
+  }
+});
+
+test("phase 7: exports respect client_ready vs internal visibility, responsibilities, escaping, and safe filenames", () => {
+  const snap = {
+    title: "Bakery <Site> & App",
+    fields: [
+      { name: "Deliverable", value: "3-page site", status: "confirmed", quote: "3-page site", edited: false },
+    ],
+    checklist: [{ item: "3-page site", status: "confirmed" }],
+    manual_checklist: [],
+    exclusions: [{ text: "No blog", quote: "internal quote about blog" }],
+    questions: [{ text: "Launch date?", why: "Internal risk rationale", priority: 1 }],
+    manage_token: "SHOULD_NEVER_EXPORT",
+  };
+  const responsibilities = [
+    { description: "Send logo files", assigned_to: "client", status: "pending" },
+  ];
+
+  const clientJson = JSON.parse(
+    buildVersionedJson(snap, {
+      versionNumber: 2,
+      approved: true,
+      visibility: "client_ready",
+      includeResponsibilities: true,
+      responsibilities,
+    })
+  );
+  assert.equal(clientJson.visibility, "client_ready");
+  assert.equal(clientJson.brief.exclusions[0].quote, null);
+  assert.equal(clientJson.brief.questions[0].why, "");
+  assert.equal(clientJson.brief.manage_token, undefined);
+  assert.equal(clientJson.responsibilities.length, 1);
+
+  const internalMd = buildVersionedMarkdown(snap, {
+    versionNumber: 2,
+    approved: false,
+    visibility: "internal",
+    includeResponsibilities: false,
+    responsibilities,
+  });
+  assert.match(internalMd, /Internal/);
+  assert.match(internalMd, /Internal risk rationale/);
+  assert.doesNotMatch(internalMd, /## Responsibilities/);
+  assert.doesNotMatch(internalMd, /SHOULD_NEVER_EXPORT/);
+
+  const html = buildVersionedHtml(snap, {
+    versionNumber: 2,
+    approved: false,
+    visibility: "client_ready",
+    includeResponsibilities: true,
+    responsibilities,
+  });
+  assert.match(html, /Bakery &lt;Site&gt; &amp; App/);
+  assert.match(html, /Client-ready/);
+  assert.match(html, /Send logo files/);
+  assert.doesNotMatch(html, /SHOULD_NEVER_EXPORT/);
+
+  assert.equal(
+    safeExportFilename("Bakery <Site> & App", 3, false, "md"),
+    "briefready-bakery-site-app-v3-DRAFT.md"
+  );
+  assert.equal(
+    safeExportFilename("Bakery Site", 3, true, "html"),
+    "briefready-bakery-site-v3.html"
+  );
+});
+
+test("phase 8: canonicalQuestionSignature deduplicates paraphrases and buildOpenTopicQuestions suppresses covered/excluded", () => {
+  assert.equal(
+    canonicalQuestionSignature({ topic: "blog", text: "Do you need a blog?" }),
+    canonicalQuestionSignature({ topic: "cms", text: "Should we include a CMS?" })
+  );
+  assert.equal(
+    canonicalQuestionSignature({ topic: "features", text: "Is a CMS or blog needed?" }),
+    "topic:blog_cms"
+  );
+
+  const res = buildOpenTopicQuestions({
+    missing: [
+      { topic: "budget", importance: "high" },
+      { topic: "deadline", importance: "high" },
+      { topic: "blog", importance: "low" },
+    ],
+    claims: [{ topic: "payments", label: "unclear", quote: "maybe payments" }],
+    questions: [
+      { id: "q1", topic: "blog", text: "Need a blog?", priority: 1 },
+      { id: "q2", topic: "cms", text: "Need a CMS?", priority: 2 },
+      { id: "q3", topic: "budget", text: "What is the budget?", priority: 3 },
+    ],
+    requirement_coverage: [
+      { topic: "blog", status: "excluded", suppress_question: true },
+      { topic: "budget", status: "covered", suppress_question: true },
+      { topic: "deadline", status: "partially_covered", suppress_question: false, targeted_question: "Which exact launch date?" },
+    ],
+  });
+  const topics = res.questions.map((q) => q.topic);
+  assert.ok(!topics.includes("blog"), "excluded blog must be suppressed");
+  assert.ok(!topics.includes("budget"), "covered budget must be suppressed");
+  assert.ok(topics.includes("deadline"), "partially_covered deadline must stay");
+  assert.equal(res.questions.find((q) => q.topic === "deadline").text, "Which exact launch date?");
+});
+
+test("phase 8: filterTemplateGroupsByCoverage hides covered/excluded/asked prompts and infers topics", () => {
+  assert.equal(inferTemplatePromptTopic("Is a CMS or blog needed, or are pages static?"), "blog");
+  assert.equal(inferTemplatePromptTopic("Are online payments included at launch?"), "online_payments");
+  assert.equal(inferTemplatePromptTopic("Which platforms are required at launch: Android, iOS, or both?"), "platforms");
+  const website = getProjectTemplate("website");
+  const filtered = filterTemplateGroupsByCoverage(
+    website,
+    { requirement_coverage: [{ topic: "blog", status: "excluded", suppress_question: true }] },
+    [{ topic: "deadline" }]
+  );
+  const allPrompts = filtered.flatMap((g) => g.prompts);
+  assert.ok(!allPrompts.some((p) => /CMS or blog/i.test(p)));
+  assert.ok(!allPrompts.some((p) => /launch date/i.test(p)));
+  assert.ok(allPrompts.length > 0);
+});
+
+test("phase 8: classifyInputIntentLocal rejects non-project inputs and accepts valid briefs", () => {
+  const math = classifyInputIntentLocal("3 + 3");
+  assert.equal(math.accepted, false);
+  assert.equal(math.computed_answer, "6");
+
+  assert.equal(classifyInputIntentLocal("Hello").accepted, false);
+  assert.equal(classifyInputIntentLocal("Tell me a joke").accepted, false);
+  assert.equal(classifyInputIntentLocal("Write me a poem about rain").accepted, false);
+  assert.equal(classifyInputIntentLocal("asdfghjkl").accepted, false);
+  assert.equal(classifyInputIntentLocal("😀🔥🎉").accepted, false);
+  assert.equal(classifyInputIntentLocal("3 + 3", { isFollowup: true }).accepted, false);
+  assert.equal(classifyInputIntentLocal("No blog", { isFollowup: true }).accepted, true);
+  assert.equal(classifyInputIntentLocal("Build a 3-page website for a bakery with login.").accepted, true);
+  assert.equal(isRejectedIntentResponse({ intent: { accepted: false } }), true);
+  assert.equal(isRejectedIntentResponse({ intent: { accepted: true } }), false);
+});
+
+test("phase 8: diffSnapshots treats blue/blue style and 3 weeks/in three weeks as equivalent (Q17)", () => {
+  const mk = (id, num, fields) => ({
+    version_id: id,
+    number: num,
+    status: "draft",
+    messages: [],
+    brief: { fields, checklist: [], exclusions: [] },
+  });
+  const d1 = diffSnapshots(
+    mk("v1", 1, [
+      { name: "Style", value: "blue", status: "confirmed", quote: "blue", edited: false },
+      { name: "Deadline", value: "3 weeks", status: "confirmed", quote: "3 weeks", edited: false },
+      { name: "Pages", value: "3-page", status: "confirmed", quote: "3-page", edited: false },
+      { name: "Budget", value: "₹20,000", status: "confirmed", quote: "₹20,000", edited: false },
+    ]),
+    mk("v2", 2, [
+      { name: "Style", value: "blue style", status: "confirmed", quote: "blue style", edited: false },
+      { name: "Deadline", value: "in three weeks", status: "confirmed", quote: "in three weeks", edited: false },
+      { name: "Pages", value: "3 pages", status: "confirmed", quote: "3 pages", edited: false },
+      { name: "Budget", value: "₹50,000", status: "confirmed", quote: "₹50,000", edited: false },
+    ])
+  );
+  assert.equal(d1.rows.length, 1, `expected only Budget conflict, got ${d1.rows.map((r) => r.field)}`);
+  assert.equal(d1.rows[0].field, "Budget");
+  assert.equal(d1.rows[0].change, "conflict");
+});
+
+test("phase 8: resolveBrief keep_earlier restores removed fields, checklist, and exclusions (Q18)", () => {
+  const earlier = {
+    brief: {
+      fields: [{ name: "Features", value: "Search bar", status: "confirmed", quote: "Search bar", edited: false }],
+      checklist: [{ item: "Search bar", topic: "features", status: "confirmed" }],
+      exclusions: [{ topic: "payments", text: "No online payments", quote: "No online payments" }],
+    },
+  };
+  const later = {
+    brief: {
+      fields: [{ name: "Payments", value: "Stripe", status: "confirmed", quote: "Stripe", edited: false }],
+      checklist: [{ item: "Stripe", topic: "payments", status: "confirmed" }],
+      exclusions: [],
+    },
+  };
+  const resolved = resolveBrief(earlier, later, {
+    Features: { choice: "keep_earlier" },
+    Payments: { choice: "keep_earlier" },
+  });
+  assert.ok(resolved.fields.some((f) => f.name === "Features" && f.value === "Search bar"));
+  assert.ok(resolved.checklist.some((c) => c.item === "Search bar"));
+  assert.ok(resolved.exclusions.some((e) => /No online payments/i.test(e.text)));
+  assert.ok(!resolved.fields.some((f) => f.name === "Payments"));
+});
+
+test("phase 8: sanitizeExportSnapshot drops confirmed/excluded scalar questions and deduplicates", () => {
+  const out = sanitizeExportSnapshot(
+    {
+      title: "Demo",
+      fields: [{ name: "Budget", value: "₹30,000", status: "confirmed", quote: "₹30,000", edited: false }],
+      checklist: [],
+      manual_checklist: [],
+      exclusions: [{ topic: "blog", text: "No blog", quote: "No blog" }],
+      questions: [
+        { topic: "budget", text: "What is your budget?", priority: 1 },
+        { topic: "blog", text: "Include a blog?", priority: 2 },
+        { topic: "deadline", resolves: "deadline", text: "When to launch?", priority: 3 },
+        { topic: "deadline", resolves: "deadline", text: "Target launch date?", priority: 4 },
+      ],
+    },
+    "client_ready"
+  );
+  assert.equal(out.questions.length, 1);
+  assert.equal(out.questions[0].topic, "deadline");
+});
+
+test("harsh merge: narrow style normalization keeps 'with red accent' distinct from 'red accent'", () => {
+  const make = (name, value) => ({
+    version_id: value,
+    number: 1,
+    status: "draft",
+    brief: { fields: [{ name, value, status: "confirmed" }], exclusions: [], checklist: [] },
+    messages: [],
+  });
+  assert.equal(diffSnapshots(make("Style", "blue"), make("Style", "blue style")).rows.length, 0);
+  assert.equal(diffSnapshots(make("Style", "minimal"), make("Style", "minimal theme")).rows.length, 0);
+  assert.equal(
+    diffSnapshots(make("Style", "blue with red accent"), make("Style", "blue red accent")).summary.conflicts,
+    1,
+    "narrow style rule must not strip meaningful words like 'with'"
+  );
+  assert.equal(diffSnapshots(make("Deadline", "3 weeks"), make("Deadline", "in three weeks")).rows.length, 0);
+  assert.equal(diffSnapshots(make("Deadline", "3 weeks"), make("Deadline", "4 weeks")).summary.conflicts, 1);
+});
+
+test("harsh merge: proposalIsStale matches both version id and content revision", () => {
+  const p = { base_version_id: "v1", base_revision: "old" };
+  assert.equal(proposalIsStale(p, "v1", "old"), false);
+  assert.equal(proposalIsStale(p, "v1", "new"), true);
+  assert.equal(proposalIsStale(p, "v2", "old"), true);
+  assert.equal(proposalIsStale({}, null, ""), true);
+});
+
+test("harsh merge: workspaceSafety detects opposing evidence, blocks approval, and restores legacy safely", () => {
+  const opposing = {
+    claims: [{ topic: "payments", label: "confirmed", quote: "online payments" }],
+    excluded: [{ topic: "payments", quote: "No online payments" }],
+  };
+  assert.equal(hasOpposingEvidence(opposing), true);
+  assert.match(approvalReason({ analysis: opposing, changes: [], readiness: { can_approve: true } }), /overlaps/i);
+  assert.match(approvalReason({ analysis: {}, changes: [], readiness: null, historyError: "disk full" }), /history/i);
+  assert.match(approvalReason({ analysis: { legacyReviewRequired: true }, changes: [], readiness: { can_approve: true } }), /older snapshot/i);
+  const restored = restoreAnalysis({
+    requirements: [{ topic: "payments", label: "excluded", quote: "No online payments" }],
+    brief: { fields: [] },
+    questions: [],
+  });
+  assert.equal(restored.legacyReviewRequired, true);
+  assert.equal(restored.excluded.length, 1);
+  assert.equal(restored.claims.length, 0);
+});
+
+test("harsh merge: keep_earlier restores removed field, checklist item, and earlier exclusion", () => {
+  const f = { name: "Features", value: "Contact form", status: "confirmed" };
+  const early = {
+    brief: {
+      fields: [f],
+      checklist: [{ topic: "features", item: "Contact form", status: "confirmed" }],
+      exclusions: [{ topic: "payments", text: "Online payments excluded" }],
+    },
+  };
+  const late = {
+    brief: {
+      fields: [{ name: "Payments", value: "Online payments", status: "confirmed" }],
+      checklist: [],
+      exclusions: [],
+    },
+  };
+  const fixed = resolveBrief(early, late, {
+    Features: { choice: "keep_earlier" },
+    Payments: { choice: "keep_earlier" },
+  });
+  assert.equal(fixed.fields[0].name, "Features");
+  assert.equal(fixed.checklist.length, 1);
+  assert.equal(fixed.exclusions.length, 1);
+});
+
+import { toBackendHistorySnapshot } from "../src/api.js";
+
+test("r3-final-01 & r3-final-02: timeline surfaces unresolved conflict, use_newer updates brief, and snapshot resolutions normalize", () => {
+  const earlier = {
+    version_id: "v1",
+    number: 1,
+    status: "approved",
+    messages: [{ id: "m1", text: "Build a 3-page website. Deadline 15 January 2027." }],
+    brief: { fields: [{ name: "Deadline", value: "15 January 2027", status: "confirmed", quote: "15 January 2027" }], checklist: [], exclusions: [] },
+  };
+  const later = {
+    version_id: "v2",
+    number: 2,
+    status: "draft",
+    messages: [{ id: "m1", text: "Build a 3-page website. Deadline 15 January 2027.\n\nUpdate: deadline 1 February 2027" }],
+    changes: [
+      {
+        topic: "deadline",
+        type: "contradiction",
+        old: { value: "15 January 2027", quote: "15 January 2027" },
+        new: { value: "1 February 2027", quote: "1 February 2027" },
+        resolution: null,
+      },
+    ],
+    resolutions: [{ topic: "deadline", quote: "1 February 2027", choice: "Use new" }],
+    brief: { fields: [{ name: "Deadline", value: "To be confirmed", status: "unclear", quote: null }], checklist: [], exclusions: [] },
+  };
+
+  const diff = diffSnapshots(earlier, later);
+  assert.equal(diff.summary.conflicts, 1);
+  assert.equal(diff.summary.removed, 0);
+  const deadlineRow = diff.rows.find((r) => r.field === "Deadline");
+  assert.equal(deadlineRow.change, "conflict");
+  assert.equal(deadlineRow.after.value, "1 February 2027");
+
+  const resolvedBrief = resolveBrief(earlier, later, { Deadline: { choice: "use_newer" } });
+  const dField = resolvedBrief.fields.find((f) => f.name === "Deadline");
+  assert.equal(dField.status, "confirmed");
+  assert.equal(dField.value, "1 February 2027");
+
+  const backendSnap = toBackendHistorySnapshot(later);
+  assert.equal(backendSnap.resolutions.length, 1);
+  assert.equal(backendSnap.resolutions[0].key, "deadline");
+  assert.equal(backendSnap.resolutions[0].choice, "use_new");
+  assert.equal(backendSnap.resolutions[0].value, "1 February 2027");
 });

@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
   BarChart3,
   CheckCircle2,
+  FlaskConical,
   Lock,
   Play,
   ShieldCheck,
@@ -11,6 +12,9 @@ import {
   Wand2,
 } from "lucide-react";
 import AnimatedBlueBg from "./AnimatedBlueBg.jsx";
+import IntakeTranscriptPanel from "./IntakeTranscriptPanel.jsx";
+import TemplatePickerPanel from "./TemplatePickerPanel.jsx";
+const GuidedDemoModal = lazy(() => import("./GuidedDemoModal.jsx"));
 import { scrollToComposer, smoothScrollToElement } from "../utils/scroll";
 
 import { countCharacters, MAX_COMBINED_CHARS as MAX_CHARS } from "../utils/clarifications";
@@ -23,8 +27,13 @@ export default function InputPanel({
   onAnalyze,
   hasResult,
   noticeMessage = "",
+  analysis = null,
+  openQuestions = [],
+  intentFeedback = null,
+  onDismissIntentFeedback,
 }) {
   const [inlineError, setInlineError] = useState("");
+  const [demoOpen, setDemoOpen] = useState(false);
 
   const charCount = countCharacters(requestText);
   const overLimit = charCount > MAX_CHARS;
@@ -202,6 +211,15 @@ export default function InputPanel({
                   </span>
                   <span>See how it works</span>
                 </a>
+
+                <button
+                  type="button"
+                  onClick={() => setDemoOpen(true)}
+                  className="inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-full border border-white/40 bg-white/15 px-5 py-2 text-sm font-semibold text-white backdrop-blur-xs transition hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-white"
+                >
+                  <FlaskConical className="h-4 w-4" aria-hidden="true" />
+                  <span>Try guided demo</span>
+                </button>
               </motion.div>
             )}
           </div>
@@ -257,6 +275,66 @@ export default function InputPanel({
             <p className="mt-1.5 hidden text-[11px] font-medium text-[#6d727e] [@media(pointer:fine)]:block">
               Enter to analyse, Shift+Enter for a new line.
             </p>
+            <IntakeTranscriptPanel
+              onUseText={(text) => {
+                if (inlineError) setInlineError("");
+                onChangeText(text);
+              }}
+            />
+
+            <TemplatePickerPanel
+              analysis={analysis}
+              openQuestions={openQuestions}
+              onInsertText={(snippet, mode) => {
+                if (inlineError) setInlineError("");
+                if (mode === "replace" || !requestText.trim()) {
+                  onChangeText(snippet);
+                } else {
+                  onChangeText(`${requestText.trimEnd()}\n${snippet}`);
+                }
+              }}
+            />
+
+            {intentFeedback && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mt-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-left text-xs text-amber-950"
+              >
+                <p className="font-bold text-amber-950">
+                  {intentFeedback.computed_answer != null
+                    ? `Quick answer: ${intentFeedback.computed_answer}`
+                    : "Not a project requirement yet"}
+                </p>
+                <p className="mt-1 whitespace-pre-line leading-relaxed text-amber-900">
+                  {intentFeedback.assistant_message || intentFeedback.reason}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {intentFeedback.suggested_prompt && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeText(intentFeedback.suggested_prompt);
+                        onDismissIntentFeedback?.();
+                      }}
+                      className="cursor-pointer rounded-full bg-[#0876ed] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0663c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed]"
+                    >
+                      Try example
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDismissIntentFeedback?.();
+                      document.getElementById("client-request-input")?.focus();
+                    }}
+                    className="cursor-pointer rounded-full border border-amber-400 bg-white px-3.5 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed]"
+                  >
+                    Edit input
+                  </button>
+                </div>
+              </div>
+            )}
 
             {(inlineError || overLimit) && (
               <p role="alert" className="mt-2 text-xs font-semibold text-rose-600">
@@ -339,8 +417,8 @@ export default function InputPanel({
               <div className="flex items-start gap-2.5">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-white" aria-hidden="true" />
                 <div>
-                  <span className="font-bold text-white">Session-only frontend.</span>{" "}
-                  No login needed. Requests are sent to the analysis API.
+                  <span className="font-bold text-white">Local-first workspace.</span>{" "}
+                  Projects and history stay in your browser; sharing is server-backed and revocable.
                 </div>
               </div>
               <div className="flex items-start gap-2.5">
@@ -361,6 +439,11 @@ export default function InputPanel({
           )}
         </div>
       </div>
+      {demoOpen && (
+        <Suspense fallback={null}>
+          <GuidedDemoModal open={demoOpen} onClose={() => setDemoOpen(false)} />
+        </Suspense>
+      )}
     </section>
   );
 }

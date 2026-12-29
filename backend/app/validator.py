@@ -54,6 +54,35 @@ _INSTRUCTION_CLAIM_ACTION_RE = re.compile(
     re.IGNORECASE,
 )
 _MODIFIER_SCOPE_BREAK_RE = re.compile(r"\b(?:and|but|or)\b", re.IGNORECASE)
+_TEMPLATE_LINE_IN_TEXT_RE = re.compile(r"\[Question\s+to\s+confirm\b[^\]]*\]", re.IGNORECASE)
+_MANDATORY_UPDATE_CUE_RE = re.compile(
+    r"\b(?:(?:is|are)\s+(?:now\s+)?(?:compulsory|mandatory|required|confirmed|included)|"
+    r"(?:make|keep|treat|mark)\s+[^.!?\n]{1,60}?\s+(?:compulsory|mandatory|required|included|confirmed)|"
+    r"(?:now|actually|made)\s+(?:compulsory|mandatory|required|confirmed|included)|"
+    r"definitely\s+(?:need|include|want)|"
+    r"must\s+(?:be\s+)?(?:compulsory|mandatory|included|added|built|supported)|"
+    r"actually\s*,?\s+(?:make|add|include|need|want))\b",
+    re.IGNORECASE,
+)
+
+
+def _strip_optional_hedge_prefix(quote: str) -> str:
+    cleaned = re.sub(
+        r"^(?:optional|maybe|perhaps|possibly|ideally|if\s+possible)\s+",
+        "",
+        quote.strip(),
+        flags=re.IGNORECASE,
+    )
+    return cleaned.strip().lower()
+
+
+def _extract_sentence_for_offset(text: str, start: int, end: int) -> str:
+    sent_start = 0
+    for m in re.finditer(r"[.!?\n]+", text[:start]):
+        sent_start = m.end()
+    m_end = re.search(r"[.!?\n]+", text[end:])
+    sent_end = end + m_end.start() if m_end else len(text)
+    return text[sent_start:sent_end].strip()
 
 
 @dataclass
@@ -249,6 +278,12 @@ def _is_instruction_only_context(
     return bool(_INSTRUCTION_ONLY_DISCLAIMER_RE.search(next_clause))
 
 
+_POST_MODIFIER_NEG_RE = re.compile(
+    r"(?:nahi\s+chahiye|mat\s+daalna|zaroorat\s+nahi|nahi\s+lagana|nahi)$",
+    re.IGNORECASE,
+)
+
+
 def _negation_applies_to_span(
     clause: str, rel_start: int, rel_end: int, *, topic: Optional[str] = None
 ) -> bool:
@@ -263,6 +298,10 @@ def _negation_applies_to_span(
             return True
         if m_s <= rel_end and (m_s < rel_end or m_e >= rel_start):
             return True
+        # SOV / Hinglish post-negation immediately following the phrase in the same clause
+        if m_s >= rel_end and (m_s - rel_end) <= 18 and _POST_MODIFIER_NEG_RE.search(match_text.strip()):
+            if "," not in clause[rel_end:m_s] and ";" not in clause[rel_end:m_s]:
+                return True
     return False
 
 
@@ -305,14 +344,50 @@ def _extend_span_left_for_modifier(
             new_start = clause_start + closest_s
             if 0 <= new_start < start < end <= len(original_text):
                 return new_start, end, original_text[new_start:end]
+        # SOV / Hinglish trailing negation directly after phrase
+        post_spans = [
+            (m_s, m_e)
+            for m_s, m_e, txt in find_negation_match_spans(clause)
+            if m_s >= rel_e and (m_s - rel_e) <= 18 and _POST_MODIFIER_NEG_RE.search(txt.strip())
+        ]
+        if post_spans:
+            _, post_e = min(post_spans, key=lambda item: item[0])
+            new_end = clause_start + post_e
+            if 0 <= start < end < new_end <= len(original_text):
+                return start, new_end, original_text[start:new_end]
     return start, end, original_text[start:end]
 
 
+_HEDGE_POST_BREAK_RE = re.compile(
+    r"\b(?:with|plus|including|and|or|for)\b",
+    re.IGNORECASE,
+)
+
+
 def _hedge_applies_to_span(clause: str, rel_start: int, rel_end: int) -> bool:
-    """Return True if hedge wording applies to the quote in its clause."""
-    if find_hedge_matches(clause[max(0, rel_start) : min(len(clause), rel_end)]):
+    """Return True if hedge wording in clause grammatically scopes over [rel_start:rel_end].
+
+    Prevents trailing 'with an optional <feature>' from downgrading the primary deliverable.
+    """
+    r_s = max(0, rel_start)
+    r_e = min(len(clause), rel_end)
+    if find_hedge_matches(clause[r_s:r_e]):
         return True
-    return bool(find_hedge_matches(clause))
+    spans = find_hedge_match_spans(clause)
+    if not spans:
+        return False
+    for m_s, m_e, _txt in spans:
+        if m_s < r_s:
+            intervening = clause[m_e:r_s]
+            if not _MODIFIER_SCOPE_BREAK_RE.search(intervening):
+                return True
+        elif m_s >= r_e:
+            between = clause[r_e:m_s]
+            # E.g. 'Build a website with an optional blog' -> hedge belongs to 'blog', not 'website'
+            if _HEDGE_POST_BREAK_RE.search(between):
+                continue
+            return True
+    return False
 
 
 def _is_vague_only_phrase(quote: str) -> bool:
@@ -363,7 +438,17 @@ def validate_claims(
             label_raw = "unclear"
 
         quote_candidate = str(raw.get("quote", "")).strip()
-        span = find_quote_span(original_text, quote_candidate, norm_map=norm_map)
+        raw_start = raw.get("start")
+        raw_end = raw.get("end")
+        if (
+            isinstance(raw_start, int)
+            and isinstance(raw_end, int)
+            and 0 <= raw_start < raw_end <= len(original_text)
+            and original_text[raw_start:raw_end].strip().lower() == quote_candidate.lower()
+        ):
+            span = (raw_start, raw_end, original_text[raw_start:raw_end], False)
+        else:
+            span = find_quote_span(original_text, quote_candidate, norm_map=norm_map)
         if span is None:
             warnings.append(
                 f"Dropped ungrounded claim for topic '{topic}' (quote not found in request)."
@@ -371,6 +456,14 @@ def validate_claims(
             continue
 
         start, end, exact_quote, was_fuzzy = span
+        # Guard: unanswered template prompt lines must never become scope claims
+        line_start = original_text.rfind("\n", 0, start) + 1
+        line_end = original_text.find("\n", start)
+        if line_end == -1:
+            line_end = len(original_text)
+        if _TEMPLATE_LINE_IN_TEXT_RE.search(original_text[line_start:line_end]):
+            warnings.append(f"Skipped unanswered template question line for '{topic}'.")
+            continue
         claim_text = str(raw.get("text", "")).strip() or exact_quote
         reason = str(raw.get("reason", "")).strip() or "Extracted from request text"
         try:
@@ -467,14 +560,40 @@ def validate_claims(
                 and item["label"] != "excluded"
             )
             if (overlaps and not allow_deliverable_platform) or (
-                same_topic and existing["quote"].lower() == item["quote"].lower()
+                same_topic
+                and existing["quote"].lower() == item["quote"].lower()
+                and existing["label"] == item["label"]
             ):
                 conflict_idx = idx
                 break
+            # Handle later explicit mandatory instruction superseding an earlier optional/unclear mention
+            if (
+                same_topic
+                and _strip_optional_hedge_prefix(existing["quote"]) == _strip_optional_hedge_prefix(item["quote"])
+                and existing["label"] == "unclear"
+                and item["label"] == "confirmed"
+            ):
+                i_sentence = _extract_sentence_for_offset(original_text, item["start"], item["end"])
+                if _MANDATORY_UPDATE_CUE_RE.search(i_sentence):
+                    conflict_idx = idx
+                    break
 
         if conflict_idx is None:
             kept.append(item)
             continue
+
+        existing = kept[conflict_idx]
+        if (
+            existing["topic"] == item["topic"]
+            and _strip_optional_hedge_prefix(existing["quote"]) == _strip_optional_hedge_prefix(item["quote"])
+            and existing["label"] == "unclear"
+            and item["label"] == "confirmed"
+        ):
+            i_sentence = _extract_sentence_for_offset(original_text, item["start"], item["end"])
+            if _MANDATORY_UPDATE_CUE_RE.search(i_sentence):
+                item["reason"] = f"Mandatory update overrides earlier optional mention: {existing['quote']} -> {i_sentence}"
+                kept[conflict_idx] = item
+                continue
 
         existing = kept[conflict_idx]
         # Prefer excluded over unclear over confirmed on conflict; if equal, prefer shorter specific span

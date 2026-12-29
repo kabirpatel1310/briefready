@@ -241,7 +241,7 @@ export default function ShareDialog({
                 {createdShare.label && <p><strong>Label:</strong> {createdShare.label}</p>}
                 <p className="flex items-start gap-1.5 pt-1 text-amber-900">
                   <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>The shared content persists until expiry or until you revoke it in Share Manager. Stored locally in this browser until backend sharing is connected.</span>
+                  <span>The redacted brief is stored on the server until expiry or until you revoke it in Share Manager. Anyone with the bearer link can view it; reviewers are not identity-verified. Only your private management token is kept in this browser.</span>
                 </p>
               </div>
 

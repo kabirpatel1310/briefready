@@ -243,7 +243,6 @@ def _invoke_single_provider(
         except Exception as exc:  # noqa: BLE001
             last_error = exc
             status_code = getattr(exc, "status_code", None)
-            # Log only safe metadata (never prompt/request text or API keys) for Render diagnostics.
             _LOGGER.warning(
                 "LLM call failed provider=%s model=%s attempt=%d error=%s status=%s",
                 provider,
@@ -254,18 +253,91 @@ def _invoke_single_provider(
             )
             err_lower = str(exc).lower()
             if attempt == 0 and (
-                "response_format" in err_lower
+                isinstance(exc, json.JSONDecodeError)
+                or "response_format" in err_lower
                 or "json_validate_failed" in err_lower
                 or "failed to generate json" in err_lower
                 or status_code == 400
             ):
-                use_json_mode = False
+                if "response_format" in err_lower or "json" in err_lower or status_code == 400:
+                    use_json_mode = False
+                continue
+            break
 
+    assert last_error is not None
+    raise last_error
+
+
+def call_json_with_meta(
+    system_prompt: str,
+    user_prompt: str,
+    *,
+    max_tokens: int = 1100,
+    clients: Optional[dict[str, Any]] = None,
+    eval_token: Optional[str] = None,
+) -> tuple[dict[str, Any], Optional[str]]:
+    """Call configured providers in failover order with circuit breaker and total budget.
+
+    Returns (parsed_json, failover_provider_name_if_fallback_used).
+    """
+    specs = _configured_providers()
+    usable: list[tuple[str, Any, str]] = []
+    for prov, base_url, api_key, model in specs:
+        if clients is not None and prov in clients:
+            usable.append((prov, clients[prov], model or "mock-model"))
+            continue
+        if not base_url or not model or (prov != "ollama" and not api_key):
+            continue
+        usable.append((prov, _get_shared_client(base_url, api_key or "ollama"), model))
+
+    if not usable:
+        raise LLMUnavailable("No LLM provider configured.")
+
+    if clients is None:
+        _consume_daily_quota(eval_token=eval_token)
+
+    deadline = time.monotonic() + _TOTAL_BUDGET_SECONDS
+    last_error: Optional[Exception] = None
+
+    for idx, (prov, cli, mod) in enumerate(usable):
+        if _is_breaker_open(prov):
+            _LOGGER.warning("Skipping provider=%s (circuit breaker open).", prov)
+            continue
+        if time.monotonic() >= deadline:
+            break
+        try:
+            parsed = _invoke_single_provider(cli, prov, mod, system_prompt, user_prompt, max_tokens, deadline)
+            _record_success(prov)
+            fallback_used = prov if idx > 0 else None
+            return parsed, fallback_used
+        except Exception as exc:  # noqa: BLE001
+            last_error = exc
+            _record_failure(prov)
+
+    if last_error is None:
+        raise LLMUnavailable("All LLM providers are skipped or over budget.")
     status_code = getattr(last_error, "status_code", None)
     status_note = f", HTTP {status_code}" if status_code is not None else ""
-    raise LLMUnavailable(
-        f"LLM call failed after retry ({type(last_error).__name__}{status_note})."
-    )
+    raise LLMUnavailable(f"LLM call failed across providers ({type(last_error).__name__}{status_note}).")
+
+
+def call_json(
+    system_prompt: str,
+    user_prompt: str,
+    *,
+    max_tokens: int = 1100,
+    client: Optional[Any] = None,
+) -> dict[str, Any]:
+    """Backwards-compatible single-dict wrapper around call_json_with_meta."""
+    if client is not None:
+        specs = _configured_providers()
+        prov = specs[0][0] if specs else "mock"
+        mod = specs[0][3] if specs else "mock-model"
+        return _invoke_single_provider(
+            client, prov, mod, system_prompt, user_prompt, max_tokens, time.monotonic() + _TOTAL_BUDGET_SECONDS
+        )
+    parsed, _fallback = call_json_with_meta(system_prompt, user_prompt, max_tokens=max_tokens)
+    return parsed
 
 
 def verify_confirmed_claims(

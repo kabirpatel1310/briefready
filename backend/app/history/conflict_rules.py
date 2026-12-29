@@ -59,36 +59,42 @@ CROSS_TOPIC_CONFLICT_PAIRS: tuple[dict[str, object], ...] = (
 )
 
 
-def extract_removal_cues(messages: list[HistoryMessage]) -> list[tuple[str, str, str]]:
-    """Return list of (canonical_phrase, full_quote, message_id) from later client messages."""
-    found: list[tuple[str, str, str]] = []
+def extract_removal_cues(messages: list[HistoryMessage]) -> list[tuple[str, str, str, int, int]]:
+    """Return list of (canonical_phrase, exact_quote, message_id, start, end) from client messages."""
+    found: list[tuple[str, str, str, int, int]] = []
     for msg in messages:
         for pat in _REMOVAL_CUE_PATTERNS:
             for hit in pat.finditer(msg.text):
+                raw_slice = hit.group(0)
+                lead = len(raw_slice) - len(raw_slice.lstrip())
+                trail = len(raw_slice) - len(raw_slice.rstrip())
+                start = hit.start() + lead
+                end = hit.end() - trail
+                exact_quote = msg.text[start:end]
                 target_phrase = _canonical_item_phrase(hit.group(1))
-                if target_phrase:
-                    found.append((target_phrase, hit.group(0).strip(), msg.id))
+                if target_phrase and exact_quote:
+                    found.append((target_phrase, exact_quote, msg.id, start, end))
     return found
 
 
 def match_removal_cue(
     req: Requirement,
-    removal_cues: list[tuple[str, str, str]],
-) -> Optional[tuple[str, str]]:
-    """Return (removal_quote, message_id) if any removal cue targets req."""
+    removal_cues: list[tuple[str, str, str, int, int]],
+) -> Optional[tuple[str, str, int, int]]:
+    """Return (removal_quote, message_id, start, end) if any removal cue targets req."""
     target_text = _canonical_item_phrase(req.quote or req.value or req.text)
     if not target_text:
         return None
     req_tokens = set(target_text.split())
     # Treat e.g. 'contact page' and 'contact form' cleanly if first distinctive stem matches
     req_core = {tok for tok in req_tokens if tok not in {"page", "form", "section"}}
-    for cue_phrase, cue_quote, msg_id in removal_cues:
+    for cue_phrase, cue_quote, msg_id, start, end in removal_cues:
         cue_tokens = set(cue_phrase.split())
         if target_text == cue_phrase or cue_tokens.issubset(req_tokens) or req_tokens.issubset(cue_tokens):
-            return cue_quote, msg_id
+            return cue_quote, msg_id, start, end
         cue_core = {tok for tok in cue_tokens if tok not in {"page", "form", "section"}}
         if req_core and cue_core and req_core == cue_core:
-            return cue_quote, msg_id
+            return cue_quote, msg_id, start, end
     return None
 
 

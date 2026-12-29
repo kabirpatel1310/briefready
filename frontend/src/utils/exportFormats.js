@@ -13,44 +13,144 @@ function statusMeta(meta = {}) {
   const versionNumber = Number.isInteger(meta.versionNumber) ? meta.versionNumber : 1;
   const approved = Boolean(meta.approved);
   const status = approved ? "Approved" : "DRAFT";
-  return { versionNumber, approved, status };
+  const visibility = meta.visibility === "client_ready" ? "client_ready" : "internal";
+  const includeResponsibilities = Boolean(meta.includeResponsibilities);
+  const responsibilities = includeResponsibilities && Array.isArray(meta.responsibilities)
+    ? meta.responsibilities.filter((r) => r && r.description)
+    : [];
+  return { versionNumber, approved, status, visibility, responsibilities };
+}
+
+const normExportTopic = (v) => String(v ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+const SCALAR_TOPICS = new Set(["budget", "deadline", "pages", "hosting", "content", "style", "goal", "audience", "platforms", "online_payments", "payments", "accounts", "blog", "cms"]);
+
+export function sanitizeExportSnapshot(snapshot, visibility) {
+  const src = snapshot && typeof snapshot === "object" ? snapshot : {};
+  const isClient = visibility === "client_ready";
+  const fields = (src.fields || []).map((f) => ({
+    name: f.name,
+    value: f.value,
+    status: f.status,
+    edited: Boolean(f.edited),
+    quote: f.edited ? null : f.quote ?? null,
+  }));
+  const exclusions = (src.exclusions || []).map((e) => ({
+    text: e.text,
+    quote: isClient ? null : e.quote ?? null,
+  }));
+
+  // Drop scalar questions already resolved as confirmed/manual or excluded, and deduplicate by resolves/topic.
+  const resolvedTopics = new Set();
+  for (const f of fields) {
+    if (f.status === "confirmed" || f.status === "manual" || f.status === "excluded") {
+      resolvedTopics.add(normExportTopic(f.name));
+    }
+  }
+  for (const e of src.exclusions || []) {
+    if (e?.topic) resolvedTopics.add(normExportTopic(e.topic));
+    const txt = String(e?.text || "").toLowerCase();
+    if (/blog|cms/.test(txt)) {
+      resolvedTopics.add("blog");
+      resolvedTopics.add("cms");
+    }
+    if (/payment/.test(txt)) {
+      resolvedTopics.add("payments");
+      resolvedTopics.add("online_payments");
+    }
+    if (/login|auth|account/.test(txt)) resolvedTopics.add("accounts");
+  }
+  const seenQuestionKeys = new Set();
+  const questions = [];
+  for (const q of src.questions || []) {
+    const key = normExportTopic(q?.resolves || q?.topic || q?.text);
+    if (q?.topic && SCALAR_TOPICS.has(normExportTopic(q.topic)) && resolvedTopics.has(normExportTopic(q.topic))) {
+      continue;
+    }
+    if (q?.resolves && resolvedTopics.has(normExportTopic(q.resolves))) {
+      continue;
+    }
+    if (key && seenQuestionKeys.has(key)) continue;
+    if (key) seenQuestionKeys.add(key);
+    questions.push({
+      text: q.text,
+      why: isClient ? "" : q.why ?? "",
+      priority: questions.length + 1,
+      ...(q.topic ? { topic: q.topic } : {}),
+    });
+  }
+
+  return {
+    title: src.title || "Project brief",
+    fields,
+    checklist: (src.checklist || []).map((c) => ({ item: c.item, status: c.status })),
+    manual_checklist: (src.manual_checklist || []).map((c) => ({ item: c.item, status: c.status })),
+    exclusions,
+    questions,
+  };
+}
+
+export function safeExportFilename(title, versionNumber, approved, ext) {
+  const slug = String(title || "brief")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40) || "brief";
+  const suffix = approved ? `v${versionNumber}` : `v${versionNumber}-DRAFT`;
+  return `briefready-${slug}-${suffix}.${ext}`;
 }
 
 export function buildVersionedMarkdown(snapshot, meta = {}) {
-  const { versionNumber, approved, status } = statusMeta(meta);
+  const { versionNumber, approved, visibility, responsibilities } = statusMeta(meta);
+  const safeSnapshot = sanitizeExportSnapshot(snapshot, visibility);
+  const audienceLabel = visibility === "client_ready" ? "Client-ready" : "Internal";
   const header = [
     approved
-      ? `> **BriefReady · v${versionNumber} · Approved**`
-      : `> **DRAFT — v${versionNumber} — Not yet approved for build**`,
+      ? `> **BriefReady · v${versionNumber} · Approved · ${audienceLabel}**`
+      : `> **DRAFT — v${versionNumber} — Not yet approved for build · ${audienceLabel}**`,
     "",
   ];
-  return [...header, buildMarkdown(snapshot)].join("\n");
+  const parts = [...header, buildMarkdown(safeSnapshot)];
+  if (responsibilities.length) {
+    parts.push("", "## Responsibilities");
+    for (const r of responsibilities) {
+      parts.push(`- **[${r.assigned_to || "unassigned"} · ${r.status || "pending"}]** ${r.description}`);
+    }
+  }
+  return parts.join("\n");
 }
 
 export function buildVersionedJson(snapshot, meta = {}) {
-  const { versionNumber, approved, status } = statusMeta(meta);
-  return JSON.stringify(
-    {
-      generator: "BriefReady",
-      version_number: versionNumber,
-      status: approved ? "approved" : "draft",
-      draft_watermark: !approved,
-      exported_at: new Date().toISOString(),
-      brief: snapshot,
-    },
-    null,
-    2
-  );
+  const { versionNumber, approved, visibility, responsibilities } = statusMeta(meta);
+  const safeSnapshot = sanitizeExportSnapshot(snapshot, visibility);
+  const payload = {
+    generator: "BriefReady",
+    version_number: versionNumber,
+    status: approved ? "approved" : "draft",
+    visibility,
+    draft_watermark: !approved,
+    exported_at: new Date().toISOString(),
+    brief: safeSnapshot,
+  };
+  if (responsibilities.length) {
+    payload.responsibilities = responsibilities.map((r) => ({
+      description: r.description,
+      assigned_to: r.assigned_to || "unassigned",
+      status: r.status || "pending",
+    }));
+  }
+  return JSON.stringify(payload, null, 2);
 }
 
 export function buildVersionedHtml(snapshot, meta = {}) {
-  const { versionNumber, approved, status } = statusMeta(meta);
+  const { versionNumber, approved, status, visibility, responsibilities } = statusMeta(meta);
+  const safeSnapshot = sanitizeExportSnapshot(snapshot, visibility);
+  const audienceLabel = visibility === "client_ready" ? "Client-ready" : "Internal";
   const watermark = approved
     ? ""
     : `<div class="watermark" aria-hidden="true">DRAFT</div>`;
   const badgeClass = approved ? "badge-approved" : "badge-draft";
 
-  const fieldsHtml = (snapshot.fields || [])
+  const fieldsHtml = (safeSnapshot.fields || [])
     .map((f) => {
       const edited = Boolean(f.edited) || f.status === "manual";
       const label = edited ? "User-edited (not source-confirmed)" : f.status;
@@ -71,16 +171,16 @@ export function buildVersionedHtml(snapshot, meta = {}) {
   const listItems = (items, render) =>
     items.length ? `<ul>${items.map(render).join("")}</ul>` : `<p class="muted">None.</p>`;
 
-  const checklistHtml = listItems(snapshot.checklist || [], (c) => `<li>&#9744; ${escapeHtml(c.item)}</li>`);
-  const manualHtml = (snapshot.manual_checklist || []).length
-    ? `<h2>User-edited deliverables (not source-confirmed)</h2>${listItems(snapshot.manual_checklist, (c) => `<li>&#9744; ${escapeHtml(c.item)}</li>`)}`
+  const checklistHtml = listItems(safeSnapshot.checklist || [], (c) => `<li>&#9744; ${escapeHtml(c.item)}</li>`);
+  const manualHtml = (safeSnapshot.manual_checklist || []).length
+    ? `<h2>User-edited deliverables (not source-confirmed)</h2>${listItems(safeSnapshot.manual_checklist, (c) => `<li>&#9744; ${escapeHtml(c.item)}</li>`)}`
     : "";
   const exclusionsHtml = listItems(
-    snapshot.exclusions || [],
+    safeSnapshot.exclusions || [],
     (e) => `<li>${escapeHtml(e.text)}${e.quote ? ` (&ldquo;${escapeHtml(e.quote)}&rdquo;)` : ""}</li>`
   );
-  const questionsHtml = (snapshot.questions || []).length
-    ? `<ol>${snapshot.questions
+  const questionsHtml = (safeSnapshot.questions || []).length
+    ? `<ol>${safeSnapshot.questions
         .map(
           (q) =>
             `<li><strong>P${escapeHtml(q.priority)}.</strong> ${escapeHtml(q.text)}${
@@ -89,13 +189,20 @@ export function buildVersionedHtml(snapshot, meta = {}) {
         )
         .join("")}</ol>`
     : `<p class="muted">No open questions.</p>`;
+  const responsibilitiesHtml = responsibilities.length
+    ? `<h2>Responsibilities</h2>${listItems(
+        responsibilities,
+        (r) =>
+          `<li><strong>${escapeHtml(r.assigned_to || "unassigned")}</strong> (${escapeHtml(r.status || "pending")}): ${escapeHtml(r.description)}</li>`
+      )}`
+    : "";
 
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${escapeHtml(snapshot.title || "Project brief")} — v${versionNumber} (${escapeHtml(status)})</title>
+<title>${escapeHtml(safeSnapshot.title || "Project brief")} — v${versionNumber} (${escapeHtml(status)})</title>
 <style>
   body { font-family: system-ui, -apple-system, Segoe UI, sans-serif; color: #0f172a; background: #f8fafc; margin: 0; padding: 32px 16px; }
   main { position: relative; max-width: 820px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 32px; overflow: hidden; }
@@ -126,8 +233,9 @@ ${watermark}
     <div class="meta">
       <span class="${badgeClass}">${approved ? "&#10003; Approved" : "&#9888; DRAFT — Not approved"}</span>
       <span class="pill">v${versionNumber}</span>
+      <span class="pill">${escapeHtml(audienceLabel)}</span>
     </div>
-    <h1>${escapeHtml(snapshot.title || "Project brief")}</h1>
+    <h1>${escapeHtml(safeSnapshot.title || "Project brief")}</h1>
     <p class="muted">Exported from BriefReady &middot; ${escapeHtml(new Date().toLocaleString())}</p>
   </header>
   <h2>Brief Fields</h2>
@@ -139,6 +247,7 @@ ${watermark}
   ${exclusionsHtml}
   <h2>Ranked client questions</h2>
   ${questionsHtml}
+  ${responsibilitiesHtml}
   <footer>BriefReady — Every confirmed claim is backed by an exact client quote.</footer>
 </main>
 </body>

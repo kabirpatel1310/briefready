@@ -1,5 +1,5 @@
-import { isSkipOption } from "../data/questionOptions";
-import { getQuestionTextForTopic } from "../data/questionText";
+import { isSkipOption } from "../data/questionOptions.js";
+import { getQuestionTextForTopic } from "../data/questionText.js";
 
 export const countCharacters = (text) => Array.from(String(text ?? "")).length;
 
@@ -33,15 +33,91 @@ export function sortQuestionsByPriority(questions) {
   });
 }
 
+const SYNONYM_MAP = {
+  cms: "blog_cms",
+  blog: "blog_cms",
+  blogs: "blog_cms",
+  articles: "blog_cms",
+  payment: "online_payments",
+  payments: "online_payments",
+  checkout: "online_payments",
+  stripe: "online_payments",
+  razorpay: "online_payments",
+  upi: "online_payments",
+  auth: "accounts",
+  authentication: "accounts",
+  login: "accounts",
+  signin: "accounts",
+  signup: "accounts",
+  sso: "accounts",
+  ios: "platforms",
+  android: "platforms",
+  platform: "platforms",
+  timeline: "deadline",
+  launch: "deadline",
+  schedule: "deadline",
+  cost: "budget",
+  pricing: "budget",
+  price: "budget",
+};
+
+const STOP_WORDS = new Set([
+  "a", "an", "the", "is", "are", "was", "were", "do", "does", "did", "will",
+  "should", "would", "can", "could", "to", "for", "of", "in", "on", "at",
+  "with", "and", "or", "be", "this", "that", "it", "you", "your", "we",
+  "need", "needed", "required", "include", "included", "want", "please", "any",
+]);
+
+/**
+ * Produces a canonical signature to deduplicate paraphrased clarification questions
+ * across topic, target field, and normalised question wording.
+ */
+export function canonicalQuestionSignature(question) {
+  const rawTopic = normalizeTopicKey(question?.topic || question?.target_field || question?.field || "");
+  const mappedTopic = SYNONYM_MAP[rawTopic] || rawTopic;
+  const rawText = String(question?.text || question?.question || "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+    .trim();
+  const tokens = rawText
+    .split(/\s+/)
+    .filter((w) => w && !STOP_WORDS.has(w))
+    .map((w) => SYNONYM_MAP[w] || w);
+  const uniqueSorted = [...new Set(tokens)].sort().join(" ");
+  if (mappedTopic) {
+    // Also detect blog/cms phrasing inside general/features questions
+    if (tokens.includes("blog_cms") && (mappedTopic === "features" || mappedTopic === "content")) {
+      return "topic:blog_cms";
+    }
+    return `topic:${mappedTopic}`;
+  }
+  return `text:${uniqueSorted}`;
+}
+
 /**
  * Builds up to 10 prioritized questions covering every open topic:
  * missing (high -> medium -> low) followed by unclear claims.
- * Deduplicates by normalized topic key and reuses response question text/why when present.
+ * Respects analysis.requirement_coverage (drops covered/excluded/suppressed topics,
+ * keeps partially_covered and conflicting, prefers targeted_question) and deduplicates
+ * paraphrased questions via canonicalQuestionSignature.
  */
 export function buildOpenTopicQuestions(analysis) {
   const missingList = Array.isArray(analysis?.missing) ? analysis.missing : [];
   const claimsList = Array.isArray(analysis?.claims) ? analysis.claims : [];
   const responseQuestions = Array.isArray(analysis?.questions) ? analysis.questions : [];
+  const coverageList = Array.isArray(analysis?.requirement_coverage) ? analysis.requirement_coverage : [];
+
+  const coverageByTopic = new Map();
+  const suppressedTopics = new Set();
+  for (const cov of coverageList) {
+    const key = normalizeTopicKey(cov?.topic);
+    if (!key) continue;
+    coverageByTopic.set(key, cov);
+    const status = String(cov?.status || "").toLowerCase();
+    if (cov?.suppress_question === true || status === "covered" || status === "excluded") {
+      suppressedTopics.add(key);
+    }
+  }
 
   const responseQuestionByTopic = new Map();
   for (const q of responseQuestions) {
@@ -56,7 +132,7 @@ export function buildOpenTopicQuestions(analysis) {
 
   for (const m of missingList) {
     const topicKey = normalizeTopicKey(m?.topic);
-    if (!topicKey) continue;
+    if (!topicKey || suppressedTopics.has(topicKey)) continue;
     const imp = String(m?.importance || "").trim().toLowerCase();
     const rank = Object.prototype.hasOwnProperty.call(IMPORTANCE_RANK, imp)
       ? IMPORTANCE_RANK[imp]
@@ -72,9 +148,20 @@ export function buildOpenTopicQuestions(analysis) {
   for (const c of claimsList) {
     if (String(c?.label || "").toLowerCase() !== "unclear") continue;
     const topicKey = normalizeTopicKey(c?.topic);
-    if (!topicKey) continue;
+    if (!topicKey || suppressedTopics.has(topicKey)) continue;
     if (!seen.has(topicKey)) {
       seen.set(topicKey, { topicKey, rank: 4, order });
+      order += 1;
+    }
+  }
+
+  // Ensure partially_covered and conflicting coverage topics stay visible
+  for (const cov of coverageList) {
+    const topicKey = normalizeTopicKey(cov?.topic);
+    if (!topicKey || suppressedTopics.has(topicKey)) continue;
+    const status = String(cov?.status || "").toLowerCase();
+    if ((status === "partially_covered" || status === "conflicting") && !seen.has(topicKey)) {
+      seen.set(topicKey, { topicKey, rank: status === "conflicting" ? 0 : 2, order });
       order += 1;
     }
   }
@@ -88,32 +175,43 @@ export function buildOpenTopicQuestions(analysis) {
   const sortedResponseQuestions = sortQuestionsByPriority(responseQuestions);
   const chosenTopics = [];
   const chosenKeys = new Set();
+  const chosenSignatures = new Set();
+
+  function tryAddCandidate(topicKey, candidateQuestion) {
+    if (!topicKey || suppressedTopics.has(topicKey) || chosenKeys.has(topicKey)) return false;
+    const cov = coverageByTopic.get(topicKey);
+    const text = cov?.targeted_question || candidateQuestion?.text || getQuestionTextForTopic(topicKey);
+    const sig = canonicalQuestionSignature({ ...candidateQuestion, topic: topicKey, text });
+    if (chosenSignatures.has(sig)) return false;
+    chosenKeys.add(topicKey);
+    chosenSignatures.add(sig);
+    chosenTopics.push({ topicKey, targetedText: cov?.targeted_question || null });
+    return true;
+  }
 
   for (const q of sortedResponseQuestions) {
-    const topicKey = normalizeTopicKey(q?.topic);
-    if (!topicKey || chosenKeys.has(topicKey)) continue;
-    chosenKeys.add(topicKey);
-    chosenTopics.push({ topicKey });
     if (chosenTopics.length >= MAX_CLARIFICATION_QUESTIONS) break;
+    const topicKey = normalizeTopicKey(q?.topic);
+    tryAddCandidate(topicKey, q);
   }
 
   for (const entry of sortedTopics) {
     if (chosenTopics.length >= MAX_CLARIFICATION_QUESTIONS) break;
-    if (chosenKeys.has(entry.topicKey)) continue;
-    chosenKeys.add(entry.topicKey);
-    chosenTopics.push(entry);
+    tryAddCandidate(entry.topicKey, responseQuestionByTopic.get(entry.topicKey));
   }
 
   const questions = chosenTopics.map((entry, idx) => {
     const matched = responseQuestionByTopic.get(entry.topicKey);
+    const cov = coverageByTopic.get(entry.topicKey);
     return {
       id: matched?.id ? String(matched.id) : `open-${entry.topicKey}`,
       topic: entry.topicKey,
       priority: idx + 1,
-      text: matched?.text || getQuestionTextForTopic(entry.topicKey),
-      why: matched?.why || "",
+      text: entry.targetedText || matched?.text || getQuestionTextForTopic(entry.topicKey),
+      why: matched?.why || cov?.reason || "",
       blocks: matched?.blocks || [],
       scope_impact: matched?.scope_impact || "",
+      coverage_status: cov?.status || null,
     };
   });
 

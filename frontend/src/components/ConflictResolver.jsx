@@ -11,6 +11,7 @@ export default function ConflictResolver({ diff, approved, onApply, onApprove })
   const [picks, setPicks] = useState({});
   const [reviewed, setReviewed] = useState(false);
   const [message, setMessage] = useState("");
+  const [applying, setApplying] = useState(false);
   const conflicts = diff.rows.filter((r) => r.change === "conflict");
   const open = conflicts.filter(({ field }) => {
     const p = picks[field];
@@ -48,7 +49,7 @@ export default function ConflictResolver({ diff, approved, onApply, onApprove })
                     />
                     <span>
                       {label}
-                      {value === "keep_earlier" ? ` (“${before.value}”)` : value === "use_newer" ? ` (“${after.value}”)` : ""}
+                      {value === "keep_earlier" ? ` (“${before?.value ?? "not present"}”)` : value === "use_newer" ? ` (“${after?.value ?? "not present"}”)` : ""}
                     </span>
                   </label>
                 ))}
@@ -85,7 +86,7 @@ export default function ConflictResolver({ diff, approved, onApply, onApprove })
         </label>
 
         <p aria-live="polite" className="text-xs font-semibold text-[#434655]">
-          {open ? `${open} conflict${open === 1 ? "" : "s"} still to resolve.` : conflicts.length ? "All conflicts resolved." : "No conflicts between these versions."}
+          {open ? `${open} conflict${open === 1 ? "" : "s"} still to resolve.` : conflicts.length ? "Choices selected; not yet applied." : "No conflicts between these versions."}
         </p>
       </div>
 
@@ -93,8 +94,15 @@ export default function ConflictResolver({ diff, approved, onApply, onApprove })
         {onApply && conflicts.length > 0 && (
           <button
             type="button"
-            disabled={open > 0}
-            onClick={() => setMessage(onApply(picks))}
+            disabled={applying || open > 0 || !reviewed}
+            onClick={async () => {
+              setApplying(true);
+              try {
+                setMessage(await onApply(picks));
+              } finally {
+                setApplying(false);
+              }
+            }}
             className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-xs font-semibold text-[#191B23] transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed]"
           >
             <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
@@ -104,8 +112,15 @@ export default function ConflictResolver({ diff, approved, onApply, onApprove })
 
         <button
           type="button"
-          disabled={approved || open > 0 || !reviewed}
-          onClick={() => setMessage(onApprove(picks))}
+          disabled={applying || approved || open > 0 || !reviewed}
+          onClick={async () => {
+            setApplying(true);
+            try {
+              setMessage(await onApprove(picks));
+            } finally {
+              setApplying(false);
+            }
+          }}
           className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full bg-[#0A0A0A] px-5 text-xs font-semibold text-white transition hover:bg-[#191B23] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed]"
         >
           <ShieldCheck className="h-4 w-4" aria-hidden="true" />

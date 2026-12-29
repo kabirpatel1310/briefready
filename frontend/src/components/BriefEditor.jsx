@@ -52,6 +52,11 @@ export default function BriefEditor({
   versionNumber = 1,
   busy,
   approvalBlocked,
+  approvalReason = "",
+  conflictFields = [],
+  readinessBlockers = [],
+  readinessOverrideConfirmed = false,
+  onToggleReadinessOverride,
   snapshot,
   onToggleApprove,
   onUpdateField,
@@ -195,7 +200,7 @@ export default function BriefEditor({
                   id={inputId}
                   type="text"
                   value={field.value}
-                  disabled={busy || approvalBlocked}
+                  disabled={busy || conflictFields.length > 0}
                   maxLength={5000}
                   onChange={(e) => onUpdateField(idx, e.target.value)}
                   style={{
@@ -224,7 +229,41 @@ export default function BriefEditor({
         })}
       </div>
 
-      {approvalBlocked && <p role="status" className="mt-3 text-sm font-semibold text-amber-800">Resolve the conflicts in Evidence Review before approving or adding more scope.</p>}
+      {conflictFields.length > 0 && (
+        <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-900">
+          Resolve conflicts before approving: {conflictFields.join(", ")}.
+        </p>
+      )}
+      {!approved && conflictFields.length === 0 && readinessBlockers.length > 0 && (
+        <div role="status" className="mt-3 space-y-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-xs text-amber-950">
+          <p className="font-bold">
+            Approval paused by {readinessBlockers.length} readiness blocker{readinessBlockers.length === 1 ? "" : "s"}:
+          </p>
+          <ul className="list-disc space-y-0.5 pl-4">
+            {readinessBlockers.slice(0, 5).map((b, i) => (
+              <li key={b.id || i}>
+                <strong>{b.title}:</strong> {b.reason}
+              </li>
+            ))}
+          </ul>
+          {typeof onToggleReadinessOverride === "function" && (
+            <label className="inline-flex cursor-pointer items-center gap-2 pt-1 font-semibold">
+              <input
+                type="checkbox"
+                checked={readinessOverrideConfirmed}
+                onChange={(e) => onToggleReadinessOverride(e.target.checked)}
+                className="h-3.5 w-3.5 accent-amber-700"
+              />
+              I acknowledge these open blockers and want to override approval.
+            </label>
+          )}
+        </div>
+      )}
+      {approvalBlocked && conflictFields.length === 0 && readinessBlockers.length === 0 && (
+        <p role="status" className="mt-3 text-sm font-semibold text-amber-800">
+          Resolve the conflicts in Evidence Review before approving or adding more scope.
+        </p>
+      )}
       {copyError && <p role="alert" className="mt-3 text-sm text-red-700">{copyError}</p>}
 
       {/* Collapsible "Add more to this brief" panel — hidden by default, zero height when closed */}
@@ -254,7 +293,7 @@ export default function BriefEditor({
               type="button"
               aria-expanded={addMoreOpen}
               aria-controls={PANEL_ID}
-              disabled={busy || approvalBlocked}
+              disabled={busy || conflictFields.length > 0}
               onClick={() => setAddMoreOpen((prev) => !prev)}
               className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[#C3C6D7] bg-white px-4 py-2 text-xs font-semibold text-[#191B23] transition hover:border-[#2563EB]/50 hover:bg-[#F8FAFC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] md:min-h-[40px] md:w-auto"
             >
@@ -304,10 +343,15 @@ export default function BriefEditor({
           </div>
         </div>
 
+        {approvalReason && !approved && (
+          <p role="status" className="text-xs font-semibold text-amber-900">
+            {approvalReason}
+          </p>
+        )}
         {/* Right group: Approve brief */}
         <button
           type="button"
-          disabled={busy || approvalBlocked}
+          disabled={busy || approvalBlocked || Boolean(approvalReason)}
           onClick={onToggleApprove}
           style={
             approved

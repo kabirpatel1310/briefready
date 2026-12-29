@@ -1,8 +1,19 @@
 import { useState } from "react";
-import { Check, GitCompare, History, Lock, MessageSquare, Pencil, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, Download, GitCompare, History, Lock, MessageSquare, Pencil, Search, ShieldCheck, Trash2 } from "lucide-react";
 import VersionCompare from "./VersionCompare";
 import BriefOutput from "./BriefOutput";
 import { outputSnapshot } from "../utils/briefOutput.js";
+import { buildVersionedHtml, buildVersionedJson, buildVersionedMarkdown } from "../utils/exportFormats.js";
+
+function downloadText(content, filename, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 const TRIGGER_META = {
   analyze: { label: "Analysis", Icon: Search },
@@ -40,7 +51,7 @@ export default function VersionTimeline({ versions, error, onClear, onApprove, o
               </span>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-[#434655] sm:text-sm">
-              Pick any two versions to compare changes and resolve conflicts. History stays in this browser only until you create a share.
+              Pick any two versions to compare changes and resolve conflicts. Version history stays locally in this browser; only redacted snapshots you choose to share are sent to the server when you create a revocable share link.
             </p>
           </div>
 
@@ -128,13 +139,48 @@ export default function VersionTimeline({ versions, error, onClear, onApprove, o
                 <span className="text-xs font-bold uppercase tracking-wide text-[#0A0A0A]">
                   v{chosen[0].number} · {chosen[0].status === "approved" ? "Approved" : "Draft"} (read-only)
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setPicked([])}
-                  className="cursor-pointer text-xs font-semibold text-[#434655] underline hover:text-[#0A0A0A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed]"
-                >
-                  Close preview
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {chosen[0].brief && (() => {
+                    const snap = outputSnapshot(chosen[0].brief, chosen[0].questions ?? []);
+                    const meta = { versionNumber: chosen[0].number, approved: chosen[0].status === "approved" };
+                    const suffix = meta.approved ? `v${meta.versionNumber}` : `v${meta.versionNumber}-DRAFT`;
+                    return (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => downloadText(buildVersionedMarkdown(snap, meta), `briefready-${suffix}.md`, "text/markdown;charset=utf-8")}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#191B23] hover:bg-slate-50"
+                        >
+                          <Download className="h-3 w-3" aria-hidden="true" />
+                          .md
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => downloadText(buildVersionedHtml(snap, meta), `briefready-${suffix}.html`, "text/html;charset=utf-8")}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#191B23] hover:bg-slate-50"
+                        >
+                          <Download className="h-3 w-3" aria-hidden="true" />
+                          .html
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => downloadText(buildVersionedJson(snap, meta), `briefready-${suffix}.json`, "application/json;charset=utf-8")}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#191B23] hover:bg-slate-50"
+                        >
+                          <Download className="h-3 w-3" aria-hidden="true" />
+                          .json
+                        </button>
+                      </>
+                    );
+                  })()}
+                  <button
+                    type="button"
+                    onClick={() => setPicked([])}
+                    className="cursor-pointer text-xs font-semibold text-[#434655] underline hover:text-[#0A0A0A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0876ed]"
+                  >
+                    Close preview
+                  </button>
+                </div>
               </div>
               {chosen[0].brief ? (
                 <BriefOutput snapshot={outputSnapshot(chosen[0].brief, [])} includeFields />

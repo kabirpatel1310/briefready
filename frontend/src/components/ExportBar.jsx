@@ -12,7 +12,12 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { lookupShares } from "../api";
-import { buildVersionedHtml, buildVersionedJson, buildVersionedMarkdown } from "../utils/exportFormats.js";
+import {
+  buildVersionedHtml,
+  buildVersionedJson,
+  buildVersionedMarkdown,
+  safeExportFilename,
+} from "../utils/exportFormats.js";
 import { encodeSharePayload } from "../utils/sharePayload.js";
 import ShareDialog from "./ShareDialog";
 import ShareManager from "./ShareManager";
@@ -34,6 +39,11 @@ export default function ExportBar({
   versionNumber = 1,
   versions = [],
   originalText = "",
+  responsibilities = [],
+  visibility: controlledVisibility,
+  onVisibilityChange,
+  includeResponsibilities: controlledIncludeResp,
+  onIncludeResponsibilitiesChange,
 }) {
   const [copiedMd, setCopiedMd] = useState(false);
   const [legacyShareUrl, setLegacyShareUrl] = useState("");
@@ -42,8 +52,22 @@ export default function ExportBar({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [replacesShare, setReplacesShare] = useState(null);
   const [shares, setShares] = useState([]);
+  const [localVisibility, setLocalVisibility] = useState("client_ready");
+  const [localIncludeResp, setLocalIncludeResp] = useState(true);
 
-  const meta = { versionNumber, approved };
+  const visibility = controlledVisibility ?? localVisibility;
+  const setVisibility = onVisibilityChange ?? setLocalVisibility;
+  const includeResponsibilities = controlledIncludeResp ?? localIncludeResp;
+  const setIncludeResponsibilities = onIncludeResponsibilitiesChange ?? setLocalIncludeResp;
+
+  const hasResponsibilities = Array.isArray(responsibilities) && responsibilities.length > 0;
+  const meta = {
+    versionNumber,
+    approved,
+    visibility,
+    includeResponsibilities: hasResponsibilities && includeResponsibilities,
+    responsibilities,
+  };
   const markdown = buildVersionedMarkdown(snapshot, meta);
 
   // Clear any previously generated legacy share link whenever the brief/questions change or approval is reset
@@ -78,20 +102,29 @@ export default function ExportBar({
   }
 
   function handleDownloadMd() {
-    const suffix = approved ? `v${versionNumber}` : `v${versionNumber}-DRAFT`;
-    downloadFile(markdown, `briefready-brief-${suffix}.md`, "text/markdown;charset=utf-8");
+    downloadFile(
+      markdown,
+      safeExportFilename(snapshot?.title, versionNumber, approved, "md"),
+      "text/markdown;charset=utf-8"
+    );
   }
 
   function handleDownloadHtml() {
-    const suffix = approved ? `v${versionNumber}` : `v${versionNumber}-DRAFT`;
     const html = buildVersionedHtml(snapshot, meta);
-    downloadFile(html, `briefready-brief-${suffix}.html`, "text/html;charset=utf-8");
+    downloadFile(
+      html,
+      safeExportFilename(snapshot?.title, versionNumber, approved, "html"),
+      "text/html;charset=utf-8"
+    );
   }
 
   function handleDownloadJson() {
-    const suffix = approved ? `v${versionNumber}` : `v${versionNumber}-DRAFT`;
     const json = buildVersionedJson(snapshot, meta);
-    downloadFile(json, `briefready-brief-${suffix}.json`, "application/json;charset=utf-8");
+    downloadFile(
+      json,
+      safeExportFilename(snapshot?.title, versionNumber, approved, "json"),
+      "application/json;charset=utf-8"
+    );
   }
 
   async function handleGenerateLegacyLink() {
@@ -157,6 +190,47 @@ export default function ExportBar({
               ? "Every export is stamped with its version and Approved status. Create a revocable #/s/ link to control exactly what the client sees."
               : "Draft exports include a visible DRAFT watermark and version stamp. Approve the brief to unlock legacy URL sharing."}
           </p>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+            <div
+              className="inline-flex rounded-full border border-white/25 bg-white/10 p-0.5 backdrop-blur-xs"
+              role="group"
+              aria-label="Export audience mode"
+            >
+              <button
+                type="button"
+                aria-pressed={visibility === "client_ready"}
+                onClick={() => setVisibility("client_ready")}
+                className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                  visibility === "client_ready" ? "bg-white text-[#0F172A]" : "text-white/90 hover:text-white"
+                }`}
+              >
+                Client-ready
+              </button>
+              <button
+                type="button"
+                aria-pressed={visibility === "internal"}
+                onClick={() => setVisibility("internal")}
+                className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                  visibility === "internal" ? "bg-white text-[#0F172A]" : "text-white/90 hover:text-white"
+                }`}
+              >
+                Internal
+              </button>
+            </div>
+
+            {hasResponsibilities && (
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[11px] font-semibold text-white">
+                <input
+                  type="checkbox"
+                  checked={includeResponsibilities}
+                  onChange={(e) => setIncludeResponsibilities(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#0876ed]"
+                />
+                Include responsibilities ({responsibilities.length})
+              </label>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 lg:max-w-lg lg:justify-end">

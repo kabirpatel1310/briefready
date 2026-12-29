@@ -46,9 +46,11 @@ from app.clarifications import (
     remap_claims_to_clean_text,
     strip_clarification_lines_with_map,
 )
-from app.contradictions import detect_changes
+from app.contradictions import detect_changes, detect_intra_request_conflicts
+from app.coverage import compute_requirement_coverage
 from app.deps.graph import build_dependency_graph
 from app.deps.impact import build_critical_path, compute_change_impact, evaluate_risks
+from app.deps.sandbox import ImpactSandboxRequest, ImpactSandboxResponse, preview_impact_sandbox
 from app.fallback_extractor import extract_rules_claims
 from app.history.diff import apply_resolutions, diff_snapshots
 from app.history.models import (
@@ -57,6 +59,18 @@ from app.history.models import (
     HistoryDiffRequest,
     HistoryDiffResponse,
 )
+from app.history.packets import (
+    ChangePacketRequest,
+    ChangePacketResponse,
+    HistoryReceiptRequest,
+    HistoryReceiptResponse,
+    IntakeParseRequest,
+    IntakeParseResponse,
+    build_change_packet,
+    build_decision_receipts,
+    parse_chat_intake,
+)
+from app.intent import InputIntentResult, IntentValidateRequest, classify_input_intent
 from app.llm_client import (
     LLMUnavailable,
     call_json,
@@ -69,13 +83,17 @@ from app.missing import compute_completeness, detect_request_type, find_missing_
 from app.models import (
     AnalyzeRequest,
     AnalyzeResponse,
+    Brief,
     Change,
     Claim,
+    Completeness,
     ImpactRequest,
     ImpactResponse,
+    ReadinessRequest,
 )
 from app.prompts import SYSTEM_PROMPT, build_user_prompt
 from app.questions import build_questions
+from app.readiness import ReadinessSummary, compute_readiness
 from app.rules import scan_vague_terms
 from app.shares.store import (
     MAX_SHARE_PAYLOAD_BYTES,
@@ -205,10 +223,6 @@ async def add_security_headers(request: Request, call_next):
     if request.url.path.startswith("/shares"):
         response.headers.setdefault("X-Robots-Tag", "noindex")
     return response
-@app.on_event("startup")
-def _on_startup() -> None:
-    if _is_accounts_enabled():
-        init_auth_db()
 
 
 def _extract_bearer_token(authorization: Optional[str]) -> str:
@@ -364,6 +378,46 @@ def analyze(
         return JSONResponse(status_code=422, content={"error": "request_text must contain printable text."})
 
     clean_replies = [_strip_control_chars(r) for r in (payload.replies or []) if _strip_control_chars(r).strip()]
+    clar_claims, clar_excluded = parse_clarification_claims(clean_text)
+
+    # Pre-extraction deterministic input-intent gate (Feature 2).
+    # Non-project inputs (arithmetic, greetings, jokes/poems, unrelated essays, nonsense)
+    # return a friendly response without calling LLMs, caching, or fabricating a brief.
+    is_followup = bool(
+        clean_replies
+        or payload.previous is not None
+        or clar_claims
+        or clar_excluded
+    )
+    intent = classify_input_intent(clean_text, is_followup=is_followup)
+    if not intent.accepted:
+        msg = intent.assistant_message or "Please describe a project or client requirements."
+        return AnalyzeResponse(
+            mode="rules_only",
+            request_type="other",
+            completeness=Completeness(stated=0, total=0),
+            claims=[],
+            excluded=[],
+            missing=[],
+            vague_terms=[],
+            questions=[],
+            brief=Brief(
+                title="No project brief created",
+                fields=[],
+                checklist=[],
+                exclusions=[],
+                needs_clarification=[],
+            ),
+            changes=[],
+            warnings=[msg],
+            dependency_graph=None,
+            critical_path=[],
+            risks=[],
+            readiness=None,
+            intent=intent.model_dump(),
+            requirement_coverage=[],
+        )
+
     verify_flag = is_verify_enabled()
 
     cache_key = ResponseCache.make_key(clean_text, clean_replies, payload.previous, verify_flag)
@@ -384,7 +438,6 @@ def analyze(
             if inflight_shared is not None:
                 return inflight_shared
 
-        clar_claims, clar_excluded = parse_clarification_claims(clean_text)
         base_text, orig_indices = strip_clarification_lines_with_map(clean_text)
 
         if base_text.strip():
@@ -403,17 +456,13 @@ def analyze(
         claims, excluded, vague_terms, clar_changes = merge_clarifications(
             base_claims, base_excluded, clar_claims, clar_excluded, vague_terms
         )
+        claims, intra_changes = detect_intra_request_conflicts(claims, excluded, clean_text)
         request_type = detect_request_type(clean_text, claims)
         missing = find_missing_topics(request_type, claims, excluded)
         completeness = compute_completeness(request_type, claims)
         brief = build_brief(request_type, claims, excluded)
 
-        dependency_graph = build_dependency_graph(request_type, claims, excluded, missing)
-        questions = build_questions(claims, missing, graph=dependency_graph)
-        critical_path, _cp_meta = build_critical_path(dependency_graph, [q.topic for q in questions])
-        risks = evaluate_risks(request_type, claims, excluded, missing, dependency_graph)
-
-        changes: list[Change] = list(clar_changes)
+        changes: list[Change] = list(clar_changes) + list(intra_changes)
         if clean_replies:
             reply_combined = "\n".join(clean_replies)
             _r_mode, reply_claims, reply_excluded, reply_warnings = _extract_and_validate(
@@ -427,6 +476,25 @@ def analyze(
             if _r_mode == "rules_only" and mode != "rules_only":
                 warnings.extend(reply_warnings)
             changes.extend(detect_changes(baseline, reply_claims, reply_excluded))
+
+        coverage = compute_requirement_coverage(
+            request_type, claims, excluded, missing, changes
+        )
+        dependency_graph = build_dependency_graph(request_type, claims, excluded, missing)
+        questions = build_questions(
+            claims, missing, graph=dependency_graph, coverage=coverage, intent=intent
+        )
+        critical_path, _cp_meta = build_critical_path(dependency_graph, [q.topic for q in questions])
+        risks = evaluate_risks(request_type, claims, excluded, missing, dependency_graph)
+
+        readiness_summary = compute_readiness(
+            claims=claims,
+            excluded=excluded,
+            missing=missing,
+            questions=questions,
+            changes=changes,
+            requirement_coverage=coverage,
+        )
 
         response = AnalyzeResponse(
             mode=mode,
@@ -443,6 +511,9 @@ def analyze(
             dependency_graph=dependency_graph.model_dump(by_alias=True),
             critical_path=[cp.model_dump() for cp in critical_path],
             risks=[rk.model_dump() for rk in risks],
+            readiness=readiness_summary.model_dump(),
+            intent=intent.model_dump(),
+            requirement_coverage=[c.model_dump() for c in coverage],
         )
 
         response_cache.set_inflight_result(cache_key, response)
@@ -451,12 +522,45 @@ def analyze(
         return response
 
 
+@app.post("/intake/validate-intent", response_model=InputIntentResult)
+@limiter.limit("60/minute")
+def validate_intent(request: Request, payload: IntentValidateRequest) -> InputIntentResult:
+    """Statelessly classify input intent before requirement extraction (never retains input)."""
+    clean = _strip_control_chars(payload.request_text)
+    return classify_input_intent(clean, is_followup=payload.has_existing_project)
+
+
+@app.post("/readiness", response_model=ReadinessSummary)
+@limiter.limit("30/minute")
+def readiness_check(request: Request, payload: ReadinessRequest) -> ReadinessSummary:
+    """Derive canonical readiness checklist & blockers without invented numeric confidence scores."""
+    return compute_readiness(
+        claims=payload.claims,
+        excluded=payload.excluded,
+        missing=payload.missing,
+        questions=payload.questions,
+        changes=payload.changes,
+        snapshot_status=payload.snapshot_status,
+        blocking_keys=payload.blocking_keys,
+        requirements=payload.requirements,
+        requirement_coverage=payload.requirement_coverage,
+        allow_override=payload.allow_override,
+    )
+
+
 @app.post("/impact", response_model=ImpactResponse)
 @limiter.limit("20/minute")
 def impact_preview(request: Request, payload: ImpactRequest) -> ImpactResponse:
     """Compute downstream scope impact for a single changed requirement."""
     affects, summary = compute_change_impact(payload.requirements, payload.change)
     return ImpactResponse(affects=[a.model_dump() for a in affects], summary=summary)
+
+
+@app.post("/impact/sandbox", response_model=ImpactSandboxResponse)
+@limiter.limit("30/minute")
+def impact_sandbox(request: Request, payload: ImpactSandboxRequest) -> ImpactSandboxResponse:
+    """Hypothetical non-mutating dependency & blocker preview (never confirms or alters baseline)."""
+    return preview_impact_sandbox(payload)
 
 
 @app.post("/history/diff", response_model=HistoryDiffResponse)
@@ -476,7 +580,39 @@ async def history_apply(request: Request, payload: HistoryApplyRequest) -> Histo
     body = await request.body()
     if len(body) > MAX_SHARE_PAYLOAD_BYTES:
         return JSONResponse(status_code=413, content={"error": "Snapshot payload exceeds 200 KB limit."})
-    return apply_resolutions(payload.after, payload.resolutions)
+    return apply_resolutions(payload.after, payload.resolutions, payload.before)
+
+
+@app.post("/history/change-packet", response_model=ChangePacketResponse)
+@limiter.limit("20/minute")
+async def history_change_packet(request: Request, payload: ChangePacketRequest) -> ChangePacketResponse | JSONResponse:
+    """Generate source-backed v1->v2 scope-change packet (costs/time stay 'not estimated' until entered)."""
+    body = await request.body()
+    if len(body) > MAX_SHARE_PAYLOAD_BYTES:
+        return JSONResponse(status_code=413, content={"error": "Snapshot payload exceeds 200 KB limit."})
+    return build_change_packet(payload)
+
+
+@app.post("/history/receipt", response_model=HistoryReceiptResponse)
+@limiter.limit("20/minute")
+async def history_receipt(request: Request, payload: HistoryReceiptRequest) -> HistoryReceiptResponse | JSONResponse:
+    """Generate selected-version decision audit receipt without verified-identity claims."""
+    body = await request.body()
+    if len(body) > MAX_SHARE_PAYLOAD_BYTES:
+        return JSONResponse(status_code=413, content={"error": "Snapshot payload exceeds 200 KB limit."})
+    return build_decision_receipts(
+        payload.after,
+        payload.before,
+        resolutions=payload.resolutions,
+        ledger_events=payload.ledger_events,
+    )
+
+
+@app.post("/intake/parse", response_model=IntakeParseResponse)
+@limiter.limit("30/minute")
+def intake_parse(request: Request, payload: IntakeParseRequest) -> IntakeParseResponse:
+    """Statelessly parse pasted chat or plain-text transcripts into numbered turns."""
+    return parse_chat_intake(payload)
 
 
 @app.post("/shares")

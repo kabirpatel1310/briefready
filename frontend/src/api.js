@@ -1,6 +1,8 @@
 import { validAnalysis } from "./utils/analysisValidation.js";
+import { buildFilteredPayload } from "./shares/store.js";
+import { classifyInputIntentLocal } from "./utils/inputIntent.js";
 const API_URL = String(
-  import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || "http://localhost:8000"
+  import.meta.env?.VITE_API_BASE_URL || import.meta.env?.VITE_API_URL || "http://localhost:8000"
 )
   .trim()
   .replace(/\/+$/, "");
@@ -139,6 +141,12 @@ function writeShareMeta(list) {
   }
 }
 
+export function deleteShareMetaForProject(projectId) {
+  if (!projectId) return;
+  const kept = readShareMeta().filter((s) => s.project_id !== projectId);
+  writeShareMeta(kept);
+}
+
 function toBackendVisibility(vis = {}) {
   return {
     evidence_quotes: vis.evidence ?? vis.evidence_quotes ?? true,
@@ -208,8 +216,22 @@ export async function createShare({
   original_text = "",
   change_history = [],
 }) {
+  // Filter client-side with the exact same helper used by ShareDialog preview
+  // so hidden fields and their checklist items never reach the server or client.
+  const filtered = snapshot
+    ? buildFilteredPayload(snapshot, {
+        visibility,
+        version_number,
+        version_status,
+        original_text,
+        change_history,
+      })
+    : null;
   const body = {
-    snapshot: snapshotToBackendPayload(snapshot, { original_text, change_history }),
+    snapshot: snapshotToBackendPayload(filtered ?? snapshot, {
+      original_text: filtered?.original_text ?? "",
+      change_history: filtered?.change_history ?? [],
+    }),
     version_label: `v${version_number}`,
     status: version_status === "approved" ? "approved" : "draft",
     visibility: toBackendVisibility(visibility),
@@ -311,6 +333,8 @@ export async function lookupShares(projectId = null) {
       status: srv.state || "active",
       view_count: srv.view_count || 0,
       client_response: mapReviewState(srv.review?.state),
+      review_name: srv.review?.name || null,
+      review_comments: Array.isArray(srv.review?.comments) ? srv.review.comments : [],
     };
   });
   return { local: false, shares };
@@ -328,6 +352,8 @@ export async function getShareByToken(token) {
       expires_at: data.expires_at,
       status: data.superseded ? "superseded" : "active",
       client_response: mapReviewState(data.review?.state),
+      review_name: data.review?.name || null,
+      review_comments: Array.isArray(data.review?.comments) ? data.review.comments : [],
       payload: backendSnapshotToClientPayload(data),
     };
   } catch (err) {
@@ -361,11 +387,23 @@ export async function extendShare(shareId, expiresIn = "7d") {
   return res;
 }
 
-export async function respondToShare(token, response) {
+export async function respondToShare(token, response, { name = "", comments = [] } = {}) {
   const decision = response === "approved" ? "approve" : "request_changes";
+  const body = { decision };
+  const cleanName = String(name || "").trim().slice(0, 80);
+  if (cleanName) body.name = cleanName;
+  if (Array.isArray(comments) && comments.length > 0) {
+    body.comments = comments
+      .filter((c) => c && String(c.item || "").trim() && String(c.text || "").trim())
+      .slice(0, 10)
+      .map((c) => ({
+        item: String(c.item).trim().slice(0, 80),
+        text: String(c.text).trim().slice(0, 500),
+      }));
+  }
   const res = await apiFetch(`/shares/${encodeURIComponent(token)}/review`, {
     method: "POST",
-    body: JSON.stringify({ decision }),
+    body: JSON.stringify(body),
   });
   const updated = await getShareByToken(token);
   return updated || { token, status: "active", client_response: mapReviewState(res?.state), payload: null };
@@ -376,4 +414,280 @@ export async function computeImpact(requirements, change) {
     method: "POST",
     body: JSON.stringify({ requirements, change }),
   });
+}
+
+// ---- Phase 1 Round 3 backend integrations ----
+const TRIGGER_TO_BACKEND = {
+  analyze: "initial",
+  reply: "client_reply",
+  edit: "manual_edit",
+  initial: "initial",
+  client_reply: "client_reply",
+  clarification: "clarification",
+  manual_edit: "manual_edit",
+  restore: "restore",
+};
+
+const VALID_REQ_LABELS = new Set(["confirmed", "unclear", "missing", "excluded"]);
+
+function normalizeSnapshotResolution(r) {
+  if (!r || typeof r !== "object") return null;
+  const key = String(r.key || r.topic || "").trim().slice(0, 128);
+  if (!key) return null;
+  const rawChoice = String(r.choice || r.decision || "").trim().toLowerCase();
+  const choice =
+    rawChoice.includes("keep")
+      ? "keep_old"
+      : rawChoice === "edit" || rawChoice === "custom" || rawChoice === "edited"
+        ? "custom"
+        : "use_new";
+  return {
+    key,
+    choice,
+    value: String(r.value ?? r.final_value ?? r.quote ?? "").slice(0, 1000),
+    label: ["confirmed", "unclear", "missing", "excluded"].includes(r.label) ? r.label : null,
+    text: r.text != null ? String(r.text).slice(0, 1000) : null,
+    quote: r.quote != null ? String(r.quote).slice(0, 1000) : null,
+    source_message: r.source_message ? String(r.source_message).slice(0, 64) : null,
+    start: Number.isInteger(r.start) && r.start >= 0 ? r.start : null,
+    end: Number.isInteger(r.end) && r.end >= 0 ? r.end : null,
+  };
+}
+
+export function toBackendHistorySnapshot(localSnapshot) {
+  const s = localSnapshot || {};
+  const messages = Array.isArray(s.messages)
+    ? s.messages
+        .filter((m) => m && typeof m.text === "string")
+        .slice(0, 50)
+        .map((m, idx) => ({
+          id: String(m.id || `m${idx + 1}`).slice(0, 64),
+          role: String(m.role || "client").slice(0, 32),
+          text: String(m.text).slice(0, 5000),
+        }))
+    : [];
+
+  const fullSource = typeof s.sourceText === "string" ? s.sourceText : null;
+  const sourcePoints = fullSource === null ? [] : Array.from(fullSource);
+  const rawReqs = Array.isArray(s.requirements) ? s.requirements : [];
+  const requirements = rawReqs
+    .filter((r) => r && r.topic)
+    .slice(0, 100)
+    .map((r) => {
+      const label = VALID_REQ_LABELS.has(r.label) ? r.label : "unclear";
+      const hasValidSpan =
+        fullSource !== null &&
+        Number.isInteger(r.start) &&
+        Number.isInteger(r.end) &&
+        r.start >= 0 &&
+        sourcePoints.slice(r.start, r.end).join("") === r.quote;
+      return {
+        key: r.key ? String(r.key).slice(0, 128) : null,
+        topic: String(r.topic).slice(0, 64),
+        label,
+        value: String(r.value ?? r.quote ?? r.text ?? "").slice(0, 1000),
+        text: String(r.text ?? r.value ?? r.quote ?? "").slice(0, 1000),
+        quote: r.quote != null ? String(r.quote).slice(0, 1000) : null,
+        source_message: hasValidSpan
+          ? "source"
+          : r.source_message
+            ? String(r.source_message).slice(0, 64)
+            : null,
+        start: Number.isInteger(r.start) && r.start >= 0 ? r.start : null,
+        end: Number.isInteger(r.end) && r.end >= 0 ? r.end : null,
+        user_edited: Boolean(r.user_edited || r.edited),
+      };
+    });
+
+  return {
+    version_id: String(s.version_id || `v${s.number || 1}`).slice(0, 64),
+    number: Number.isInteger(s.number) && s.number >= 1 ? s.number : 1,
+    created_at: String(s.created_at || "").slice(0, 64),
+    trigger: TRIGGER_TO_BACKEND[s.trigger] || "initial",
+    status: s.status === "approved" ? "approved" : "draft",
+    approved_at: s.approved_at ? String(s.approved_at).slice(0, 64) : null,
+    messages: fullSource !== null ? [{ id: "source", role: "client", text: fullSource }] : messages,
+    requirements,
+    resolutions: (Array.isArray(s.resolutions) ? s.resolutions : [])
+      .map(normalizeSnapshotResolution)
+      .filter(Boolean)
+      .slice(0, 100),
+    brief: s.brief && typeof s.brief === "object" ? s.brief : {},
+  };
+}
+
+export async function validateInputIntent(text, { hasExistingProject = false } = {}) {
+  try {
+    const data = await apiFetch("/intake/validate-intent", {
+      method: "POST",
+      body: JSON.stringify({
+        request_text: String(text ?? ""),
+        has_existing_project: Boolean(hasExistingProject),
+      }),
+    });
+    if (data && typeof data.accepted === "boolean") {
+      return data;
+    }
+  } catch {
+    // Graceful fallback to local deterministic intent classifier when endpoint is unavailable.
+  }
+  return classifyInputIntentLocal(text, { isFollowup: hasExistingProject });
+}
+
+export async function checkReadiness({
+  claims = [],
+  excluded = [],
+  missing = [],
+  questions = [],
+  changes = [],
+  snapshot_status = "draft",
+  blocking_keys = [],
+  requirements = [],
+  requirement_coverage = [],
+  allow_override = false,
+} = {}) {
+  const data = await apiFetch("/readiness", {
+    method: "POST",
+    body: JSON.stringify({
+      claims,
+      excluded,
+      missing,
+      questions,
+      changes,
+      snapshot_status: snapshot_status === "approved" ? "approved" : "draft",
+      blocking_keys,
+      requirements,
+      requirement_coverage,
+      allow_override: Boolean(allow_override),
+    }),
+  });
+  if (!data || typeof data.stage !== "string" || typeof data.can_approve !== "boolean") {
+    throw new Error("Readiness endpoint returned an unexpected response.");
+  }
+  return data;
+}
+
+export async function parseIntakeTranscript({ raw_text, filename = null } = {}) {
+  if (typeof raw_text !== "string" || !raw_text.trim()) {
+    throw new Error("Paste a conversation or transcript before parsing.");
+  }
+  if (raw_text.length > 12000) {
+    throw new Error("Transcript must be 12,000 characters or fewer.");
+  }
+  const data = await apiFetch("/intake/parse", {
+    method: "POST",
+    body: JSON.stringify({ raw_text, filename: filename || null }),
+  });
+  if (!data || !Array.isArray(data.messages) || typeof data.combined_text !== "string") {
+    throw new Error("Transcript parser returned an unexpected response.");
+  }
+  return data;
+}
+
+export async function previewImpactSandbox({
+  claims = [],
+  excluded = [],
+  action = "add",
+  topic,
+  value,
+  baseline_status = "draft",
+  request_type = null,
+} = {}) {
+  if (!topic || !String(value || "").trim()) {
+    throw new Error("Choose a topic and enter a hypothetical requirement value.");
+  }
+  const data = await apiFetch("/impact/sandbox", {
+    method: "POST",
+    body: JSON.stringify({
+      claims,
+      excluded,
+      action,
+      topic,
+      value: String(value).trim().slice(0, 200),
+      baseline_status: baseline_status === "approved" ? "approved" : "draft",
+      request_type: request_type || null,
+    }),
+  });
+  if (!data || data.hypothetical !== true || data.mutates_snapshot !== false) {
+    throw new Error("Impact sandbox returned an unexpected response.");
+  }
+  return data;
+}
+
+export async function generateChangePacket({
+  before,
+  after,
+  proposed_cost = null,
+  proposed_time = null,
+  reviewer_decision = "pending",
+} = {}) {
+  if (!before || !after) {
+    throw new Error("Select two versions to generate a change packet.");
+  }
+  const data = await apiFetch("/history/change-packet", {
+    method: "POST",
+    body: JSON.stringify({
+      before: toBackendHistorySnapshot(before),
+      after: toBackendHistorySnapshot(after),
+      proposed_cost: proposed_cost?.trim() || null,
+      proposed_time: proposed_time?.trim() || null,
+      reviewer_decision,
+    }),
+  });
+  if (!data || typeof data.markdown !== "string") {
+    throw new Error("Change packet endpoint returned an unexpected response.");
+  }
+  return data;
+}
+
+function normalizeReceiptResolution(r) {
+  if (!r || typeof r !== "object") return null;
+  const key = String(r.key || r.topic || "").trim();
+  if (!key) return null;
+  const rawChoice = String(r.choice || r.decision || "").trim().toLowerCase();
+  const choice =
+    rawChoice.includes("keep")
+      ? "keep_old"
+      : rawChoice === "edit" || rawChoice === "custom" || rawChoice === "edited"
+        ? "custom"
+        : "use_new";
+  return {
+    key,
+    topic: r.topic || key,
+    decision: r.decision || choice,
+    final_value: r.final_value ?? r.value ?? r.quote ?? "",
+    previous_value: r.previous_value ?? r.old_value ?? null,
+    quote: r.quote ?? r.value ?? null,
+    source_message: r.source_message ?? null,
+    choice,
+    value: r.value ?? r.final_value ?? r.quote ?? "",
+  };
+}
+
+export async function generateDecisionReceipt({
+  after,
+  before = null,
+  resolutions = [],
+  ledger_events = [],
+} = {}) {
+  if (!after) {
+    throw new Error("Select a version to generate a decision receipt.");
+  }
+  const normalizedResolutions = (Array.isArray(resolutions) ? resolutions : [])
+    .map(normalizeReceiptResolution)
+    .filter(Boolean)
+    .slice(0, 100);
+  const data = await apiFetch("/history/receipt", {
+    method: "POST",
+    body: JSON.stringify({
+      after: toBackendHistorySnapshot(after),
+      before: before ? toBackendHistorySnapshot(before) : null,
+      resolutions: normalizedResolutions,
+      ledger_events: Array.isArray(ledger_events) ? ledger_events.slice(0, 200) : [],
+    }),
+  });
+  if (!data || !Array.isArray(data.receipts) || typeof data.provenance_notice !== "string") {
+    throw new Error("Decision receipt endpoint returned an unexpected response.");
+  }
+  return data;
 }

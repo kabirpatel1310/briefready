@@ -2,15 +2,47 @@ import { lazy, Suspense, useState } from "react";
 import { AlertTriangle, GitBranch, Table2 } from "lucide-react";
 import { dependencyMock } from "../mock/dependencyMock";
 import { CriticalPath, RiskList, ScopeImpactPanel } from "./ImpactPanels";
+import ImpactSandboxPanel from "./ImpactSandboxPanel";
+import { inspectGraphIntegrity } from "../utils/graphChecks.js";
 
 const DependencyGraph = lazy(() => import("./DependencyGraph"));
 const GraphTable = lazy(() => import("./GraphTable"));
 
-export default function DependencySection({ analysis }) {
+export default function DependencySection({
+  projectId = null,
+  revision = null,
+  analysis,
+  approved = false,
+  currentVersionId = null,
+  currentVersionNumber = 1,
+  onProposalCreated,
+  onAcceptProposal,
+  onRejectProposal,
+}) {
   const [table, setTable] = useState(false);
-  const mock = !analysis?.dependency_graph;
+  const missingRestoredGraph = Boolean(analysis?.restored && !analysis?.dependency_graph);
+  const mock = !analysis?.dependency_graph && !missingRestoredGraph;
   const data = mock ? dependencyMock : analysis;
-  const { nodes = [], edges = [] } = data.dependency_graph;
+  const { nodes = [], edges = [] } = data?.dependency_graph ?? { nodes: [], edges: [] };
+  const integrity = inspectGraphIntegrity(nodes, edges);
+
+  if (missingRestoredGraph) {
+    return (
+      <section
+        aria-labelledby="dependency-heading"
+        className="no-print mx-auto max-w-6xl px-4 py-4 text-sm sm:px-6"
+      >
+        <div className="rounded-[20px] border border-slate-200 bg-white px-5 py-4 text-xs text-[#434655] shadow-xs">
+          <h2 id="dependency-heading" className="text-sm font-extrabold text-[#0A0A0A]">
+            Decisions and dependencies
+          </h2>
+          <p className="mt-1">
+            Dependency data unavailable for this older version — re-analyze to refresh.
+          </p>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -65,6 +97,15 @@ export default function DependencySection({ analysis }) {
 
         <CriticalPath items={data.critical_path ?? []} />
 
+        {integrity.hasCycle && (
+          <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-3 text-xs text-red-900">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <p>
+              <strong>Circular dependency detected:</strong> {integrity.cycleNodes.join(", ")}. Dependency ordering may be incomplete until reviewed.
+            </p>
+          </div>
+        )}
+
         <div className="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-3 sm:p-4">
           <Suspense fallback={<p role="status" className="text-xs text-[#434655]">Loading graph…</p>}>
             {table ? <GraphTable nodes={nodes} edges={edges} /> : <DependencyGraph nodes={nodes} edges={edges} />}
@@ -75,6 +116,18 @@ export default function DependencySection({ analysis }) {
           <RiskList risks={data.risks ?? []} />
           <ScopeImpactPanel edges={edges} />
         </div>
+
+        <ImpactSandboxPanel
+          projectId={projectId}
+          revision={revision}
+          analysis={analysis}
+          approved={approved}
+          currentVersionId={currentVersionId}
+          currentVersionNumber={currentVersionNumber}
+          onProposalCreated={onProposalCreated}
+          onAcceptProposal={onAcceptProposal}
+          onRejectProposal={onRejectProposal}
+        />
       </div>
     </section>
   );

@@ -113,6 +113,10 @@ class Question(BaseModel):
     scope_impact: str = ""
     impact: Optional[dict[str, str]] = None
     explanation: str = ""
+    subtopic: str = ""
+    resolves: str = ""
+    required_for_readiness: bool = True
+    coverage_status: str = "missing"
 
 
 class ImpactRequest(BaseModel):
@@ -188,6 +192,21 @@ class Change(BaseModel):
     resolution: Optional[str] = None
 
 
+class ReadinessRequest(BaseModel):
+    """Input payload for POST /readiness."""
+
+    claims: list[Any] = Field(default_factory=list)
+    excluded: list[Any] = Field(default_factory=list)
+    missing: list[Any] = Field(default_factory=list)
+    questions: list[Any] = Field(default_factory=list)
+    changes: list[Any] = Field(default_factory=list)
+    snapshot_status: Literal["draft", "approved"] = "draft"
+    blocking_keys: list[str] = Field(default_factory=list)
+    requirements: list[Any] = Field(default_factory=list)
+    requirement_coverage: list[Any] = Field(default_factory=list)
+    allow_override: bool = False
+
+
 class AnalyzeResponse(BaseModel):
     """Full response payload for POST /analyze."""
 
@@ -205,3 +224,6 @@ class AnalyzeResponse(BaseModel):
     dependency_graph: Optional[dict[str, Any]] = None
     critical_path: list[dict[str, Any]] = Field(default_factory=list)
     risks: list[dict[str, Any]] = Field(default_factory=list)
+    readiness: Optional[dict[str, Any]] = None
+    intent: Optional[dict[str, Any]] = None
+    requirement_coverage: list[dict[str, Any]] = Field(default_factory=list)

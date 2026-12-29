@@ -111,7 +111,7 @@
       "label": "Approved budget range",
       "kind": "constraint",
       "topic": "budget",
-      "aliases": ["budget", "flexible", "no budget constraints"],
+      "aliases": ["budget", "no budget constraints"],
       "requires": [],
       "affects": [
         {"target": "features", "effect": "cost", "level": "high", "why": "Budget limits which features and integrations can be built now."},
@@ -178,7 +178,7 @@
       "label": "Online payments & checkout",
       "kind": "feature",
       "topic": "payments",
-      "aliases": ["online payments", "payment processing", "payments", "checkout", "card payments", "stripe", "razorpay", "paypal", "upi", "online ordering"],
+      "aliases": ["online payments", "payment processing", "payments", "card payments", "stripe", "razorpay", "paypal", "upi"],
       "requires": ["payment_provider", "product_catalog", "tax_refund_rules"],
       "affects": [
         {"target": "accounts", "effect": "complexity", "level": "high", "why": "Checkout flows require deciding between user accounts or guest checkout."},
@@ -188,6 +188,19 @@
       "questions": [
         {"topic": "payments", "text": "Which payment gateway is required, and should guests check out without an account?", "why": "Gateway onboarding and guest vs account flows shape checkout architecture."}
       ]
+    },
+    {
+      "id": "checkout",
+      "label": "Order checkout flow",
+      "kind": "feature",
+      "topic": "features",
+      "aliases": ["checkout", "order checkout", "online ordering", "guest checkout"],
+      "requires": ["order_rules"],
+      "affects": [
+        {"target": "payments", "effect": "complexity", "level": "medium", "why": "Checkout flow must handle payment settlement or offline pay-on-delivery rules."},
+        {"target": "accounts", "effect": "complexity", "level": "medium", "why": "Checkout requires deciding between guest ordering or registered accounts."}
+      ],
+      "questions": []
     },
     {
       "id": "integrations",
@@ -339,7 +352,7 @@
       "label": "Interactive maps & location",
       "kind": "feature",
       "topic": "integrations",
-      "aliases": ["google maps", "map", "location picker"],
+      "aliases": ["google maps", "maps", "map", "location picker"],
       "requires": ["map_api_key"],
       "affects": [
         {"target": "budget", "effect": "cost", "level": "low", "why": "Map tile and geocoding providers have usage-based billing limits."}
@@ -371,11 +384,35 @@
       "questions": []
     },
     {
+      "id": "email_signin",
+      "label": "Email login & password auth",
+      "kind": "feature",
+      "topic": "accounts",
+      "aliases": ["email login", "email sign in", "email sign-in", "email and password", "password login"],
+      "requires": ["accounts", "email_delivery"],
+      "affects": [
+        {"target": "accounts", "effect": "complexity", "level": "medium", "why": "Email sign-in requires verification links, password hashing, and reset flows."}
+      ],
+      "questions": []
+    },
+    {
+      "id": "accessibility",
+      "label": "Accessibility compliance",
+      "kind": "decision",
+      "topic": "definition_of_done",
+      "aliases": ["accessibility", "accessible", "wcag"],
+      "requires": ["accessibility_checks"],
+      "affects": [
+        {"target": "definition_of_done", "effect": "compliance", "level": "medium", "why": "Accessibility requires keyboard navigation, contrast checks, and screen-reader labels."}
+      ],
+      "questions": []
+    },
+    {
       "id": "ai_features",
       "label": "AI assistant or LLM features",
       "kind": "feature",
       "topic": "features",
-      "aliases": ["ai chatbot", "ai features", "llm", "chatgpt"],
+      "aliases": ["ai assistant", "ai chatbot", "ai features", "chatbot", "llm", "chatgpt"],
       "requires": ["api_keys_management", "privacy_policy"],
       "affects": [
         {"target": "budget", "effect": "cost", "level": "high", "why": "Model API usage creates ongoing variable per-request costs."},
@@ -587,6 +624,36 @@
       "id": "provider_app_registration",
       "label": "OAuth app registration",
       "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "order_rules",
+      "label": "Order fulfillment & settlement rules",
+      "kind": "constraint",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "email_delivery",
+      "label": "Transactional email delivery (SMTP/provider)",
+      "kind": "technical",
+      "topic": null,
+      "aliases": [],
+      "requires": [],
+      "affects": [],
+      "questions": []
+    },
+    {
+      "id": "accessibility_checks",
+      "label": "WCAG keyboard & screen-reader checks",
+      "kind": "constraint",
       "topic": null,
       "aliases": [],
       "requires": [],

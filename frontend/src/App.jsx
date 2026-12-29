@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { analyze, getExamples } from "./api";
+import { analyze, getExamples, validateInputIntent } from "./api";
+import { isRejectedIntentResponse } from "./utils/inputIntent.js";
+import { approvalReason, hasOpposingEvidence, restoreAnalysis } from "./utils/workspaceSafety.js";
+import WorkspaceOverview from "./components/WorkspaceOverview";
 import AutomationStack from "./components/AutomationStack";
 import BrandLogo from "./components/BrandLogo";
 import BriefEditor from "./components/BriefEditor";
@@ -22,6 +25,23 @@ import BriefOutput from "./components/BriefOutput";
 import VersionTimeline from "./components/VersionTimeline";
 import DependencySection from "./components/DependencySection";
 import ProjectSidebar from "./components/ProjectSidebar";
+import ReadinessPanel from "./components/ReadinessPanel";
+import DecisionReceiptPanel from "./components/DecisionReceiptPanel";
+import DecisionLedgerPanel from "./components/DecisionLedgerPanel";
+import ResponsibilitiesPanel from "./components/ResponsibilitiesPanel";
+import {
+  clearLedgerEvents,
+  deleteLedgerForProject,
+  listLedgerEvents,
+  recordLedgerEvent,
+} from "./history/ledger.js";
+import {
+  addResponsibility,
+  deleteResponsibilitiesForProject,
+  deleteResponsibility,
+  listResponsibilities,
+  updateResponsibilityStatus,
+} from "./history/responsibilities.js";
 import { buildSnapshot } from "./history/buildSnapshot.js";
 import { resolveBrief } from "./history/diff.js";
 import {
@@ -37,6 +57,8 @@ import {
   setSidebarOpen,
 } from "./history/store.js";
 import { deleteSharesForProject } from "./shares/store.js";
+import { deleteShareMetaForProject } from "./api";
+import { deleteProposalsForProject } from "./history/proposals.js";
 import mockData from "./mock/exampleResponse.json";
 import {
   buildCombinedText,
@@ -81,6 +103,12 @@ export default function App() {
   const [brief, setBrief] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [approved, setApproved] = useState(false);
+  const [intentFeedback, setIntentFeedback] = useState(null);
+  const [exportVisibility, setExportVisibility] = useState("client_ready");
+  const [exportIncludeResp, setExportIncludeResp] = useState(true);
+  const [readinessOverrideConfirmed, setReadinessOverrideConfirmed] = useState(false);
+  const [readinessKey, setReadinessKey] = useState(null);
+  const isRestoringRef = useRef(false);
 
   const [activeNav, setActiveNav] = useState("analyze");
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -131,6 +159,9 @@ export default function App() {
   const [activeProjectId, setActiveProjectIdState] = useState(getActiveProjectId);
   const [sidebarOpen, setSidebarOpenState] = useState(getSidebarOpen);
   const [versions, setVersions] = useState(() => listSnapshots(getActiveProjectId()));
+  const [ledgerEvents, setLedgerEvents] = useState(() => listLedgerEvents(getActiveProjectId()));
+  const [responsibilities, setResponsibilities] = useState(() => listResponsibilities(getActiveProjectId()));
+  const [readinessState, setReadinessState] = useState(null);
   const [historyError, setHistoryError] = useState("");
   const versionRef = useRef(null);
 
@@ -140,10 +171,23 @@ export default function App() {
       return;
     }
     if (reviewBusy) return;
-    const conflicts = changes.some((ch) => ch.type === "contradiction" && !ch.resolution);
+    // Q11: Read-only restore/reload must never trigger a new snapshot save.
+    if (isRestoringRef.current) {
+      isRestoringRef.current = false;
+      return;
+    }
+    const unresolved = changes.filter((ch) => ch.type === "contradiction" && !ch.resolution);
     const result = buildSnapshot(
       versionRef.current,
-      { sourceText, analysis, brief, approved: approved && !conflicts },
+      {
+        sourceText,
+        analysis,
+        brief,
+        approved: approved && unresolved.length === 0,
+        changes,
+        resolutions: acceptedResolutions,
+        unresolvedConflicts: unresolved,
+      },
       activeProjectId
     );
     if (!result) return;
@@ -153,7 +197,7 @@ export default function App() {
       setVersions(listSnapshots(activeProjectId));
       setProjects(listProjects());
     }
-  }, [sourceText, analysis, brief, approved, changes, reviewBusy, activeProjectId]);
+  }, [sourceText, analysis, brief, approved, changes, acceptedResolutions, reviewBusy, activeProjectId]);
 
   function loadProjectIntoWorkspace(projectId) {
     cancelInFlightAnalyze();
@@ -164,38 +208,61 @@ export default function App() {
     setActiveProjectIdState(projectId);
     const projectVersions = listSnapshots(projectId);
     setVersions(projectVersions);
+    setLedgerEvents(listLedgerEvents(projectId));
+    setResponsibilities(listResponsibilities(projectId));
+    setReadinessState(null);
     setHistoryError("");
     setStepBError("");
     setError("");
     setRequestChangedNotice(false);
     setBriefUpdatedNotice("");
     setAddToBriefResetKey((n) => n + 1);
-    setChanges([]);
-    setAcceptedResolutions([]);
-    setQuestions([]);
-    setInitialQuestions([]);
-    setQuestionAnswers({});
-
+    setIntentFeedback(null);
+    setReadinessOverrideConfirmed(false);
     const latest = projectVersions.at(-1);
     if (latest && latest.brief) {
+      isRestoringRef.current = true;
       versionRef.current = latest;
       setRequestText(latest.sourceText || "");
       setOriginalTextAtAnalyze(latest.sourceText || "");
       setSourceText(latest.sourceText || "");
+      // Q01: Restore unresolved conflicts & choices across reload.
+      setChanges(Array.isArray(latest.changes) ? latest.changes : Array.isArray(latest.unresolved_conflicts) ? latest.unresolved_conflicts : []);
+      setAcceptedResolutions(Array.isArray(latest.resolutions) ? latest.resolutions : []);
+      // Q08 + Harsh restoreAnalysis: preserve full analysisState + ceeced1 fields across reload.
+      const baseRestored = restoreAnalysis(latest);
       const syntheticAnalysis = {
-        claims: latest.requirements ?? [],
-        excluded: [],
-        changes: [],
-        warnings: [],
-        vague_terms: [],
+        ...baseRestored,
+        claims: baseRestored.claims ?? latest.requirements ?? [],
+        excluded: baseRestored.excluded?.length ? baseRestored.excluded : (latest.excluded ?? []),
+        missing: baseRestored.missing?.length ? baseRestored.missing : (latest.missing ?? []),
+        requirement_coverage: baseRestored.requirement_coverage ?? latest.requirement_coverage ?? [],
+        request_type: baseRestored.request_type ?? latest.request_type ?? "other",
+        mode: baseRestored.mode ?? latest.mode ?? undefined,
+        changes: Array.isArray(latest.changes) ? latest.changes : (baseRestored.changes ?? []),
+        questions: baseRestored.questions?.length ? baseRestored.questions : (latest.questions ?? []),
         brief: latest.brief,
+        dependency_graph: baseRestored.dependency_graph ?? latest.dependency_graph ?? null,
+        critical_path: baseRestored.critical_path?.length ? baseRestored.critical_path : (latest.critical_path ?? []),
+        risks: baseRestored.risks?.length ? baseRestored.risks : (latest.risks ?? []),
+        restored: true,
       };
       setInitialAnalysis(syntheticAnalysis);
       setAnalysis(syntheticAnalysis);
       setBrief(latest.brief);
-      setApproved(latest.status === "approved");
+      setQuestions(syntheticAnalysis.questions);
+      // Do not restore as approved when opposing evidence or legacyReviewRequired applies.
+      const cannotRestoreApproved =
+        hasOpposingEvidence(syntheticAnalysis) || Boolean(syntheticAnalysis.legacyReviewRequired);
+      setApproved(latest.status === "approved" && !cannotRestoreApproved);
       setFlowStage("analysis");
     } else {
+      isRestoringRef.current = false;
+      setChanges([]);
+      setAcceptedResolutions([]);
+      setQuestions([]);
+      setInitialQuestions([]);
+      setQuestionAnswers({});
       versionRef.current = null;
       setRequestText("");
       setOriginalTextAtAnalyze("");
@@ -207,6 +274,19 @@ export default function App() {
       setFlowStage("idle");
     }
   }
+
+  // Auto-resume the active saved project on page reload (skip on share routes).
+  const resumedRef = useRef(false);
+  useEffect(() => {
+    if (resumedRef.current) return;
+    resumedRef.current = true;
+    const h = window.location.hash || "";
+    if (h.startsWith("#/s/") || h.startsWith("#/share/")) return;
+    if (listSnapshots(activeProjectId).length > 0) {
+      loadProjectIntoWorkspace(activeProjectId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function handleToggleSidebar() {
     setSidebarOpenState((prev) => {
@@ -229,6 +309,10 @@ export default function App() {
 
   function handleDeleteProject(projectId) {
     deleteSharesForProject(projectId);
+    deleteShareMetaForProject(projectId);
+    deleteLedgerForProject(projectId);
+    deleteResponsibilitiesForProject(projectId);
+    deleteProposalsForProject(projectId);
     const nextActiveId = deleteProject(projectId);
     setProjects(listProjects());
     loadProjectIntoWorkspace(nextActiveId);
@@ -239,12 +323,44 @@ export default function App() {
     loadProjectIntoWorkspace(projectId);
   }
 
+  function syncTimelineConflictPicks(earlier, later, picks) {
+    const resolvedEntries = [];
+    for (const [fieldName, pick] of Object.entries(picks || {})) {
+      const t = fieldName.trim().toLowerCase().replace(/\s+/g, "_");
+      const conflict = changes.find(
+        (ch) => ch.type === "contradiction" && (ch.topic || "").trim().toLowerCase().replace(/\s+/g, "_") === t
+      );
+      if (!conflict) continue;
+      const pickedVal =
+        pick.choice === "keep_earlier"
+          ? conflict.old?.quote || conflict.old?.value || ""
+          : pick.choice === "custom"
+            ? String(pick.value || "").trim()
+            : conflict.new?.quote || conflict.new?.value || "";
+      resolvedEntries.push({
+        topic: conflict.topic || t,
+        quote: pickedVal,
+        value: pickedVal,
+        choice: pick.choice === "keep_earlier" ? "keep_old" : pick.choice === "custom" ? "custom" : "use_new",
+      });
+    }
+    if (resolvedEntries.length > 0) {
+      const resolvedTopics = new Set(resolvedEntries.map((r) => r.topic));
+      setChanges((prev) => prev.filter((ch) => !(ch.type === "contradiction" && resolvedTopics.has(ch.topic))));
+      setAcceptedResolutions((prev) => {
+        const next = prev.filter((r) => !resolvedTopics.has(r.topic));
+        return [...next, ...resolvedEntries];
+      });
+    }
+  }
+
   function handleApplyVersionChoices(earlier, later, picks) {
     if (reviewBusy) return "Wait for the current update to finish.";
     if (versionRef.current?.version_id !== later.version_id) {
       return "Only choices for the newest version on screen can be applied.";
     }
     setBrief(resolveBrief(earlier, later, picks));
+    syncTimelineConflictPicks(earlier, later, picks);
     setApproved(false);
     setBriefUpdatedNotice("Conflict choices applied to the brief as a draft. Review and approve when ready.");
     return "Choices applied to the brief.";
@@ -254,18 +370,38 @@ export default function App() {
     if (reviewBusy || versionRef.current?.version_id !== later.version_id) {
       return "Only the newest version of the brief on screen can be approved.";
     }
-    if (changes.some((ch) => ch.type === "contradiction" && !ch.resolution)) {
+    const pickedTopics = new Set(
+      Object.keys(picks || {}).map((k) => k.trim().toLowerCase().replace(/\s+/g, "_"))
+    );
+    const remainingUnresolved = changes.filter(
+      (ch) =>
+        ch.type === "contradiction" &&
+        !ch.resolution &&
+        !pickedTopics.has((ch.topic || "").trim().toLowerCase().replace(/\s+/g, "_"))
+    );
+    if (remainingUnresolved.length > 0) {
       return "Resolve the conflict cards in the results first.";
     }
     setBrief(resolveBrief(earlier, later, picks));
+    syncTimelineConflictPicks(earlier, later, picks);
     setApproved(true);
+    const res = recordLedgerEvent(activeProjectId, {
+      type: "version_approved",
+      summary: `Approved v${later.number} after comparing with v${earlier.number}`,
+      version_id: later.version_id,
+      version_number: later.number,
+      dedupe_key: `approve:${later.version_id}`,
+    });
+    if (res.ok && res.events) setLedgerEvents(res.events);
     return "Approved. Your choices are now in the brief.";
   }
 
   function handleClearHistory() {
     if (!clearSnapshots(activeProjectId)) return setHistoryError("Could not clear history.");
+    clearLedgerEvents(activeProjectId);
     versionRef.current = null;
     setVersions([]);
+    setLedgerEvents([]);
     setHistoryError("");
   }
 
@@ -393,6 +529,7 @@ export default function App() {
   }
 
   function handleRequestTextChange(nextText) {
+    if (intentFeedback) setIntentFeedback(null);
     if (loading || updatingAnalysis || analyzeAbortRef.current) {
       cancelInFlightAnalyze();
       setLoading(false);
@@ -410,6 +547,19 @@ export default function App() {
   async function runAnalyzeForText(textToRun) {
     if (analyzeAbortRef.current || reviewOperationRef.current) return;
     if (!textToRun.trim() || countCharacters(textToRun) > MAX_COMBINED_CHARS) return;
+
+    // Pre-extraction intent guard (Fix D / Feature 2): reject non-project input
+    // BEFORE creating any snapshot, Decision Ledger event, or brief.
+    const intent = await validateInputIntent(textToRun, { hasExistingProject: false });
+    if (intent && intent.accepted === false) {
+      setIntentFeedback(intent);
+      setFlowStage("idle");
+      setError("");
+      setLoading(false);
+      return;
+    }
+
+    setIntentFeedback(null);
     resetReviewState({ keepRequestText: true });
     const requestId = analyzeRequestIdRef.current;
     const controller = new AbortController();
@@ -423,6 +573,13 @@ export default function App() {
     try {
       const data = await analyze(textToRun, null, null, controller.signal);
       if (requestId !== analyzeRequestIdRef.current || controller.signal.aborted) {
+        return;
+      }
+      if (isRejectedIntentResponse(data)) {
+        setIntentFeedback(data.intent);
+        setFlowStage("idle");
+        setAnalysis(null);
+        setBrief(null);
         return;
       }
       const {
@@ -442,7 +599,21 @@ export default function App() {
       setBriefUpdatedNotice("");
       setAddToBriefResetKey((n) => n + 1);
 
+      const claimCount = (data.claims ?? []).length + (data.excluded ?? []).length;
+      const ev1 = recordLedgerEvent(activeProjectId, {
+        type: "requirement_extracted",
+        summary: `Extracted ${claimCount} requirement${claimCount === 1 ? "" : "s"} (${data.mode || "analysis"})`,
+        dedupe_key: `extract:${activeProjectId}:${textToRun.length}:${claimCount}`,
+      });
+      if (ev1.ok && ev1.events) setLedgerEvents(ev1.events);
+
       if (openQuestions.length > 0) {
+        const evQ = recordLedgerEvent(activeProjectId, {
+          type: "clarification_requested",
+          summary: `Asked ${openQuestions.length} clarification question${openQuestions.length === 1 ? "" : "s"}`,
+          dedupe_key: `clarify_req:${activeProjectId}:${textToRun.length}:${openQuestions.length}`,
+        });
+        if (evQ.ok && evQ.events) setLedgerEvents(evQ.events);
         setAnalysis(null);
         setBrief(null);
         setQuestions(openQuestions);
@@ -529,6 +700,16 @@ export default function App() {
       setSourceText(combinedText);
       setApproved(false);
 
+      const answeredCount = Object.values(questionAnswers || {}).filter((v) =>
+        Array.isArray(v) ? v.length > 0 : String(v || "").trim().length > 0
+      ).length;
+      const evAns = recordLedgerEvent(activeProjectId, {
+        type: "clarification_answered",
+        summary: `Submitted ${answeredCount} clarification answer${answeredCount === 1 ? "" : "s"}`,
+        dedupe_key: `clarify_ans:${activeProjectId}:${combinedText.length}:${answeredCount}`,
+      });
+      if (evAns.ok && evAns.events) setLedgerEvents(evAns.events);
+
       setBriefUpdatedNotice("");
       setAddToBriefResetKey((n) => n + 1);
       setFlowStage("analysis");
@@ -607,6 +788,16 @@ export default function App() {
     setQuestions(buildOpenTopicQuestions(data).questions);
     setSourceText(nextSourceText);
 
+    const evConf = recordLedgerEvent(activeProjectId, {
+      type: "conflict_resolved",
+      summary: `Resolved ${resolution.topic} conflict`,
+      topic: resolution.topic,
+      new_value: resolution.quote,
+      quote: resolution.quote,
+      dedupe_key: `conflict_res:${activeProjectId}:${resolution.topic}:${resolution.quote}`,
+    });
+    if (evConf.ok && evConf.events) setLedgerEvents(evConf.events);
+
     setApproved(false);
     setBriefUpdatedNotice(wasApproved ? "Brief updated. Review and approve again." : "");
   }
@@ -621,19 +812,77 @@ export default function App() {
     } : prev);
   }
 
+  // Q01: Collect unresolved contradiction field names.
+  const unresolvedConflictFields = changes
+    .filter((ch) => ch.type === "contradiction" && !ch.resolution)
+    .map((ch) => ch.topic || "conflict");
+  // Q02: Detect fields that are both confirmed/manual in brief.fields AND present in exclusions.
+  const exclusionConflicts = [];
+  if (brief) {
+    const exclList = brief.exclusions ?? [];
+    for (const f of brief.fields ?? []) {
+      if (f.status !== "confirmed" && f.status !== "manual") continue;
+      const fn = String(f.name || "").trim().toLowerCase();
+      const ft = fn.replace(/\s+/g, "_");
+      const val = String(f.value || "").trim().toLowerCase();
+      if (!val || val === "to be confirmed") continue;
+      const hit = exclList.some((ex) => {
+        const et = String(ex?.topic || "").trim().toLowerCase();
+        const etxt = String(ex?.text || "").trim().toLowerCase();
+        return (et && (et === ft || et === fn)) || (etxt && (etxt.includes(fn) && fn.length > 2));
+      });
+      if (hit) exclusionConflicts.push(f.name);
+    }
+  }
+  const currentRevision = JSON.stringify({
+    sourceText,
+    brief,
+    changes,
+    resolutions: acceptedResolutions,
+  });
+  const hasReadinessBlockers = Boolean(readinessState && !readinessState.can_approve && (readinessState.blockers?.length ?? 0) > 0);
+  const rawApprovalReason = approvalReason({
+    analysis,
+    changes,
+    readiness: readinessState,
+    historyError,
+  });
+  const approvalBlockedByConflict = unresolvedConflictFields.length > 0 || exclusionConflicts.length > 0;
+  const approvalBlockedByReadiness = hasReadinessBlockers && !readinessOverrideConfirmed;
+  // Preserve ceeced1's explicit allow_override checkbox when readiness reports open blockers;
+  // block via approvalBlockReason for history errors, opposing evidence, legacy snapshots, or pending readiness.
+  const approvalBlockReason =
+    readinessOverrideConfirmed && hasReadinessBlockers && rawApprovalReason === "Resolve the core readiness blockers first."
+      ? ""
+      : rawApprovalReason;
+  const approvalBlocked = approvalBlockedByConflict || approvalBlockedByReadiness || Boolean(approvalBlockReason);
+
   function handleToggleApprove() {
-    if (reviewOperationRef.current || unresolvedConflicts) return;
+    if (reviewOperationRef.current) return;
+    if (!approved && approvalBlocked) return;
     const next = !approved;
     setApproved(next);
     if (next) {
       setBriefUpdatedNotice("");
+      const vNum = versionRef.current?.number ?? versions.at(-1)?.number ?? 1;
+      const vId = versionRef.current?.version_id ?? `v${vNum}`;
+      const res = recordLedgerEvent(activeProjectId, {
+        type: "version_approved",
+        summary: readinessOverrideConfirmed && hasReadinessBlockers
+          ? `Approved brief v${vNum} (explicit readiness override)`
+          : `Approved brief v${vNum}`,
+        version_id: vId,
+        version_number: vNum,
+        dedupe_key: `approve:${vId}`,
+      });
+      if (res.ok && res.events) setLedgerEvents(res.events);
     }
   }
 
   const snapshot = brief ? outputSnapshot(brief, questions) : null;
   const currentVersionNumber = versionRef.current?.number ?? versions.at(-1)?.number ?? 1;
-  const unresolvedConflicts = changes.some(ch => ch.type === "contradiction" && !ch.resolution);
-  const effectiveApproved = approved && !reviewBusy && !unresolvedConflicts;
+  const unresolvedConflicts = unresolvedConflictFields.length > 0;
+  const effectiveApproved = approved && !reviewBusy && !approvalBlockedByConflict;
   const edited = Boolean(brief?.fields.some((f) => f.edited));
   function formatBriefText() {
     return snapshot ? buildMarkdown(snapshot) : "";
@@ -643,7 +892,7 @@ export default function App() {
   const showMarketing = flowStage === "idle" || showAboutSections;
 
   return (
-    <div className="flex min-h-screen min-w-0 bg-[#fbfbfc] text-[#0a0a0a]">
+    <div className="flex min-h-screen min-w-0 overflow-x-hidden bg-[#fbfbfc] text-[#0a0a0a]">
       <ProjectSidebar
         projects={projects}
         activeProjectId={activeProjectId}
@@ -775,6 +1024,10 @@ export default function App() {
           loading={loading || updatingAnalysis || reviewBusy}
           onAnalyze={handleAnalyze}
           hasResult={flowStage !== "idle"}
+          analysis={analysis || initialAnalysis}
+          openQuestions={questions.length ? questions : initialQuestions}
+          intentFeedback={intentFeedback}
+          onDismissIntentFeedback={() => setIntentFeedback(null)}
           noticeMessage={
             requestChangedNotice
               ? "Request changed. Analyse again to update the review."
@@ -799,10 +1052,94 @@ export default function App() {
         )}
 
         {flowStage !== "idle" && initialAnalysis && (
-          <DependencySection analysis={flowStage === "analysis" ? analysis : initialAnalysis} />
+          <DependencySection
+            key={`deps-${activeProjectId}`}
+            projectId={activeProjectId}
+            revision={currentRevision}
+            analysis={flowStage === "analysis" ? analysis : initialAnalysis}
+            approved={effectiveApproved}
+            currentVersionId={versionRef.current?.version_id ?? versions.at(-1)?.version_id ?? null}
+            currentVersionNumber={currentVersionNumber}
+            onProposalCreated={(prop) => {
+              const res = recordLedgerEvent(activeProjectId, {
+                type: "scope_change_proposed",
+                summary: `Proposed ${prop.action.replace(/_/g, " ")} ${prop.topic}: ${prop.value}`,
+                topic: prop.topic,
+                new_value: prop.value,
+                version_id: prop.base_version_id,
+                version_number: prop.base_version_number,
+                dedupe_key: `prop_create:${prop.proposal_id}`,
+              });
+              if (res.ok && res.events) setLedgerEvents(res.events);
+            }}
+            onRejectProposal={(prop) => {
+              const res = recordLedgerEvent(activeProjectId, {
+                type: "scope_change_rejected",
+                summary: `Rejected proposal to ${prop.action.replace(/_/g, " ")} ${prop.topic}: ${prop.value}`,
+                topic: prop.topic,
+                new_value: prop.value,
+                version_id: prop.base_version_id,
+                version_number: prop.base_version_number,
+                dedupe_key: `prop_reject:${prop.proposal_id}`,
+              });
+              if (res.ok && res.events) setLedgerEvents(res.events);
+            }}
+            onAcceptProposal={(prop) => {
+              if (!brief) return false;
+              const topicNorm = prop.topic.trim().toLowerCase().replace(/\s+/g, "_");
+              const nextValue =
+                prop.action === "remove"
+                  ? "To be confirmed"
+                  : prop.action === "toggle_optional"
+                    ? `${prop.value} (optional)`
+                    : prop.value;
+              setBrief((prev) => {
+                if (!prev) return prev;
+                const idx = prev.fields.findIndex(
+                  (f) => f.name.trim().toLowerCase().replace(/\s+/g, "_") === topicNorm
+                );
+                if (idx === -1) {
+                  return {
+                    ...prev,
+                    fields: [
+                      ...prev.fields,
+                      {
+                        name: prop.topic.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+                        value: nextValue,
+                        originalValue: "",
+                        originalStatus: "missing",
+                        originalQuote: null,
+                        status: "manual",
+                        quote: null,
+                        edited: true,
+                      },
+                    ],
+                  };
+                }
+                return {
+                  ...prev,
+                  fields: prev.fields.map((f, i) => (i === idx ? withFieldEdit(f, nextValue) : f)),
+                };
+              });
+              setApproved(false);
+              setBriefUpdatedNotice("Accepted scope change applied as a new draft. Review and approve when ready.");
+              const res = recordLedgerEvent(activeProjectId, {
+                type: "scope_change_accepted",
+                summary: `Accepted proposal to ${prop.action.replace(/_/g, " ")} ${prop.topic}: ${prop.value}`,
+                topic: prop.topic,
+                new_value: nextValue,
+                version_id: prop.base_version_id,
+                version_number: prop.base_version_number,
+                dedupe_key: `prop_accept:${prop.proposal_id}`,
+              });
+              if (res.ok && res.events) setLedgerEvents(res.events);
+              return true;
+            }}
+          />
         )}
 
         <VersionTimeline
+          key={`versions-${activeProjectId}`}
           versions={versions}
           error={historyError}
           onClear={handleClearHistory}
@@ -813,6 +1150,65 @@ export default function App() {
         {/* Steps C & D — Analysis tabs + Conflicts -> Project brief + Add more -> Export */}
         {showWorkspace && (
           <div className="space-y-6 pb-10">
+            <WorkspaceOverview
+              brief={brief}
+              analysis={analysis}
+              conflicts={unresolvedConflictFields.length + exclusionConflicts.length}
+              approved={effectiveApproved}
+              versionNumber={currentVersionNumber}
+              readiness={readinessState}
+            />
+            <ReadinessPanel
+              key={`readiness-${activeProjectId}`}
+              analysis={analysis}
+              questions={questions}
+              changes={changes}
+              approved={effectiveApproved}
+              inputKey={currentRevision}
+              onReadinessKey={setReadinessKey}
+              onReadinessChange={setReadinessState}
+            />
+            <DecisionLedgerPanel
+              analysis={analysis}
+              brief={brief}
+              questions={questions}
+              versions={versions}
+              events={ledgerEvents}
+              readiness={readinessState}
+            />
+            <ResponsibilitiesPanel
+              items={responsibilities}
+              onAdd={(entry) => {
+                const res = addResponsibility(activeProjectId, entry);
+                if (res.ok) {
+                  setResponsibilities(res.items);
+                  const ev = recordLedgerEvent(activeProjectId, {
+                    type: "responsibility_assigned",
+                    summary: `Assigned (${entry.assigned_to}): ${entry.description}`,
+                    dedupe_key: `resp_add:${res.item.responsibility_id}`,
+                  });
+                  if (ev.ok && ev.events) setLedgerEvents(ev.events);
+                }
+              }}
+              onStatusChange={(id, status) => {
+                const res = updateResponsibilityStatus(activeProjectId, id, status);
+                if (res.ok) {
+                  setResponsibilities(res.items);
+                  if (status === "completed") {
+                    const item = res.items.find((r) => r.responsibility_id === id);
+                    const ev = recordLedgerEvent(activeProjectId, {
+                      type: "responsibility_completed",
+                      summary: `Marked completed: ${item?.description || id}`,
+                      dedupe_key: `resp_done:${id}`,
+                    });
+                    if (ev.ok && ev.events) setLedgerEvents(ev.events);
+                  }
+                }
+              }}
+              onDelete={(id) => {
+                setResponsibilities(deleteResponsibility(activeProjectId, id));
+              }}
+            />
             <ReviewPanel
               sourceText={sourceText || originalTextAtAnalyze || requestText}
               analysis={analysis}
@@ -832,7 +1228,12 @@ export default function App() {
                 approved={effectiveApproved}
                 versionNumber={currentVersionNumber}
                 busy={reviewBusy}
-                approvalBlocked={unresolvedConflicts}
+                approvalBlocked={approvalBlocked}
+                approvalReason={approvalBlockReason}
+                conflictFields={[...unresolvedConflictFields, ...exclusionConflicts]}
+                readinessBlockers={readinessState?.blockers ?? []}
+                readinessOverrideConfirmed={readinessOverrideConfirmed}
+                onToggleReadinessOverride={setReadinessOverrideConfirmed}
                 snapshot={snapshot}
                 onToggleApprove={handleToggleApprove}
                 onUpdateField={handleUpdateField}
@@ -853,12 +1254,35 @@ export default function App() {
               />
 
               <ExportBar
+                key={`export-${activeProjectId}`}
                 projectId={activeProjectId}
                 snapshot={snapshot}
                 approved={effectiveApproved}
                 versionNumber={currentVersionNumber}
                 versions={versions}
                 originalText={sourceText || originalTextAtAnalyze || requestText}
+                responsibilities={responsibilities}
+                visibility={exportVisibility}
+                onVisibilityChange={setExportVisibility}
+                includeResponsibilities={exportIncludeResp}
+                onIncludeResponsibilitiesChange={setExportIncludeResp}
+              />
+              <DecisionReceiptPanel
+                currentVersion={versions.at(-1) ?? null}
+                previousVersion={versions.length >= 2 ? versions.at(-2) : null}
+                resolutions={acceptedResolutions}
+                ledgerEvents={ledgerEvents}
+                onReceiptGenerated={(receipt) => {
+                  const res = recordLedgerEvent(activeProjectId, {
+                    type: "receipt_generated",
+                    summary: `Generated decision receipt for v${receipt.version_number} (${receipt.status})`,
+                    version_id: receipt.version_id,
+                    version_number: receipt.version_number,
+                    receipt_ref: `${receipt.version_id}:${receipt.generated_at}`,
+                    dedupe_key: `receipt:${receipt.version_id}:${receipt.generated_at}`,
+                  });
+                  if (res.ok && res.events) setLedgerEvents(res.events);
+                }}
               />
               <div className="print-output print-only-container relative">
                 {!effectiveApproved && (
@@ -870,9 +1294,14 @@ export default function App() {
                   </div>
                 )}
                 <div className="relative z-10 mb-3 border-b border-slate-200 pb-2 text-xs font-bold text-slate-700">
-                  BriefReady · v{currentVersionNumber} · {effectiveApproved ? "Approved" : "DRAFT — Not yet approved"}
+                  BriefReady · v{currentVersionNumber} · {effectiveApproved ? "Approved" : "DRAFT — Not yet approved"} · {exportVisibility === "client_ready" ? "Client-ready" : "Internal"}
                 </div>
-                <BriefOutput snapshot={snapshot} includeFields />
+                <BriefOutput
+                  snapshot={snapshot}
+                  includeFields
+                  visibility={exportVisibility}
+                  responsibilities={exportIncludeResp ? responsibilities : []}
+                />
               </div>
             </div>
           </div>

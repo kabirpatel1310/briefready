@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Plus, RefreshCw, X } from "lucide-react";
 import { analyze } from "../api";
 import { MAX_COMBINED_CHARS, countCharacters } from "../utils/clarifications";
+import { classifyInputIntentLocal } from "../utils/inputIntent.js";
 import { isIdenticalChange } from "./ChangeCard";
 
 const KIND_OPTIONS = [
@@ -125,6 +126,17 @@ export default function AddToBrief({
     if (rows.some((row) => countCharacters(row.details) > MAX_DETAILS_CHARS)) {
       setError("Each addition must be 200 characters or fewer.");
       return;
+    }
+
+    // Validate follow-up additions before sending or changing the brief.
+    for (const row of rows) {
+      const details = String(row.details || "").trim();
+      if (!details) continue;
+      const intent = classifyInputIntentLocal(details, { isFollowup: true });
+      if (!intent.accepted) {
+        setError(intent.assistant_message || "Please enter a valid requirement, exclusion, or clarification.");
+        return;
+      }
     }
 
     const currentBase = String(baseText || "");
