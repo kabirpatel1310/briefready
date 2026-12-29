@@ -55,7 +55,7 @@ import {
   updateResponsibilityStatus,
 } from "../src/history/responsibilities.js";
 import { listProposals, saveProposals } from "../src/history/proposals.js";
-import { deleteShareMetaForProject } from "../src/api.js";
+import { deleteShareMetaForProject, toBackendHistorySnapshot } from "../src/api.js";
 import { readFileSync } from "node:fs";
 const source = "Site for our bakery. Budget ₹20,000. No online payments.";
 const analysis = {
@@ -873,4 +873,30 @@ test("Q03: answering clarification questions and clicking Skip remaining preserv
   // Ensure App.jsx routes answered skips through handleUpdateAnalysis()
   const appSrc = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
   assert.match(appSrc, /if \(shouldApplyAnswersOnSkip\(initialQuestions, questionAnswers\)\)\s*\{\s*void handleUpdateAnalysis\(\);/);
+});
+
+test("Q10: toBackendHistorySnapshot normalizes resolutions to backend ResolutionItem schema (key + enum choice)", () => {
+  const snap = toBackendHistorySnapshot({
+    version_id: "v3",
+    number: 3,
+    trigger: "reply",
+    status: "approved",
+    sourceText: "Build a 3-page website. Deadline 15 January 2027. Deadline 1 February 2027.",
+    requirements: [],
+    resolutions: [
+      { topic: "deadline", quote: "1 February 2027", choice: "Use new" },
+      { topic: "budget", quote: "₹20,000", choice: "Keep old" },
+      { topic: "features", quote: "Custom search", choice: "Edit" },
+    ],
+    brief: { fields: [] },
+  });
+  assert.equal(snap.resolutions.length, 3);
+  assert.deepEqual(
+    snap.resolutions.map(({ key, choice, value, quote }) => ({ key, choice, value, quote })),
+    [
+      { key: "deadline", choice: "use_new", value: "1 February 2027", quote: "1 February 2027" },
+      { key: "budget", choice: "keep_old", value: "₹20,000", quote: "₹20,000" },
+      { key: "features", choice: "custom", value: "Custom search", quote: "Custom search" },
+    ]
+  );
 });

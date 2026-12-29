@@ -484,7 +484,9 @@ export function toBackendHistorySnapshot(localSnapshot) {
     approved_at: s.approved_at ? String(s.approved_at).slice(0, 64) : null,
     messages: fullSource !== null ? [{ id: "source", role: "client", text: fullSource }] : messages,
     requirements,
-    resolutions: Array.isArray(s.resolutions) ? s.resolutions.slice(0, 100) : [],
+    resolutions: Array.isArray(s.resolutions)
+      ? s.resolutions.map(toBackendResolutionItem).filter(Boolean).slice(0, 100)
+      : [],
     brief: s.brief && typeof s.brief === "object" ? s.brief : {},
   };
 }
@@ -613,19 +615,46 @@ export async function generateChangePacket({
   return data;
 }
 
+function normalizeResolutionChoice(raw) {
+  const s = String(raw ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (s === "keep_old" || s === "keep_earlier" || s === "old") return "keep_old";
+  if (s === "custom" || s === "edit") return "custom";
+  return "use_new";
+}
+
+function toBackendResolutionItem(r) {
+  if (!r || typeof r !== "object") return null;
+  const key = String(r.key || r.topic || "").trim().slice(0, 128);
+  if (!key) return null;
+  const value = String(r.value ?? r.final_value ?? r.quote ?? "").slice(0, 1000);
+  const label = VALID_REQ_LABELS.has(r.label) ? r.label : null;
+  return {
+    key,
+    choice: normalizeResolutionChoice(r.choice ?? r.decision),
+    value,
+    ...(label ? { label } : {}),
+    ...(r.text != null ? { text: String(r.text).slice(0, 1000) } : {}),
+    ...(r.quote != null ? { quote: String(r.quote).slice(0, 1000) } : {}),
+    ...(r.source_message ? { source_message: String(r.source_message).slice(0, 64) } : {}),
+    ...(Number.isInteger(r.start) && r.start >= 0 ? { start: r.start } : {}),
+    ...(Number.isInteger(r.end) && r.end >= 0 ? { end: r.end } : {}),
+  };
+}
+
 function normalizeReceiptResolution(r) {
   if (!r || typeof r !== "object") return null;
   const key = String(r.key || r.topic || "").trim();
   if (!key) return null;
+  const choice = normalizeResolutionChoice(r.choice ?? r.decision);
   return {
     key,
     topic: r.topic || key,
-    decision: r.decision || r.choice || "use_new",
+    decision: r.decision ? normalizeResolutionChoice(r.decision) : choice,
     final_value: r.final_value ?? r.value ?? r.quote ?? "",
     previous_value: r.previous_value ?? r.old_value ?? null,
     quote: r.quote ?? r.value ?? null,
     source_message: r.source_message ?? null,
-    choice: r.choice || (r.decision === "keep_old" || r.decision === "keep_earlier" ? "keep_old" : r.decision === "custom" ? "custom" : "use_new"),
+    choice,
     value: r.value ?? r.final_value ?? r.quote ?? "",
   };
 }
