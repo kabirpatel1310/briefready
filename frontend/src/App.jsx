@@ -29,6 +29,7 @@ import ReadinessPanel from "./components/ReadinessPanel";
 import DecisionReceiptPanel from "./components/DecisionReceiptPanel";
 import DecisionLedgerPanel from "./components/DecisionLedgerPanel";
 import ResponsibilitiesPanel from "./components/ResponsibilitiesPanel";
+import TraceabilityMatrixPanel from "./components/TraceabilityMatrixPanel";
 import {
   clearLedgerEvents,
   deleteLedgerForProject,
@@ -84,7 +85,7 @@ export default function App() {
   const [updatingAnalysis, setUpdatingAnalysis] = useState(false);
   const [error, setError] = useState("");
 
-  // Step A -> B -> C -> D flow state (in-memory only; never stored in browser storage)
+  // Step A -> B -> C -> D flow state (active UI state in memory; saved projects/version history persist in localStorage)
   const [flowStage, setFlowStage] = useState("idle"); // "idle" | "questions" | "analysis"
   const [initialAnalysis, setInitialAnalysis] = useState(null);
   const [initialQuestions, setInitialQuestions] = useState([]);
@@ -790,9 +791,15 @@ export default function App() {
     const nextBrief = buildEditableBrief(data.brief, data);
 
     const wasApproved = approved;
+    const resolvedTopics = new Set(nextResolutions.map((r) => String(r?.topic || "").trim().toLowerCase()).filter(Boolean));
+    const freshQuestions = buildOpenTopicQuestions(data).questions.filter((q) => {
+      const qt = String(q?.topic || "").trim().toLowerCase();
+      if (resolvedTopics.has(qt) && /conflicting statements/i.test(String(q?.text || ""))) return false;
+      return true;
+    });
     setAnalysis(data);
     setBrief(nextBrief);
-    setQuestions(buildOpenTopicQuestions(data).questions);
+    setQuestions(freshQuestions);
     setSourceText(nextSourceText);
 
     const evConf = recordLedgerEvent(activeProjectId, {
@@ -824,8 +831,20 @@ export default function App() {
     .filter((ch) => ch.type === "contradiction" && !ch.resolution)
     .map((ch) => ch.topic || "conflict");
   // Q02: Detect fields that are both confirmed/manual in brief.fields AND present in exclusions.
+  // For multi-item topics (platform, features, integrations), compare actual item values so
+  // "Android confirmed, iOS excluded" (IND-07) is NOT falsely flagged as a conflict.
   const exclusionConflicts = [];
   if (brief) {
+    const multiItemExclTopics = new Set(["platform", "platforms", "features", "integrations"]);
+    const stripItemNeg = (s) =>
+      String(s ?? "")
+        .trim()
+        .toLowerCase()
+        .replace(/^(?:platform|feature|integration|payments?|accounts?)\s*:\s*/i, "")
+        .replace(/^(?:no|without|exclude|excluding|not)\s+/i, "")
+        .replace(/\s+(?:abhi\s+)?(?:nahi\s+chahiye|nahi|excluded|not\s+required)$/i, "")
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim();
     const exclList = brief.exclusions ?? [];
     for (const f of brief.fields ?? []) {
       if (f.status !== "confirmed" && f.status !== "manual") continue;
@@ -833,9 +852,15 @@ export default function App() {
       const ft = fn.replace(/\s+/g, "_");
       const val = String(f.value || "").trim().toLowerCase();
       if (!val || val === "to be confirmed") continue;
+      const valItems = val.split(/[;,]+/).map(stripItemNeg).filter(Boolean);
       const hit = exclList.some((ex) => {
         const et = String(ex?.topic || "").trim().toLowerCase();
         const etxt = String(ex?.text || "").trim().toLowerCase();
+        const exItem = stripItemNeg(ex?.quote || ex?.text || "");
+        if (multiItemExclTopics.has(ft) || multiItemExclTopics.has(et)) {
+          if (et !== ft && et !== fn) return false;
+          return Boolean(exItem && valItems.some((vi) => vi === exItem));
+        }
         return (et && (et === ft || et === fn)) || (etxt && (etxt.includes(fn) && fn.length > 2));
       });
       if (hit) exclusionConflicts.push(f.name);
@@ -1183,6 +1208,16 @@ export default function App() {
               events={ledgerEvents}
               readiness={readinessState}
             />
+            <TraceabilityMatrixPanel
+              snapshot={snapshot}
+              brief={brief}
+              dependencyGraph={analysis?.dependency_graph ?? null}
+              responsibilities={responsibilities}
+              questions={questions}
+              unresolvedConflictFields={[...unresolvedConflictFields, ...exclusionConflicts]}
+              approved={effectiveApproved}
+              versionNumber={currentVersionNumber}
+            />
             <ResponsibilitiesPanel
               items={responsibilities}
               onAdd={(entry) => {
@@ -1269,6 +1304,8 @@ export default function App() {
                 versions={versions}
                 originalText={sourceText || originalTextAtAnalyze || requestText}
                 responsibilities={responsibilities}
+                dependencyGraph={analysis?.dependency_graph ?? null}
+                unresolvedConflictFields={[...unresolvedConflictFields, ...exclusionConflicts]}
                 visibility={exportVisibility}
                 onVisibilityChange={setExportVisibility}
                 includeResponsibilities={exportIncludeResp}
@@ -1277,6 +1314,7 @@ export default function App() {
               <DecisionReceiptPanel
                 currentVersion={versions.at(-1) ?? null}
                 previousVersion={versions.length >= 2 ? versions.at(-2) : null}
+                versions={versions}
                 resolutions={acceptedResolutions}
                 ledgerEvents={ledgerEvents}
                 onReceiptGenerated={(receipt) => {

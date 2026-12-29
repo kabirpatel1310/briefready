@@ -686,3 +686,74 @@ export async function generateDecisionReceipt({
   }
   return data;
 }
+
+export async function extractDocumentFile(file, { signal } = {}) {
+  if (!file) throw new Error("Choose a file to extract.");
+  const form = new FormData();
+  form.append("file", file);
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, REQUEST_TIMEOUT_MS);
+  const onExternalAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort();
+    } else {
+      signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
+  try {
+    const res = await fetch(`${API_URL}/intake/document`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      body: form,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      let message = "";
+      let code = "";
+      try {
+        const errBody = await res.json();
+        code = typeof errBody?.error === "string" ? errBody.error : "";
+        message = typeof errBody?.message === "string" ? errBody.message : "";
+      } catch {
+        // non-JSON response
+      }
+      if (res.status === 404 || res.status === 405) {
+        const err = new Error(
+          "Document extraction is temporarily unavailable on this backend version. You can still upload TXT/MD via Transcript intake or paste the text directly."
+        );
+        err.code = "endpoint_unavailable";
+        err.status = res.status;
+        throw err;
+      }
+      const err = new Error(message || `Could not extract text from this document (HTTP ${res.status}).`);
+      err.code = code || `http_${res.status}`;
+      err.status = res.status;
+      throw err;
+    }
+    const data = await res.json();
+    if (!data || typeof data.extracted_text !== "string" || !data.source_id) {
+      throw new Error("Document extractor returned an unexpected response.");
+    }
+    return data;
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      if (timedOut) {
+        throw new Error("Document extraction timed out. Try a smaller file.");
+      }
+      const cancelled = new Error("Upload cancelled.");
+      cancelled.code = "cancelled";
+      throw cancelled;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener("abort", onExternalAbort);
+  }
+}

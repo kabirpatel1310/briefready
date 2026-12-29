@@ -119,6 +119,26 @@ export function buildOpenTopicQuestions(analysis) {
     }
   }
 
+  // Defense-in-depth: never reintroduce scalar questions for topics already confirmed or excluded
+  // (unless requirement_coverage explicitly flags conflicting or partially_covered).
+  const MULTI_ITEM_TOPICS = new Set(["features", "integrations", "platform"]);
+  const excludedList = Array.isArray(analysis?.excluded) ? analysis.excluded : [];
+  for (const c of claimsList) {
+    const key = normalizeTopicKey(c?.topic);
+    if (!key || MULTI_ITEM_TOPICS.has(key)) continue;
+    if (String(c?.label || "").toLowerCase() !== "confirmed") continue;
+    const covStatus = String(coverageByTopic.get(key)?.status || "").toLowerCase();
+    if (covStatus === "conflicting" || covStatus === "partially_covered") continue;
+    suppressedTopics.add(key);
+  }
+  for (const ex of excludedList) {
+    const key = normalizeTopicKey(ex?.topic);
+    if (!key || MULTI_ITEM_TOPICS.has(key)) continue;
+    const covStatus = String(coverageByTopic.get(key)?.status || "").toLowerCase();
+    if (covStatus === "conflicting") continue;
+    suppressedTopics.add(key);
+  }
+
   const responseQuestionByTopic = new Map();
   for (const q of responseQuestions) {
     const key = normalizeTopicKey(q?.topic);

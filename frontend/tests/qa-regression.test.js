@@ -16,13 +16,17 @@ import {
 } from "../src/history/ledger.js";
 import { buildFilteredPayload } from "../src/shares/store.js";
 import {
+  buildGitHubIssuesMarkdown,
+  buildJiraJson,
   buildPrintHtml,
+  buildTasksCsv,
   buildVersionedHtml,
   buildVersionedJson,
   buildVersionedMarkdown,
   safeExportFilename,
   sanitizeExportSnapshot,
 } from "../src/utils/exportFormats.js";
+import { buildTraceabilityMatrix } from "../src/utils/traceability.js";
 import {
   PROJECT_TEMPLATES,
   buildTemplatePromptSnippet,
@@ -56,6 +60,7 @@ import {
 } from "../src/history/responsibilities.js";
 import { listProposals, saveProposals } from "../src/history/proposals.js";
 import { deleteShareMetaForProject, toBackendHistorySnapshot } from "../src/api.js";
+import { selectBeforeVersionForReceipt } from "../src/history/receiptHelpers.js";
 import { readFileSync } from "node:fs";
 const source = "Site for our bakery. Budget ₹20,000. No online payments.";
 const analysis = {
@@ -944,4 +949,204 @@ test("Q10: toBackendHistorySnapshot normalizes resolutions to backend Resolution
       { key: "features", choice: "custom", value: "Custom search", quote: "Custom search" },
     ]
   );
+});
+
+test("R3-RESIDUAL-01: selectBeforeVersionForReceipt picks the pre-conflict version (v1) instead of intermediate v2", () => {
+  const v1 = {
+    version_id: "v1",
+    number: 1,
+    status: "approved",
+    requirements: [{ topic: "deadline", label: "confirmed", quote: "15 January 2027", value: "15 January 2027" }],
+    brief: { fields: [{ name: "Deadline", value: "15 January 2027", status: "confirmed", quote: "15 January 2027" }] },
+  };
+  const v2 = {
+    version_id: "v2",
+    number: 2,
+    status: "draft",
+    requirements: [{ topic: "deadline", label: "confirmed", quote: "1 February 2027", value: "1 February 2027" }],
+    brief: { fields: [{ name: "Deadline", value: "1 February 2027", status: "confirmed", quote: "1 February 2027" }] },
+  };
+  const v3 = {
+    version_id: "v3",
+    number: 3,
+    status: "approved",
+    requirements: [{ topic: "deadline", label: "confirmed", quote: "1 February 2027", value: "1 February 2027" }],
+    resolutions: [{ key: "deadline", topic: "deadline", choice: "use_new", value: "1 February 2027", quote: "1 February 2027" }],
+    brief: { fields: [{ name: "Deadline", value: "1 February 2027", status: "confirmed", quote: "1 February 2027" }] },
+  };
+
+  const chosen = selectBeforeVersionForReceipt([v1, v2, v3], v3, v3.resolutions);
+  assert.equal(chosen?.version_id, "v1", "must pick v1 (15 January 2027), not v2 (already 1 February 2027)");
+});
+
+test("P1 traceability matrix & PM exports keep exact evidence, never claim tests ran, and neutralize CSV formulas", () => {
+  const snap = {
+    title: "Clinic Portal",
+    fields: [
+      { name: "Deliverable", value: "Website", status: "confirmed", quote: "3-page clinic website", edited: false },
+      { name: "Features", value: "=HYPERLINK('evil') Contact form", status: "manual", quote: "old quote", edited: true },
+    ],
+    checklist: [{ item: "Contact form", status: "confirmed", quote: "contact form" }],
+    manual_checklist: [],
+    exclusions: [{ text: "No online payments", quote: "no online payments" }],
+    questions: [{ topic: "budget", text: "What is your budget?", why: "Internal cost check", priority: 1 }],
+  };
+  const graph = {
+    nodes: [
+      { id: "contact_form", label: "Contact form", topic: "features" },
+      { id: "email_delivery", label: "Email delivery", topic: "integrations" },
+    ],
+    edges: [{ source: "email_delivery", target: "contact_form", kind: "requires" }],
+  };
+  const responsibilities = [{ description: "Contact form copy", assigned_to: "client", status: "pending" }];
+
+  const matrix = buildTraceabilityMatrix({
+    snapshot: snap,
+    dependencyGraph: graph,
+    responsibilities,
+    questions: snap.questions,
+    unresolvedConflictFields: ["Deadline"],
+    approved: false,
+    versionNumber: 2,
+  });
+
+  assert.ok(matrix.rows.length >= 2);
+  assert.match(matrix.rows[0].id, /^REQ-[A-Z0-9]{1,4}-[A-Z0-9]{5}$/);
+  assert.equal(matrix.rows[0].quote, "3-page clinic website");
+  assert.equal(matrix.rows[0].testStatus, "not_run");
+  assert.equal(matrix.rows[1].edited, true);
+  assert.equal(matrix.rows[1].quote, null, "edited requirement must never expose old quote");
+  assert.equal(matrix.metrics.openConflicts, 1);
+  assert.equal(matrix.metrics.unresolvedQuestions, 1);
+  assert.equal(matrix.metrics.approvalStatus, "Draft");
+
+  // IDs must stay 100% stable under reorder, addition, and removal
+  const reorderedSnap = {
+    ...snap,
+    fields: [
+      { name: "Budget", value: "₹20,000", status: "confirmed", quote: "₹20,000", edited: false },
+      ...snap.fields.slice().reverse(),
+    ],
+  };
+  const reorderedMatrix = buildTraceabilityMatrix({ snapshot: reorderedSnap, dependencyGraph: graph });
+  const idByTitle1 = new Map(matrix.rows.map((r) => [r.title, r.id]));
+  const idByTitle2 = new Map(reorderedMatrix.rows.map((r) => [r.title, r.id]));
+  for (const [title, id] of idByTitle1.entries()) {
+    assert.equal(idByTitle2.get(title), id, `ID drifted for ${title}`);
+  }
+
+  // CSV neutralizes formula injection and marks tests not_run
+  const csv = buildTasksCsv(snap, { versionNumber: 2, approved: false, visibility: "internal", dependencyGraph: graph, responsibilities });
+  assert.ok(csv.includes(matrix.rows[0].id));
+  assert.match(csv, /"not_run"/);
+  assert.doesNotMatch(csv, /"old quote"/);
+  assert.ok(!csv.includes('"=HYPERLINK'), "formula cell must not start unescaped with =");
+
+  // GitHub Issues and Jira exports retain REQ IDs and honest not_run status
+  const gh = buildGitHubIssuesMarkdown(snap, { versionNumber: 2, approved: false, visibility: "internal", dependencyGraph: graph, responsibilities });
+  assert.ok(gh.includes(`[${matrix.rows[0].id}]`));
+  assert.match(gh, /DRAFT v2/);
+  assert.match(gh, /not run/i);
+
+  const jira = JSON.parse(buildJiraJson(snap, { versionNumber: 2, approved: true, visibility: "internal", dependencyGraph: graph, responsibilities }));
+  assert.equal(jira.format, "jira_import_compatible");
+  assert.equal(jira.approval_status, "approved");
+  assert.equal(jira.issues[0].external_id, matrix.rows[0].id);
+
+  // Internal vs Client-ready isolation on JSON/Markdown exports
+  const clientJson = JSON.parse(buildVersionedJson(snap, { versionNumber: 2, approved: true, visibility: "client_ready" }));
+  assert.equal(clientJson.traceability_matrix, undefined);
+  const internalJson = JSON.parse(buildVersionedJson(snap, { versionNumber: 2, approved: true, visibility: "internal", dependencyGraph: graph }));
+  assert.ok(Array.isArray(internalJson.traceability_matrix));
+  assert.ok(internalJson.traceability_matrix.length >= 2);
+});
+
+test("Phase 2 & 3 static contract checks: VoiceInputControl & DocumentUploadControl wire cleanly into InputPanel", () => {
+  const inputSrc = readFileSync(new URL("../src/components/InputPanel.jsx", import.meta.url), "utf8");
+  assert.match(inputSrc, /<VoiceInputControl/);
+  assert.match(inputSrc, /<DocumentUploadControl/);
+
+  const voiceSrc = readFileSync(new URL("../src/components/VoiceInputControl.jsx", import.meta.url), "utf8");
+  assert.match(voiceSrc, /SpeechRecognition/);
+  assert.match(voiceSrc, /webkitSpeechRecognition/);
+  assert.match(voiceSrc, /not guaranteed offline/i);
+  assert.match(voiceSrc, /Confirm replace existing text\?/);
+
+  const docSrc = readFileSync(new URL("../src/components/DocumentUploadControl.jsx", import.meta.url), "utf8");
+  assert.match(docSrc, /extractDocumentFile/);
+  assert.match(docSrc, /\.pdf,\.docx,\.txt,\.md,\.markdown,\.csv/);
+  assert.match(docSrc, /not stored permanently/i);
+
+  const apiSrc = readFileSync(new URL("../src/api.js", import.meta.url), "utf8");
+  assert.match(apiSrc, /\/intake\/document/);
+  assert.match(apiSrc, /endpoint_unavailable/);
+});
+
+test("context-aware clarification defense-in-depth: confirmed/excluded scalar topics never re-asked even without coverage row", () => {
+  const result = buildOpenTopicQuestions({
+    claims: [
+      { topic: "deliverable", label: "confirmed", quote: "website" },
+      { topic: "deadline", label: "confirmed", quote: "within one week" },
+      { topic: "budget", label: "confirmed", quote: "₹25,000" },
+    ],
+    excluded: [{ topic: "payments", quote: "No online payments" }],
+    missing: [
+      { topic: "deadline", importance: "high" },
+      { topic: "budget", importance: "high" },
+      { topic: "goal", importance: "high" },
+    ],
+    questions: [
+      { id: "q-dl", topic: "deadline", priority: 1, text: "What is your deadline?" },
+      { id: "q-b", topic: "budget", priority: 2, text: "What is your budget?" },
+      { id: "q-g", topic: "goal", priority: 3, text: "What is your goal?" },
+    ],
+    requirement_coverage: [],
+  });
+  const topics = result.questions.map((q) => q.topic);
+  assert.ok(!topics.includes("deadline"), "confirmed deadline must never be re-asked");
+  assert.ok(!topics.includes("budget"), "confirmed budget must never be re-asked");
+  assert.ok(!topics.includes("payments"), "excluded payments must never be re-asked");
+  assert.ok(topics.includes("goal"), "genuinely missing goal must still be asked");
+});
+
+test("Decision Ledger keeps distinct values for confirmed and excluded items on same category (platform, features, integrations)", () => {
+  const entries = buildLedgerEntries({
+    analysis: {
+      claims: [
+        { topic: "platform", label: "confirmed", text: "Platform: Android", quote: "Android", start: 0, end: 7 },
+        { topic: "features", label: "confirmed", text: "Feature requested: contact form", quote: "contact form", start: 10, end: 22 },
+        { topic: "integrations", label: "confirmed", text: "Integration: Google Maps", quote: "Google Maps", start: 30, end: 41 },
+      ],
+      excluded: [
+        { topic: "platform", label: "excluded", text: "Platform: iOS", quote: "iOS abhi nahi chahiye", start: 21, end: 42 },
+        { topic: "features", label: "excluded", text: "blog excluded", quote: "no blog", start: 45, end: 52 },
+        { topic: "integrations", label: "excluded", text: "Integration with Salesforce excluded", quote: "no Salesforce", start: 55, end: 68 },
+      ],
+    },
+    brief: {
+      fields: [
+        { name: "Platform", value: "Android (edited)", status: "manual", edited: true, quote: null },
+        { name: "Features", value: "contact form", status: "confirmed", quote: "contact form" },
+        { name: "Integrations", value: "Google Maps", status: "confirmed", quote: "Google Maps" },
+      ],
+    },
+  });
+
+  const platConf = entries.find((e) => e.topic === "platform" && e.classification === "manual");
+  const platExcl = entries.find((e) => e.topic === "platform" && e.classification === "excluded");
+  assert.ok(platConf, "confirmed/edited Android platform entry must exist");
+  assert.ok(platExcl, "excluded iOS platform entry must stay excluded even if Platform field was edited");
+  assert.equal(platExcl.value, "Platform: iOS");
+  assert.equal(platExcl.quote, "iOS abhi nahi chahiye");
+  assert.ok(!/android/i.test(platExcl.value), "excluded iOS entry must never display Android");
+
+  const featConf = entries.find((e) => e.topic === "features" && e.classification === "confirmed");
+  const featExcl = entries.find((e) => e.topic === "features" && e.classification === "excluded");
+  assert.match(featConf.value, /contact form/i);
+  assert.match(featExcl.value, /blog excluded/i);
+
+  const intConf = entries.find((e) => e.topic === "integrations" && e.classification === "confirmed");
+  const intExcl = entries.find((e) => e.topic === "integrations" && e.classification === "excluded");
+  assert.match(intConf.value, /google maps/i);
+  assert.match(intExcl.value, /salesforce/i);
 });

@@ -191,10 +191,27 @@ def compute_readiness(
             )
 
     # 3. Open high-priority / high-impact questions
+    active_conflict_topics = {
+        str(it.linked_topic or "").lower()
+        for it in items
+        if it.kind == "unresolved_conflict" and it.linked_topic
+    }
+    confirmed_claim_topics = {
+        str(_get(c, "topic", "") or "").lower()
+        for c in (claims or [])
+        if str(_get(c, "label", "") or "") == "confirmed"
+    }
     for q in questions or []:
         q_topic = str(_get(q, "topic", "") or "")
         q_text = str(_get(q, "text", "") or "")
         q_why = str(_get(q, "why", "") or "Clarification needed to unblock scope.")
+        # Skip stale conflict questions when the topic is already resolved and confirmed
+        if (
+            "conflicting statements" in q_text.lower()
+            and q_topic.lower() not in active_conflict_topics
+            and q_topic.lower() in confirmed_claim_topics
+        ):
+            continue
         req_flag = _get(q, "required_for_readiness", True)
         if req_flag is False or cov_status_by_topic.get(q_topic.lower()) == "optional":
             continue

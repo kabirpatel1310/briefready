@@ -15,6 +15,7 @@ from app.rules import (
     find_negation_match_spans,
     find_negation_matches,
     is_non_rejecting_budget_phrase,
+    is_non_rejecting_deadline_phrase,
     is_only_vague_term,
     scan_vague_terms,
 )
@@ -291,6 +292,8 @@ def _negation_applies_to_span(
     # 'no budget constraints' describes budget rather than rejecting a feature.
     if topic == "budget" and is_non_rejecting_budget_phrase(clause):
         return False
+    if topic == "deadline" and is_non_rejecting_deadline_phrase(clause):
+        return False
 
     spans = find_negation_match_spans(clause)
     for m_s, m_e, match_text in spans:
@@ -340,7 +343,12 @@ def _extend_span_left_for_modifier(
         if topic == "budget" and is_non_rejecting_budget_phrase(clause):
             return start, end, original_text[start:end]
         if neg_spans:
-            closest_s, _ = max(neg_spans, key=lambda item: item[0])
+            closest_s, closest_e = max(neg_spans, key=lambda item: item[0])
+            intervening = clause[closest_e:rel_s]
+            # Avoid extending across a conjunction/list separator so 'No login or online payments'
+            # preserves both excluded items without overlapping spans.
+            if re.search(r"\b(?:or|and|nor)\b|,", intervening, re.IGNORECASE):
+                return start, end, original_text[start:end]
             new_start = clause_start + closest_s
             if 0 <= new_start < start < end <= len(original_text):
                 return new_start, end, original_text[new_start:end]
@@ -508,6 +516,9 @@ def validate_claims(
             if topic == "budget" and final_label == "excluded" and is_non_rejecting_budget_phrase(clause):
                 final_label = "unclear"
                 reason = f"Budget limit described as open/unconstrained ({reason})"
+            if topic == "deadline" and final_label == "excluded" and is_non_rejecting_deadline_phrase(clause):
+                final_label = "unclear"
+                reason = f"Deadline described as flexible/open ({reason})"
             if final_label == "confirmed":
                 if _hedge_applies_to_span(clause, rel_s, rel_e):
                     final_label = "unclear"

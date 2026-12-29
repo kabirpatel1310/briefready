@@ -157,7 +157,7 @@ _NEG_PREFIX_RE = re.compile(
     re.IGNORECASE,
 )
 _ITEM_FILLER = frozenset({"a", "an", "the", "any", "with", "add", "including", "include", "use", "feature"})
-_MULTI_ITEM_TOPICS: frozenset[TopicType] = frozenset({"features", "integrations"})
+_MULTI_ITEM_TOPICS: frozenset[TopicType] = frozenset({"features", "integrations", "platform"})
 
 
 def _canonical_item_phrase(quote: str) -> str:

@@ -8,3 +8,5 @@ __pycache__/
 .pytest_cache/
 *.zip
 _jsui/
+
+frontend/.vite/

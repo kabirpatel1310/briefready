@@ -13,7 +13,7 @@ from app.validator import _CLAUSE_SPLIT_RE, _hedge_applies_to_span, _negation_ap
 
 _DELIVERABLE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(?:web\s*app|mobile\s+applications?|mobile\s+app|android\s+app|ios\s+app|saas|app)\b", re.IGNORECASE), "An application is requested"),
-    (re.compile(r"\b(?:landing\s+page|e-?commerce\s+(?:store|site|website)|website|web\s+site|site|dashboard|portal|directory|portfolio)\b", re.IGNORECASE), "A website/web deliverable is requested"),
+    (re.compile(r"\b(?:landing\s+page|e-?commerce\s+(?:store|site|website)|online\s+(?:store|shop)|website|web\s+site|site|dashboard|portal|directory|portfolio)\b", re.IGNORECASE), "A website/web deliverable is requested"),
     (re.compile(r"\b(?:logo|brand\s+identity|branding|mockup|wireframe|prototype|ui/?ux\s+design)\b", re.IGNORECASE), "A design deliverable is requested"),
 )
 
@@ -24,9 +24,12 @@ _PAGES_RE = re.compile(
 )
 
 _BUDGET_RE = re.compile(
-    r"(?:₹|\$|€|£|rs\.?|inr|usd)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
-    r"|\b\d[\d,]*\s*(?:k\s*(?:inr|usd|rs)?|inr|usd|hazaar|hazar|lakh)\b"
-    r"|\bbudget\s*(?:is|of|:|under|around|max)?\s*(?:₹|\$|€|£)?\s*\d[\d,]*(?:\s*(?:k|hazaar|hazar|lakh))?\b",
+    r"\bbetween\s+(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\s*(?:and|to|-|–)\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
+    r"|(?:₹|\$|€|£|rs\.?|inr|usd)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\s*(?:to|-|–)\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
+    r"|\b(?:max(?:imum)?|min(?:imum)?|total|development)\s+budget\s*(?:is|of|:|under|around|max)?\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
+    r"|\bbudget\s*(?:is|of|:|under|around|max|up\s+to)?\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
+    r"|(?:₹|\$|€|£|rs\.?|inr|usd)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
+    r"|\b\d[\d,]*\s*(?:k\s*(?:inr|usd|rs)?|inr|usd|hazaar|hazar|lakh)\b",
     re.IGNORECASE,
 )
 
@@ -35,9 +38,12 @@ _DEADLINE_RE = re.compile(
     r"(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\s+\d{1,2}(?:,?\s+\d{4})?|"
     r"(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\s+\d{4}|"
     r"\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4}|"
-    r"(?:in|within)\s+(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:days?|weeks?|months?)|"
+    r"(?:in|within|next)\s+(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|24|48|72)\s+(?:hours?|hrs?|days?|weeks?|months?)|"
+    r"(?:deadline|timeline|delivery|complete(?:d)?|launch)\s*(?:is|of|:|in|within)?\s*(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|24|48|72)\s+(?:hours?|hrs?|days?|weeks?|months?)|"
+    r"(?:by|before)\s+(?:tomorrow|tonight|next\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|month))|"
+    r"(?:before|by)\s+(?:the\s+)?end\s+of\s+(?:this|the)\s+(?:week|month|year)|"
     r"(?:\d+|ek|do|teen|chaar|char|paanch|panch)\s+(?:days?|weeks?|months?|hafte|hafta|din|mahine|mahina)\s+(?:mein|tak|me)|"
-    r"end\s+of\s+(?:the\s+)?(?:month|week|year)|q[1-4]\s+\d{4})\b",
+    r"end\s+of\s+(?:this|the)\s+(?:month|week|year)|q[1-4]\s+\d{4})\b",
     re.IGNORECASE,
 )
 
@@ -164,13 +170,21 @@ _TEMPLATE_QUESTION_PREFIX_RE = re.compile(
     r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?\[Question\s+to\s+confirm\b[^\]]*\]\s*:?",
     re.IGNORECASE,
 )
-_POLITE_REQUEST_OPENER_RE = re.compile(
-    r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?(?:can|could|will|would)\s+(?:you|u|your\s+team|the\s+team|we)\s+(?:please\s+)?"
-    r"(?:build|make|create|design|redesign|develop|implement|set\s+up|add|help\s+(?:us|me)\s+(?:build|make|create|design|redesign))\b",
+_LEGACY_QUESTION_CLAUSE_RE = re.compile(
+    r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?(?:\[\s?\]\s*)?(?:"
+    r"discovery\s+questions?\b"
+    r"|open\s+questions?\b"
+    r"|questions?\s+for\s+(?:the\s+)?client\b"
+    r"|questions?\s+to\s+ask\b"
+    r"|confirm\s+with\s+(?:the\s+)?client\b"
+    r"|not\s+confirmed\s+scope\b"
+    r")"
+    r"|^\s*[-*]\s*\[\s\]\s+"
+    r"|\(\s*not\s+confirmed(?:\s+scope)?\s*\)",
     re.IGNORECASE,
 )
-_INTERROGATIVE_QUESTION_RE = re.compile(
-    r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?(?:is|are|do|does|did|will|would|could|should|can|which|what|who|where|when|how)\b.+\?\s*$",
+_UNMARKED_DISCOVERY_QUESTION_RE = re.compile(
+    r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?(?:is|are|do|does|should|which)\b.+\b(?:needed|required|included|static|at\s+launch)\b",
     re.IGNORECASE,
 )
 _SENTENCE_SPLIT_RE = re.compile(r"[.!?\n;—–]+")
@@ -206,15 +220,12 @@ def _iter_clauses_with_offsets(text: str) -> list[tuple[int, str, bool]]:
     spans: list[tuple[int, str, bool]] = []
     for s_start, s_end, delim in sentence_spans:
         sentence = text[s_start:s_end]
-        full_sentence = f"{sentence}{delim}"
         is_q = bool(
             _TEMPLATE_QUESTION_PREFIX_RE.search(sentence)
+            or _LEGACY_QUESTION_CLAUSE_RE.search(sentence)
             or (
-                not _POLITE_REQUEST_OPENER_RE.match(sentence)
-                and (
-                    ("?" in delim and _INTERROGATIVE_QUESTION_RE.match(full_sentence.strip()))
-                    or (not delim and _INTERROGATIVE_QUESTION_RE.match(sentence.strip()))
-                )
+                "?" in delim
+                and _UNMARKED_DISCOVERY_QUESTION_RE.match(sentence)
             )
         )
         if is_q:
@@ -426,17 +437,27 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "confidence": 0.78,
                 }
             )
-        elif "budget" in clause.lower() and ("flexible" in clause.lower() or hedged):
+        elif "budget" in clause.lower() and (
+            "flexible" in clause.lower()
+            or hedged
+            or re.search(
+                r"\b(?:undecided|not\s+(?:decided|finali[sz]ed|fixed|sure|set)|"
+                r"haven'?t\s+(?:decided|finali[sz]ed|set)|have\s+not\s+(?:decided|finali[sz]ed|set)|"
+                r"will\s+be\s+discussed(?:\s+later)?|discussed\s+later|to\s+be\s+(?:decided|confirmed|discussed)|tbd)\b",
+                clause,
+                re.IGNORECASE,
+            )
+        ):
             candidates.append(
                 {
                     "topic": "budget",
                     "label": "unclear",
-                    "text": "Budget is described as flexible/uncertain",
+                    "text": "Budget is described as flexible/undecided",
                     "quote": clause,
                     "start": clause_start,
                     "end": clause_start + len(clause),
-                    "reason": "Budget is not fixed (rules mode)",
-                    "confidence": 0.75,
+                    "reason": "Budget is not finalized (rules mode)",
+                    "confidence": 0.76,
                 }
             )
 
@@ -455,10 +476,23 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
                     "confidence": 0.82,
                 }
             )
-        elif any(k in clause.lower() for k in ("deadline", "timeline", "launch", "schedule", "delivery")) and (
-            "flexible" in clause.lower() or hedged
+        elif (
+            any(k in clause.lower() for k in ("deadline", "timeline", "launch", "schedule", "delivery"))
+            and (
+                "flexible" in clause.lower()
+                or hedged
+                or re.search(r"\b(?:no\s+fixed|not\s+fixed|no\s+strict|open|tbd|to\s+be\s+decided)\b", clause, re.IGNORECASE)
+            )
+        ) or re.search(
+            r"\b(?:no\s+rush|no\s+hurry|not\s+urgent|whenever\s+(?:it(?:'s|\s+is)\s+)?ready|no\s+fixed\s+deadline)\b",
+            clause,
+            re.IGNORECASE,
         ):
-            m_flex = re.search(r"\bflexible\b", clause, re.IGNORECASE)
+            m_flex = re.search(
+                r"\b(?:no\s+rush|no\s+hurry|not\s+urgent|whenever\s+(?:it(?:'s|\s+is)\s+)?ready|no\s+fixed\s+deadline|flexible)\b",
+                clause,
+                re.IGNORECASE,
+            )
             candidates.append(
                 {
                     "topic": "deadline",
