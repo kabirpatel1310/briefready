@@ -44,6 +44,8 @@ flowchart TD
 | **Version history** | Multi-project workspace with full local version history (no 5-version cap; 4 MB safety guard), immutable approved snapshots, and semantic diffing (e.g., `"3-page"` vs `"3 pages"`, reversed exclusions flagged as conflicts). |
 | **Collaboration & sharing** | Server-backed expiring/revocable share links (`#/s/<token>`) with server-side field redaction, client feedback/review (optional self-reported name clearly labelled unverified), and local responsibility tracking (`client` / `freelancer`). Legacy `#/share/` links remain supported with a non-revocable warning. |
 | **Professional exports** | Version-stamped Markdown, HTML (escaped), JSON, and PDF/print with **Client-ready / Internal** audience toggle, optional responsibilities section, `DRAFT` watermark on unapproved versions, and historical-version exports. |
+| **Requirement traceability & delivery readiness** | Stable `REQ-xxx` IDs linking confirmed requirements to exact client quotes (or `User-edited` markers), linked dependency graph prerequisites, owner assignments, live delivery readiness metrics, and clearly labelled **suggested** acceptance criteria & test scenarios (always marked `not run` — never claimed as executed). Included in **Internal** exports only. |
+| **PM interoperability exports** | Collapsible **PM exports** bar generating **CSV Tasks** (RFC 4180 escaped with spreadsheet formula-injection neutralization), **GitHub Issues (`.md`)**, and **Jira Import (`.json`)** — each preserving `REQ-xxx` IDs, evidence quotes, and suggested criteria/tests. |
 | **Templates & onboarding** | 7 optional, data-driven project-type templates (Website, E-commerce, Mobile App, SaaS, AI Application, Automation, General Software) plus an isolated 4-step synthetic guided demo. |
 
 ## API overview
@@ -143,12 +145,27 @@ GitHub Actions CI (`.github/workflows/ci.yml`) runs these checks on pushes to `f
 | Frontend | Vercel (Vite static build) | `frontend/vercel.json`, `npm run build` → `dist/`, env: `VITE_API_BASE_URL` (public) |
 | Backend | Render (FastAPI / Uvicorn) | `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, env: `LLM_PROVIDERS`, `LLM_API_KEY` (server-only), `ALLOWED_ORIGINS`, `ENABLE_SHARES=true` |
 
-## Known limitations
+## Verified test & evaluation results
+
+All automated evaluations below ran locally against the offline `rules_only` fallback (no paid LLM calls required to reproduce).
+
+| Check | Measured result | Notes |
+|---|---|---|
+| Backend `pytest` | **107 / 107 PASS** | 17 upstream `slowapi` deprecation warnings |
+| Frontend `npm run test:qa` | **42 / 42 PASS** | Includes traceability, PM exports, CSV formula safety, `R3-RESIDUAL-01` |
+| Evaluator unit tests | **24 / 24 PASS** | `python -m unittest eval/test_run_eval.py` |
+| Production build (`vite build`) | **PASS (3.33 s)** | Main JS `449.84 kB` (`113.62 kB` gzip) |
+| 30-case strict benchmark (`eval/cases.json`) | **30 / 30 PASS** | `confirmed 47/47`, `unclear 21/21`, `excluded 9/9`, `missing 30/30`, `0` violations |
+| 50-case held-out set (`eval/held_out_cases.json`) | **47 / 50 strict** | `0` schema/offset/forbidden-confirmation errors; `confirmed 99/100`, `unclear 6/8`, `excluded 11/11`, `missing 73/73` (mean `12 ms`, p95 `30 ms`). All 6 Hinglish, 7 question-guard, 3 client-question, and prompt-injection cases passed. Three untouched recall misses: `HO-04` (`"online store"`), `HO-37` (`"No rush, whenever it is ready."`), `HO-39` (`"Budget is undecided for now."`). |
+
+## Known limitations & deferred roadmap
 
 - No authenticated user/client accounts or cross-device sync for local projects, Ledger, proposals, or responsibilities.
 - Bearer-link sharing model; self-reported reviewer names are unverified.
 - Decision receipts provide structured provenance, not legally binding e-signatures.
+- Suggested acceptance criteria and test scenarios are generated heuristics marked `not run`; BriefReady does not execute automated tests against delivered client apps.
 - Rules-only fallback extraction is intentionally conservative and can miss nuanced context compared to provider-backed analysis.
+- **Deferred (not shipped):** PDF/DOCX binary upload, screenshot OCR, browser voice dictation, and native `.docx` export.
 - Live hosted backend provider status depends on server-side credentials and upstream provider availability; verify `/version` and `/analyze` after deploying.
 - Process-local rate limiting resets on restart and is not shared across replicas.
 
