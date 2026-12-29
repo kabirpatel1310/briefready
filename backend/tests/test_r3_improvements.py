@@ -364,3 +364,87 @@ def test_share_store_redaction_expiry_revoke_supersede_and_review() -> None:
     expired_fetch = client.get(f"/shares/{created2['token']}")
     assert expired_fetch.status_code == 410
     assert expired_fetch.json() == revoked_fetch.json()
+
+
+def _graph_has_cycle(graph: dict[str, Any]) -> bool:
+    adj: dict[str, list[str]] = {}
+    for edge in graph.get("edges", []):
+        adj.setdefault(edge["from"], []).append(edge["to"])
+    state: dict[str, int] = {}
+
+    def dfs(node: str) -> bool:
+        state[node] = 1
+        for nxt in adj.get(node, []):
+            st = state.get(nxt, 0)
+            if st == 1 or (st == 0 and dfs(nxt)):
+                return True
+        state[node] = 2
+        return False
+
+    return any(state.get(n["id"], 0) == 0 and dfs(n["id"]) for n in graph.get("nodes", []))
+
+
+def test_dependency_graph_is_always_acyclic(monkeypatch: pytest.MonkeyPatch) -> None:
+    _offline(monkeypatch)
+    prompts = [
+        "Build a website.",
+        "Build a 3-page bakery website with a contact form. No online payments. Launch on 15 January 2027.",
+        "Build an app with maps and an external API. Deadline is flexible.",
+        "We need an Android and iOS app with user login, online payments, admin dashboard, real-time chat, and hosting on AWS. Budget is ₹50,000.",
+    ]
+    for prompt in prompts:
+        res = client.post("/analyze", json={"request_text": prompt})
+        assert res.status_code == 200
+        graph = res.json()["dependency_graph"]
+        assert graph is not None
+        assert not _graph_has_cycle(graph), f"Unexpected dependency cycle for: {prompt!r}"
+
+
+def test_groq_model_fallback_and_safe_version_diagnostics(monkeypatch: pytest.MonkeyPatch) -> None:
+    reset_llm_runtime_state()
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    monkeypatch.setenv("LLM_PROVIDERS", "groq")
+    monkeypatch.setenv("LLM_API_KEY", '"gsk_test_quoted_key_12345"')
+    monkeypatch.setenv("LLM_MODEL", "llama-3.3-70b-versatile")
+    monkeypatch.setattr(main, "call_json", main._DEFAULT_CALL_JSON)
+
+    class _RateLimitErr(RuntimeError):
+        status_code = 429
+
+    class _Completions:
+        def __init__(self) -> None:
+            self.models: list[str] = []
+
+        def create(self, **kwargs):
+            self.models.append(kwargs["model"])
+            if kwargs["model"] == "llama-3.3-70b-versatile":
+                raise _RateLimitErr("rate limit")
+            msg = type("Msg", (), {"content": json.dumps({"claims": [{"topic": "deliverable", "label": "confirmed", "text": "Website", "quote": "website", "reason": "Named", "confidence": 0.95}]})})()
+            return type("R", (), {"choices": [type("C", (), {"message": msg})()]})()
+
+    comp = _Completions()
+    cli = type("Cli", (), {"chat": type("C", (), {"completions": comp})()})()
+    monkeypatch.setattr("app.llm_client._get_shared_client", lambda *_a: cli)
+
+    # First verify 429 on llama-3.3-70b-versatile auto-recovers via llama-3.1-8b-instant
+    res = client.post("/analyze", json={"request_text": "Build a website."})
+    assert res.status_code == 200
+    assert res.json()["mode"] == "llm"
+    assert comp.models == ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+
+    # When both fail, /version surfaces safe error class/status without leaking any API key
+    class _FailAll:
+        def create(self, **_kw):
+            raise _RateLimitErr("quota")
+
+    fail_cli = type("Cli", (), {"chat": type("C", (), {"completions": _FailAll()})()})()
+    monkeypatch.setattr("app.llm_client._get_shared_client", lambda *_a: fail_cli)
+    res_fail = client.post("/analyze", json={"request_text": "Build a portfolio site."})
+    assert res_fail.status_code == 200
+    assert res_fail.json()["mode"] == "rules_only"
+
+    ver = client.get("/version").json()
+    assert ver["provider"] == "groq"
+    assert ver["model"] == "llama-3.3-70b-versatile"
+    assert "429" in (ver["last_error"] or "")
+    assert "gsk_test_quoted_key_12345" not in json.dumps(ver)

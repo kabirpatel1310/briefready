@@ -12,6 +12,45 @@ from app.topics import TOPIC_DISPLAY_NAMES
 GraphNodeState = Literal["confirmed", "unclear", "missing", "excluded", "implied"]
 MAX_GRAPH_NODES = 60
 
+# Causal ordering for Step 5 dependency edges so upstream scope/architecture
+# points to downstream cost/timeline constraints without creating reverse cycles.
+_CAUSAL_TOPIC_ORDER: tuple[TopicType, ...] = (
+    "deliverable",
+    "goal",
+    "audience",
+    "platform",
+    "style",
+    "payments",
+    "accounts",
+    "integrations",
+    "pages",
+    "content",
+    "features",
+    "hosting",
+    "maintenance",
+    "budget",
+    "deadline",
+    "definition_of_done",
+    "exclusions",
+)
+
+
+def _would_create_cycle(src: str, dst: str, adj: dict[str, set[str]]) -> bool:
+    """Return True if adding directed edge src -> dst would introduce a cycle."""
+    if src == dst:
+        return True
+    visited: set[str] = set()
+    stack = [dst]
+    while stack:
+        curr = stack.pop()
+        if curr == src:
+            return True
+        if curr in visited:
+            continue
+        visited.add(curr)
+        stack.extend(adj.get(curr, ()))
+    return False
+
 
 class GraphNode(BaseModel):
     """Single node in the dependency graph."""
@@ -84,6 +123,7 @@ def build_dependency_graph(
     nodes_by_id: dict[str, GraphNode] = {}
     edges: list[GraphEdge] = []
     seen_edges: set[tuple[str, str, str]] = set()
+    adj: dict[str, set[str]] = {}
     active_kb_matches: list[tuple[KnowledgeItem, str]] = []
     excluded_topics = {e.topic for e in excluded}
     confirmed_topics = {c.topic for c in claims if c.label == "confirmed"}
@@ -108,7 +148,10 @@ def build_dependency_graph(
         key = (edge.from_node, edge.to, edge.relation)
         if key in seen_edges:
             return
+        if _would_create_cycle(edge.from_node, edge.to, adj):
+            return
         seen_edges.add(key)
+        adj.setdefault(edge.from_node, set()).add(edge.to)
         edges.append(edge)
 
     # 1. Explicit claims (confirmed / unclear)
@@ -240,9 +283,11 @@ def build_dependency_graph(
                     )
                 )
 
-    # 5. Core topic dependency edges from priority.DEPENDENCY_MAP
-    for src_topic, targets in DEPENDENCY_MAP.items():
-        if src_topic not in nodes_by_id:
+    # 5. Core topic dependency edges in causal order (skip any edge that introduces a cycle)
+    ordered_topics = list(_CAUSAL_TOPIC_ORDER) + [t for t in DEPENDENCY_MAP if t not in _CAUSAL_TOPIC_ORDER]
+    for src_topic in ordered_topics:
+        targets = DEPENDENCY_MAP.get(src_topic, ())
+        if not targets or src_topic not in nodes_by_id:
             continue
         src_node = nodes_by_id[src_topic]
         if src_node.state == "excluded":
