@@ -16,13 +16,17 @@ import {
 } from "../src/history/ledger.js";
 import { buildFilteredPayload } from "../src/shares/store.js";
 import {
+  buildGitHubIssuesMarkdown,
+  buildJiraJson,
   buildPrintHtml,
+  buildTasksCsv,
   buildVersionedHtml,
   buildVersionedJson,
   buildVersionedMarkdown,
   safeExportFilename,
   sanitizeExportSnapshot,
 } from "../src/utils/exportFormats.js";
+import { buildTraceabilityMatrix } from "../src/utils/traceability.js";
 import {
   PROJECT_TEMPLATES,
   buildTemplatePromptSnippet,
@@ -973,4 +977,71 @@ test("R3-RESIDUAL-01: selectBeforeVersionForReceipt picks the pre-conflict versi
 
   const chosen = selectBeforeVersionForReceipt([v1, v2, v3], v3, v3.resolutions);
   assert.equal(chosen?.version_id, "v1", "must pick v1 (15 January 2027), not v2 (already 1 February 2027)");
+});
+
+test("P1 traceability matrix & PM exports keep exact evidence, never claim tests ran, and neutralize CSV formulas", () => {
+  const snap = {
+    title: "Clinic Portal",
+    fields: [
+      { name: "Deliverable", value: "Website", status: "confirmed", quote: "3-page clinic website", edited: false },
+      { name: "Features", value: "=HYPERLINK('evil') Contact form", status: "manual", quote: "old quote", edited: true },
+    ],
+    checklist: [{ item: "Contact form", status: "confirmed", quote: "contact form" }],
+    manual_checklist: [],
+    exclusions: [{ text: "No online payments", quote: "no online payments" }],
+    questions: [{ topic: "budget", text: "What is your budget?", why: "Internal cost check", priority: 1 }],
+  };
+  const graph = {
+    nodes: [
+      { id: "contact_form", label: "Contact form", topic: "features" },
+      { id: "email_delivery", label: "Email delivery", topic: "integrations" },
+    ],
+    edges: [{ source: "email_delivery", target: "contact_form", kind: "requires" }],
+  };
+  const responsibilities = [{ description: "Contact form copy", assigned_to: "client", status: "pending" }];
+
+  const matrix = buildTraceabilityMatrix({
+    snapshot: snap,
+    dependencyGraph: graph,
+    responsibilities,
+    questions: snap.questions,
+    unresolvedConflictFields: ["Deadline"],
+    approved: false,
+    versionNumber: 2,
+  });
+
+  assert.ok(matrix.rows.length >= 2);
+  assert.equal(matrix.rows[0].id, "REQ-001");
+  assert.equal(matrix.rows[0].quote, "3-page clinic website");
+  assert.equal(matrix.rows[0].testStatus, "not_run");
+  assert.equal(matrix.rows[1].edited, true);
+  assert.equal(matrix.rows[1].quote, null, "edited requirement must never expose old quote");
+  assert.equal(matrix.metrics.openConflicts, 1);
+  assert.equal(matrix.metrics.unresolvedQuestions, 1);
+  assert.equal(matrix.metrics.approvalStatus, "Draft");
+
+  // CSV neutralizes formula injection and marks tests not_run
+  const csv = buildTasksCsv(snap, { versionNumber: 2, approved: false, visibility: "internal", dependencyGraph: graph, responsibilities });
+  assert.match(csv, /REQ-001/);
+  assert.match(csv, /"not_run"/);
+  assert.doesNotMatch(csv, /"old quote"/);
+  assert.ok(!csv.includes('"=HYPERLINK'), "formula cell must not start unescaped with =");
+
+  // GitHub Issues and Jira exports retain REQ IDs and honest not_run status
+  const gh = buildGitHubIssuesMarkdown(snap, { versionNumber: 2, approved: false, visibility: "internal", dependencyGraph: graph, responsibilities });
+  assert.match(gh, /\[REQ-001\]/);
+  assert.match(gh, /DRAFT v2/);
+  assert.match(gh, /not run/i);
+
+  const jira = JSON.parse(buildJiraJson(snap, { versionNumber: 2, approved: true, visibility: "internal", dependencyGraph: graph, responsibilities }));
+  assert.equal(jira.format, "jira_import_compatible");
+  assert.equal(jira.approval_status, "approved");
+  assert.equal(jira.issues[0].external_id, "REQ-001");
+
+  // Internal vs Client-ready isolation on JSON/Markdown exports
+  const clientJson = JSON.parse(buildVersionedJson(snap, { versionNumber: 2, approved: true, visibility: "client_ready" }));
+  assert.equal(clientJson.traceability_matrix, undefined);
+  const internalJson = JSON.parse(buildVersionedJson(snap, { versionNumber: 2, approved: true, visibility: "internal", dependencyGraph: graph }));
+  assert.ok(Array.isArray(internalJson.traceability_matrix));
+  assert.ok(internalJson.traceability_matrix.length >= 2);
 });

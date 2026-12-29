@@ -29,6 +29,7 @@ import ReadinessPanel from "./components/ReadinessPanel";
 import DecisionReceiptPanel from "./components/DecisionReceiptPanel";
 import DecisionLedgerPanel from "./components/DecisionLedgerPanel";
 import ResponsibilitiesPanel from "./components/ResponsibilitiesPanel";
+import TraceabilityMatrixPanel from "./components/TraceabilityMatrixPanel";
 import {
   clearLedgerEvents,
   deleteLedgerForProject,
@@ -1183,6 +1184,16 @@ export default function App() {
               events={ledgerEvents}
               readiness={readinessState}
             />
+            <TraceabilityMatrixPanel
+              snapshot={snapshot}
+              brief={brief}
+              dependencyGraph={analysis?.dependency_graph ?? null}
+              responsibilities={responsibilities}
+              questions={questions}
+              unresolvedConflictFields={[...unresolvedConflictFields, ...exclusionConflicts]}
+              approved={effectiveApproved}
+              versionNumber={currentVersionNumber}
+            />
             <ResponsibilitiesPanel
               items={responsibilities}
               onAdd={(entry) => {
@@ -1269,6 +1280,8 @@ export default function App() {
                 versions={versions}
                 originalText={sourceText || originalTextAtAnalyze || requestText}
                 responsibilities={responsibilities}
+                dependencyGraph={analysis?.dependency_graph ?? null}
+                unresolvedConflictFields={[...unresolvedConflictFields, ...exclusionConflicts]}
                 visibility={exportVisibility}
                 onVisibilityChange={setExportVisibility}
                 includeResponsibilities={exportIncludeResp}
