@@ -24,12 +24,17 @@ _PAGES_RE = re.compile(
 )
 
 _BUDGET_RE = re.compile(
-    r"\bbetween\s+(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\s*(?:and|to|-|–)\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
-    r"|(?:₹|\$|€|£|rs\.?|inr|usd)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\s*(?:to|-|–)\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
-    r"|\b(?:max(?:imum)?|min(?:imum)?|total|development)\s+budget\s*(?:is|of|:|under|around|max)?\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
-    r"|\bbudget\s*(?:is|of|:|under|around|max|up\s+to)?\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
-    r"|(?:₹|\$|€|£|rs\.?|inr|usd)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh))?\b"
-    r"|\b\d[\d,]*\s*(?:k\s*(?:inr|usd|rs)?|inr|usd|hazaar|hazar|lakh)\b",
+    r"\b(?:(?:max(?:imum)?|min(?:imum)?|total|development|hosting)\s+)?budget\s*(?:is|of|:|from|between|around|about|approx(?:imately)?|under|up\s+to|at\s+least)?\s*"
+    r"(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|thousand|hazaar|hazar|lakh))?\s*(?:to|and|-|–)\s*"
+    r"(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|thousand|hazaar|hazar|lakh|rupees?|rs\.?|inr|usd))?"
+    r"|\bbetween\s+(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|thousand|hazaar|hazar|lakh))?\s*(?:and|to|-|–)\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|thousand|hazaar|hazar|lakh|rupees?|rs\.?|inr|usd))?"
+    r"|(?:₹|\$|€|£|rs\.?|inr|usd)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|thousand|hazaar|hazar|lakh))?\s*(?:to|-|–)\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|thousand|hazaar|hazar|lakh|rupees?|rs\.?|inr|usd))?"
+    r"|\b\d[\d,]*(?:\.\d+)?\s*(?:k|thousand|hazaar|hazar|lakh)?\s*(?:to|-|–)\s*\d[\d,]*(?:\.\d+)?\s*(?:k|thousand|hazaar|hazar|lakh|rupees?|rs\.?|inr|usd)\b"
+    r"|\b(?:max(?:imum)?|min(?:imum)?|total|development|hosting)\s+budget\s*(?:is|of|:|under|around|about|approx(?:imately)?|max|at\s+least)?\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|thousand|hazaar|hazar|lakh|rupees?))?"
+    r"|\bbudget\s*(?:is|of|:|under|around|about|approx(?:imately)?|max|up\s+to|at\s+least)?\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|thousand|hazaar|hazar|lakh|rupees?))?"
+    r"|\b(?:around|approx(?:imately)?|max(?:imum)?|min(?:imum)?|at\s+least|up\s+to)\s+(?:₹|\$|€|£|rs\.?|inr|usd)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|thousand|hazaar|hazar|lakh))?"
+    r"|(?:₹|\$|€|£|rs\.?|inr|usd)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|thousand|hazaar|hazar|lakh))?"
+    r"|\b\d[\d,]*\s*(?:k\s*(?:inr|usd|rs)?|inr|usd|thousand\s+rupees?|rupees?|hazaar|hazar|lakh)\b",
     re.IGNORECASE,
 )
 
@@ -38,11 +43,12 @@ _DEADLINE_RE = re.compile(
     r"(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\s+\d{1,2}(?:,?\s+\d{4})?|"
     r"(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\s+\d{4}|"
     r"\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4}|"
-    r"(?:in|within|next)\s+(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|24|48|72)\s+(?:hours?|hrs?|days?|weeks?|months?)|"
-    r"(?:deadline|timeline|delivery|complete(?:d)?|launch)\s*(?:is|of|:|in|within)?\s*(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|24|48|72)\s+(?:hours?|hrs?|days?|weeks?|months?)|"
+    r"(?:in|within|next)\s+(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|fifteen|twenty|thirty|24|48|72)\s+(?:hours?|hrs?|days?|weeks?|months?)|"
+    r"(?:deadline|timeline|delivery|complete(?:d)?|launch)\s*(?:is|of|:|in|within)?\s*(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|fifteen|twenty|thirty|24|48|72)\s+(?:hours?|hrs?|days?|weeks?|months?)|"
+    r"(?:deadline|timeline|delivery|launch)?\s*(?:is|:)?\s*(?:\d+|ek|do|teen|chaar|char|paanch|panch|chhe|che|saat|sat|aath|das|pandrah|bees)\s+(?:days?|weeks?|months?|hafte|hafta|din|mahine|mahina|saal)(?:\s+(?:mein|tak|me|ke\s+andar))?|"
+    r"agle\s+(?:hafte|mahine|somvar|shukravar|friday|monday|week|month)|"
     r"(?:by|before)\s+(?:tomorrow|tonight|next\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|month))|"
     r"(?:before|by)\s+(?:the\s+)?end\s+of\s+(?:this|the)\s+(?:week|month|year)|"
-    r"(?:\d+|ek|do|teen|chaar|char|paanch|panch)\s+(?:days?|weeks?|months?|hafte|hafta|din|mahine|mahina)\s+(?:mein|tak|me)|"
     r"end\s+of\s+(?:this|the)\s+(?:month|week|year)|q[1-4]\s+\d{4})\b",
     re.IGNORECASE,
 )
@@ -62,7 +68,7 @@ _MAINTENANCE_RE = re.compile(
 _PAYMENTS_RE = re.compile(
     r"\b(?:online\s+payments?|payment\s+processing|payment\s+system|payment\s+gateway|payment\s+integration|payments?|"
     r"upi\s+and\s+card\s+payments?|upi|credit\s+cards?|debit\s+cards?|card\s+payments?|net\s*banking|"
-    r"cash\s+on\s+delivery|checkout|stripe|razorpay|paypal|subscriptions?)\b",
+    r"cash\s+on\s+delivery|checkout|stripe|razorpay|paypal|(?<!newsletter\s)subscriptions?)\b",
     re.IGNORECASE,
 )
 _CHECKOUT_PHRASE_RE = re.compile(r"\b(?:checkout|order\s+checkout|online\s+ordering|guest\s+checkout)\b", re.IGNORECASE)
@@ -88,15 +94,16 @@ _EXISTING_ASSET_CLAUSE_RE = re.compile(
 _DESIGN_ASSET_ONLY_RE = re.compile(r"^(?:logo|brand\s+identity|branding)$", re.IGNORECASE)
 _FEATURES_RE = re.compile(
     r"\b(?:(?:[\w-]+\s+)?search(?:\s+(?:(?:and|with)\s+)?filters?)?|"
-    r"contact\s+form|hero\s+section|dark\s+mode|blog|cms|filters?|booking\s+system|booking|calendar|"
-    r"browse\s+products|product\s+catalog|track\s+(?:their\s+)?orders|order\s+tracking|"
+    r"contact\s+form|hero\s+section|dark\s+mode|blog|cms|filters?|booking\s+system|appointment\s+booking|booking|calendar|"
+    r"frequently\s+asked\s+questions?|faqs?(?:\s+sections?)?|help\s+cent(?:er|re)|"
+    r"browse\s+products|product\s+catalog(?:ue)?|downloadable\s+brochures?|track\s+(?:their\s+)?orders|order\s+tracking|"
     r"managing\s+products(?:\s+and\s+orders)?|"
     r"real[- ]?time\s+chat|realtime\s+chat|live\s+chat|"
     r"file\s+uploads?|image\s+uploads?|upload\s+(?:files?|documents?|images?)|"
     r"multilingual|multi[- ]?language|multiple\s+languages?|translations?|"
     r"ai\s+assistants?|ai\s+chatbots?|ai\s+features?|chatbots?|"
-    r"newsletter|analytics|admin\s+(?:panel|dashboard)|notifications?|cart|wishlist|reviews?|"
-    r"photo\s+gallery|gallery|testimonials?)\b",
+    r"newsletter(?:\s+subscriptions?)?|analytics|admin\s+(?:panel|dashboard)|notifications?|cart|wishlist|reviews?|"
+    r"image\s+gallery|photo\s+gallery|gallery|testimonials?)\b",
     re.IGNORECASE,
 )
 _GOAL_RE = re.compile(
@@ -184,10 +191,10 @@ _LEGACY_QUESTION_CLAUSE_RE = re.compile(
     re.IGNORECASE,
 )
 _UNMARKED_DISCOVERY_QUESTION_RE = re.compile(
-    r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?(?:is|are|do|does|should|which)\b.+\b(?:needed|required|included|static|at\s+launch)\b",
+    r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?(?:is|are|do|does|should|which)\b.+\b(?:needed|required|included|static|at\s+launch|need)\b",
     re.IGNORECASE,
 )
-_SENTENCE_SPLIT_RE = re.compile(r"[.!?\n;—–]+")
+_SENTENCE_SPLIT_RE = re.compile(r"(?<!\b[Rr]s)\.|[!?\n;—]+|(?<!\d)–(?!\s*(?:₹|\$|€|£)?\d)")
 _COMMA_SPLIT_RE = re.compile(r"(?<!\d),(?!\d)")
 
 
@@ -412,14 +419,15 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
         # 4. Budget
         m_budget = _BUDGET_RE.search(clause)
         if m_budget:
+            budget_quote = m_budget.group(0).strip()
             candidates.append(
                 {
                     "topic": "budget",
                     "label": "unclear" if hedged else "confirmed",
-                    "text": f"Budget stated as {m_budget.group(0)}",
-                    "quote": m_budget.group(0),
+                    "text": f"Budget stated as {budget_quote}",
+                    "quote": budget_quote,
                     "start": clause_start + m_budget.start(),
-                    "end": clause_start + m_budget.end(),
+                    "end": clause_start + m_budget.start() + len(budget_quote),
                     "reason": "Detected budget amount (rules mode)",
                     "confidence": 0.82,
                 }
@@ -441,9 +449,15 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
             "flexible" in clause.lower()
             or hedged
             or re.search(
-                r"\b(?:undecided|not\s+(?:decided|finali[sz]ed|fixed|sure|set)|"
-                r"haven'?t\s+(?:decided|finali[sz]ed|set)|have\s+not\s+(?:decided|finali[sz]ed|set)|"
-                r"will\s+be\s+discussed(?:\s+later)?|discussed\s+later|to\s+be\s+(?:decided|confirmed|discussed)|tbd)\b",
+                r"\b(?:undecided|not\s+(?:yet\s+)?(?:decided|finali[sz]ed|determined|fixed|sure|set)|"
+                r"yet\s+to\s+be\s+(?:decided|determined|finali[sz]ed)|"
+                r"haven'?t\s+(?:been\s+)?(?:decided|finali[sz]ed|set)|have\s+not\s+(?:been\s+)?(?:decided|finali[sz]ed|set)|"
+                r"hasn'?t\s+(?:been\s+)?(?:decided|finali[sz]ed|set)|"
+                r"will\s+be\s+discussed(?:\s+later)?|discuss\s+(?:the\s+)?budget\s+later|discussed\s+later|"
+                r"to\s+be\s+(?:decided|confirmed|discussed|determined)|tbd|"
+                r"abhi\s+(?:budget\s+)?(?:decide|fix|final)\s+nahi(?:\s+hua)?|"
+                r"budget\s+abhi\s+(?:decide|fix|final)\s+nahi(?:\s+hua)?|"
+                r"baad\s+mein\s+bataye?nge)\b",
                 clause,
                 re.IGNORECASE,
             )

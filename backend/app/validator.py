@@ -280,7 +280,7 @@ def _is_instruction_only_context(
 
 
 _POST_MODIFIER_NEG_RE = re.compile(
-    r"(?:nahi\s+chahiye|mat\s+daalna|zaroorat\s+nahi|nahi\s+lagana|nahi)$",
+    r"(?:ab\s+nahi\s+chahiye|nahi\s+chahiye|mat\s+daalna|zaroorat\s+nahi|nahi\s+lagana|hata\s+do|hatado|nikal\s+do|cancel\s+kar\s+do|nahi)$",
     re.IGNORECASE,
 )
 
@@ -509,9 +509,13 @@ def validate_claims(
             )
             confidence = min(confidence, 0.65)
         elif _negation_applies_to_span(clause, rel_s, rel_e, topic=topic):
-            if final_label != "excluded":
-                reason = f"Negation detected in clause; marked excluded ({reason})"
-            final_label = "excluded"
+            if _hedge_applies_to_span(clause, rel_s, rel_e):
+                final_label = "unclear"
+                reason = f"Uncertain removal/hedged wording in clause ({reason})"
+            else:
+                if final_label != "excluded":
+                    reason = f"Negation detected in clause; marked excluded ({reason})"
+                final_label = "excluded"
         else:
             if topic == "budget" and final_label == "excluded" and is_non_rejecting_budget_phrase(clause):
                 final_label = "unclear"

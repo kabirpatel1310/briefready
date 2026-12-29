@@ -69,7 +69,10 @@ NEGATION_PATTERNS: tuple[Pattern[str], ...] = (
     re.compile(r"(?<!\w)out\s+of\s+scope\b", re.IGNORECASE),
     re.compile(r"(?<!\w)exclud(?:e|ing|ed)\s+[a-z0-9]", re.IGNORECASE),
     re.compile(r"(?<!\w)no\s+need\s+for\b", re.IGNORECASE),
-    re.compile(r"(?<!\w)(?:nahi\s+chahiye|mat\s+daalna|zaroorat\s+nahi|nahi\s+lagana)\b", re.IGNORECASE),
+    re.compile(r"(?<!\w)no\s+longer\s+(?:need|want|require|include)\b", re.IGNORECASE),
+    re.compile(r"(?<!\w)(?:remove|drop|cancel|forget|scrap|eliminate)\s+(?:the\s+|a\s+|an\s+|this\s+|that\s+|earlier\s+|previous\s+|initial\s+)?[a-z0-9]", re.IGNORECASE),
+    re.compile(r"(?<!\w)(?:not\s+(?:needed|required)\s+anymore|isn'?t\s+needed\s+anymore)\b", re.IGNORECASE),
+    re.compile(r"(?<!\w)(?:nahi\s+chahiye|ab\s+nahi\s+chahiye|mat\s+daalna|zaroorat\s+nahi|nahi\s+lagana|hata\s+do|hatado|nikal\s+do|cancel\s+kar\s+do)\b", re.IGNORECASE),
     re.compile(r"(?<!\w)bina\s+[a-z0-9]", re.IGNORECASE),
     re.compile(r"(?<!\w)(?:online\s+payments?|payments?|payment\s+gateway|login|accounts?|blog|cms|android|ios|iphone|web|admin\s+panel|contact\s+form|checkout|dark\s+mode)\s+nahi\b", re.IGNORECASE),
 )
