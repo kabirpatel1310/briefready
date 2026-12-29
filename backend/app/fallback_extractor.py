@@ -164,13 +164,21 @@ _TEMPLATE_QUESTION_PREFIX_RE = re.compile(
     r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?\[Question\s+to\s+confirm\b[^\]]*\]\s*:?",
     re.IGNORECASE,
 )
-_POLITE_REQUEST_OPENER_RE = re.compile(
-    r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?(?:can|could|will|would)\s+(?:you|u|your\s+team|the\s+team|we)\s+(?:please\s+)?"
-    r"(?:build|make|create|design|redesign|develop|implement|set\s+up|add|help\s+(?:us|me)\s+(?:build|make|create|design|redesign))\b",
+_LEGACY_QUESTION_CLAUSE_RE = re.compile(
+    r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?(?:\[\s?\]\s*)?(?:"
+    r"discovery\s+questions?\b"
+    r"|open\s+questions?\b"
+    r"|questions?\s+for\s+(?:the\s+)?client\b"
+    r"|questions?\s+to\s+ask\b"
+    r"|confirm\s+with\s+(?:the\s+)?client\b"
+    r"|not\s+confirmed\s+scope\b"
+    r")"
+    r"|^\s*[-*]\s*\[\s\]\s+"
+    r"|\(\s*not\s+confirmed(?:\s+scope)?\s*\)",
     re.IGNORECASE,
 )
-_INTERROGATIVE_QUESTION_RE = re.compile(
-    r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?(?:is|are|do|does|did|will|would|could|should|can|which|what|who|where|when|how)\b.+\?\s*$",
+_UNMARKED_DISCOVERY_QUESTION_RE = re.compile(
+    r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?(?:is|are|do|does|should|which)\b.+\b(?:needed|required|included|static|at\s+launch)\b",
     re.IGNORECASE,
 )
 _SENTENCE_SPLIT_RE = re.compile(r"[.!?\n;—–]+")
@@ -206,15 +214,12 @@ def _iter_clauses_with_offsets(text: str) -> list[tuple[int, str, bool]]:
     spans: list[tuple[int, str, bool]] = []
     for s_start, s_end, delim in sentence_spans:
         sentence = text[s_start:s_end]
-        full_sentence = f"{sentence}{delim}"
         is_q = bool(
             _TEMPLATE_QUESTION_PREFIX_RE.search(sentence)
+            or _LEGACY_QUESTION_CLAUSE_RE.search(sentence)
             or (
-                not _POLITE_REQUEST_OPENER_RE.match(sentence)
-                and (
-                    ("?" in delim and _INTERROGATIVE_QUESTION_RE.match(full_sentence.strip()))
-                    or (not delim and _INTERROGATIVE_QUESTION_RE.match(sentence.strip()))
-                )
+                "?" in delim
+                and _UNMARKED_DISCOVERY_QUESTION_RE.match(sentence)
             )
         )
         if is_q:

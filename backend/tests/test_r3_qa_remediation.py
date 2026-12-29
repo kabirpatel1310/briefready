@@ -398,3 +398,51 @@ def test_r3_ext_02_and_03_fallback_extraction_and_kb_coverage(
     assert "responsive design" in dod_quotes and "accessibility" in dod_quotes
     nodes10 = {n["id"] for n in r10["dependency_graph"]["nodes"]}
     assert {"accessibility", "accessibility_checks"}.issubset(nodes10)
+
+
+def test_r3_residual_02_discovery_markers_and_client_questions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _offline(monkeypatch)
+
+    # Legacy discovery/non-scope markers must never confirm optional features.
+    suppressed_cases = [
+        "Build a 3-page website.\n[Question to confirm — Website]: Is a CMS or blog needed, or are pages static?",
+        "Build a 3-page website.\nDiscovery question (not confirmed scope): Is a CMS or blog needed?",
+        "Build a 3-page website.\n- [ ] Confirm with client: blog / CMS needed? (not confirmed scope)",
+        "Build a 3-page website.\n* [ ] Confirm with client: blog needed?",
+        "Build a 3-page website.\n* [ ] Add a blog",
+        "Build a 3-page website. Question for client (not confirmed): Do you need online payments?",
+        "Build a 3-page website. Open question - not confirmed scope: admin panel, dark mode, or blog?",
+        "Build a 3-page website. Question to ask (not confirmed): Is a blog or contact form needed?",
+        "Build a 3-page website. Blog and admin panel (not confirmed scope).",
+    ]
+    for text in suppressed_cases:
+        res = client.post("/analyze", json={"request_text": text}).json()
+        confirmed = [(c["topic"], c["quote"].lower()) for c in res["claims"] if c["label"] == "confirmed"]
+        assert set(confirmed) == {("pages", "3-page"), ("deliverable", "website")}, (
+            f"Unexpected confirmation for: {text!r} -> {confirmed}"
+        )
+
+    # Same-line confirmed clause preceding a discovery question must be preserved.
+    mixed = "Build a 3-page website with a contact form. Discovery question (not confirmed scope): Is a CMS or blog needed?"
+    mixed_res = client.post("/analyze", json={"request_text": mixed}).json()
+    mixed_confirmed = {(c["topic"], c["quote"].lower()) for c in mixed_res["claims"] if c["label"] == "confirmed"}
+    assert mixed_confirmed == {
+        ("pages", "3-page"),
+        ("deliverable", "website"),
+        ("features", "contact form"),
+    }
+
+    # Genuine client requests phrased as questions must still confirm scope.
+    request_cases = [
+        ("Hi Kabir, can you build a 3-page website?", {("pages", "3-page"), ("deliverable", "website")}),
+        ("Need a 3-page site? Budget is ₹20,000.", {("pages", "3-page"), ("deliverable", "site"), ("budget", "budget is ₹20,000")}),
+        ("Is a 3-page website possible by next week?", {("pages", "3-page"), ("deliverable", "website")}),
+        ("hey :) can you make a 3-page site? clean look pls, no logins", {("pages", "3-page"), ("deliverable", "site")}),
+    ]
+    for text, expected_subset in request_cases:
+        res = client.post("/analyze", json={"request_text": text}).json()
+        confirmed = {(c["topic"], c["quote"].lower()) for c in res["claims"] if c["label"] == "confirmed"}
+        assert expected_subset.issubset(confirmed), f"Missing scope for {text!r}: got {confirmed}"
+
