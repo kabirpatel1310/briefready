@@ -84,7 +84,7 @@ export default function App() {
   const [updatingAnalysis, setUpdatingAnalysis] = useState(false);
   const [error, setError] = useState("");
 
-  // Step A -> B -> C -> D flow state (in-memory only; never stored in browser storage)
+  // Step A -> B -> C -> D flow state (active UI state in memory; saved projects/version history persist in localStorage)
   const [flowStage, setFlowStage] = useState("idle"); // "idle" | "questions" | "analysis"
   const [initialAnalysis, setInitialAnalysis] = useState(null);
   const [initialQuestions, setInitialQuestions] = useState([]);
@@ -1277,6 +1277,7 @@ export default function App() {
               <DecisionReceiptPanel
                 currentVersion={versions.at(-1) ?? null}
                 previousVersion={versions.length >= 2 ? versions.at(-2) : null}
+                versions={versions}
                 resolutions={acceptedResolutions}
                 ledgerEvents={ledgerEvents}
                 onReceiptGenerated={(receipt) => {

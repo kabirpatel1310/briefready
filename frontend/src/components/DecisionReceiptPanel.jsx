@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, FileCheck2, ShieldAlert, X } from "lucide-react";
 import { generateDecisionReceipt } from "../api";
+import { selectBeforeVersionForReceipt } from "../history/receiptHelpers.js";
 
 export default function DecisionReceiptPanel({
   currentVersion,
   previousVersion = null,
+  versions = [],
   resolutions = [],
   ledgerEvents = [],
   onReceiptGenerated,
@@ -42,9 +44,11 @@ export default function DecisionReceiptPanel({
         : Array.isArray(resolutions)
           ? resolutions
           : [];
+      const effectiveBefore =
+        selectBeforeVersionForReceipt(versions, currentVersion, resolutions) ?? previousVersion;
       const data = await generateDecisionReceipt({
         after: currentVersion,
-        before: previousVersion,
+        before: effectiveBefore,
         resolutions: effectiveResolutions,
         ledger_events: ledgerEvents,
       });

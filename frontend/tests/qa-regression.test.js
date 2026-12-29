@@ -56,6 +56,7 @@ import {
 } from "../src/history/responsibilities.js";
 import { listProposals, saveProposals } from "../src/history/proposals.js";
 import { deleteShareMetaForProject, toBackendHistorySnapshot } from "../src/api.js";
+import { selectBeforeVersionForReceipt } from "../src/history/receiptHelpers.js";
 import { readFileSync } from "node:fs";
 const source = "Site for our bakery. Budget ₹20,000. No online payments.";
 const analysis = {
@@ -944,4 +945,32 @@ test("Q10: toBackendHistorySnapshot normalizes resolutions to backend Resolution
       { key: "features", choice: "custom", value: "Custom search", quote: "Custom search" },
     ]
   );
+});
+
+test("R3-RESIDUAL-01: selectBeforeVersionForReceipt picks the pre-conflict version (v1) instead of intermediate v2", () => {
+  const v1 = {
+    version_id: "v1",
+    number: 1,
+    status: "approved",
+    requirements: [{ topic: "deadline", label: "confirmed", quote: "15 January 2027", value: "15 January 2027" }],
+    brief: { fields: [{ name: "Deadline", value: "15 January 2027", status: "confirmed", quote: "15 January 2027" }] },
+  };
+  const v2 = {
+    version_id: "v2",
+    number: 2,
+    status: "draft",
+    requirements: [{ topic: "deadline", label: "confirmed", quote: "1 February 2027", value: "1 February 2027" }],
+    brief: { fields: [{ name: "Deadline", value: "1 February 2027", status: "confirmed", quote: "1 February 2027" }] },
+  };
+  const v3 = {
+    version_id: "v3",
+    number: 3,
+    status: "approved",
+    requirements: [{ topic: "deadline", label: "confirmed", quote: "1 February 2027", value: "1 February 2027" }],
+    resolutions: [{ key: "deadline", topic: "deadline", choice: "use_new", value: "1 February 2027", quote: "1 February 2027" }],
+    brief: { fields: [{ name: "Deadline", value: "1 February 2027", status: "confirmed", quote: "1 February 2027" }] },
+  };
+
+  const chosen = selectBeforeVersionForReceipt([v1, v2, v3], v3, v3.resolutions);
+  assert.equal(chosen?.version_id, "v1", "must pick v1 (15 January 2027), not v2 (already 1 February 2027)");
 });
