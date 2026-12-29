@@ -1,5 +1,6 @@
 """Snapshot diff engine and resolution applier."""
 
+import re
 from typing import Optional
 
 from app.brief import build_brief
@@ -408,6 +409,26 @@ def _restore_keep_old_provenance(
             span = find_quote_span(msg.text, cand)
             if span is not None:
                 s, e, exact_q, _ = span
+                # Expand bare page number ('3' -> '3-page') or bare account word ('login' -> 'User login') when exact prior quote wasn't given
+                if res.quote is None:
+                    if req.topic == "pages":
+                        tail = msg.text[e : e + 10]
+                        m_page_tail = re.match(r"^\s*[-\s]?pages?\b", tail, re.IGNORECASE)
+                        if m_page_tail:
+                            e = e + m_page_tail.end()
+                            exact_q = msg.text[s:e]
+                    elif req.topic == "accounts":
+                        head_start = max(0, s - 16)
+                        head = msg.text[head_start : e + 12]
+                        m_acc = re.search(
+                            r"\b(?:user|email|social|google|apple|password|admin)\s+(?:login|sign[- ]?in|accounts?)\b",
+                            head,
+                            re.IGNORECASE,
+                        )
+                        if m_acc and (head_start + m_acc.start()) <= s and (head_start + m_acc.end()) >= e:
+                            s = head_start + m_acc.start()
+                            e = head_start + m_acc.end()
+                            exact_q = msg.text[s:e]
                 lbl = res.label or _label_from_quote(exact_q, chosen_val)
                 return {
                     "key": key,

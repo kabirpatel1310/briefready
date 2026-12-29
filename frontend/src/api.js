@@ -430,6 +430,30 @@ const TRIGGER_TO_BACKEND = {
 
 const VALID_REQ_LABELS = new Set(["confirmed", "unclear", "missing", "excluded"]);
 
+function normalizeSnapshotResolution(r) {
+  if (!r || typeof r !== "object") return null;
+  const key = String(r.key || r.topic || "").trim().slice(0, 128);
+  if (!key) return null;
+  const rawChoice = String(r.choice || r.decision || "").trim().toLowerCase();
+  const choice =
+    rawChoice.includes("keep")
+      ? "keep_old"
+      : rawChoice === "edit" || rawChoice === "custom" || rawChoice === "edited"
+        ? "custom"
+        : "use_new";
+  return {
+    key,
+    choice,
+    value: String(r.value ?? r.final_value ?? r.quote ?? "").slice(0, 1000),
+    label: ["confirmed", "unclear", "missing", "excluded"].includes(r.label) ? r.label : null,
+    text: r.text != null ? String(r.text).slice(0, 1000) : null,
+    quote: r.quote != null ? String(r.quote).slice(0, 1000) : null,
+    source_message: r.source_message ? String(r.source_message).slice(0, 64) : null,
+    start: Number.isInteger(r.start) && r.start >= 0 ? r.start : null,
+    end: Number.isInteger(r.end) && r.end >= 0 ? r.end : null,
+  };
+}
+
 export function toBackendHistorySnapshot(localSnapshot) {
   const s = localSnapshot || {};
   const messages = Array.isArray(s.messages)
@@ -484,7 +508,10 @@ export function toBackendHistorySnapshot(localSnapshot) {
     approved_at: s.approved_at ? String(s.approved_at).slice(0, 64) : null,
     messages: fullSource !== null ? [{ id: "source", role: "client", text: fullSource }] : messages,
     requirements,
-    resolutions: Array.isArray(s.resolutions) ? s.resolutions.slice(0, 100) : [],
+    resolutions: (Array.isArray(s.resolutions) ? s.resolutions : [])
+      .map(normalizeSnapshotResolution)
+      .filter(Boolean)
+      .slice(0, 100),
     brief: s.brief && typeof s.brief === "object" ? s.brief : {},
   };
 }
@@ -617,15 +644,22 @@ function normalizeReceiptResolution(r) {
   if (!r || typeof r !== "object") return null;
   const key = String(r.key || r.topic || "").trim();
   if (!key) return null;
+  const rawChoice = String(r.choice || r.decision || "").trim().toLowerCase();
+  const choice =
+    rawChoice.includes("keep")
+      ? "keep_old"
+      : rawChoice === "edit" || rawChoice === "custom" || rawChoice === "edited"
+        ? "custom"
+        : "use_new";
   return {
     key,
     topic: r.topic || key,
-    decision: r.decision || r.choice || "use_new",
+    decision: r.decision || choice,
     final_value: r.final_value ?? r.value ?? r.quote ?? "",
     previous_value: r.previous_value ?? r.old_value ?? null,
     quote: r.quote ?? r.value ?? null,
     source_message: r.source_message ?? null,
-    choice: r.choice || (r.decision === "keep_old" || r.decision === "keep_earlier" ? "keep_old" : r.decision === "custom" ? "custom" : "use_new"),
+    choice,
     value: r.value ?? r.final_value ?? r.quote ?? "",
   };
 }

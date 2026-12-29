@@ -9,7 +9,7 @@ from app.rules import (
     find_negation_matches,
     is_non_rejecting_budget_phrase,
 )
-from app.validator import _CLAUSE_SPLIT_RE, _negation_applies_to_span
+from app.validator import _CLAUSE_SPLIT_RE, _hedge_applies_to_span, _negation_applies_to_span
 
 _DELIVERABLE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(?:web\s*app|mobile\s+applications?|mobile\s+app|android\s+app|ios\s+app|saas|app)\b", re.IGNORECASE), "An application is requested"),
@@ -61,7 +61,7 @@ _PAYMENTS_RE = re.compile(
 )
 _CHECKOUT_PHRASE_RE = re.compile(r"\b(?:checkout|order\s+checkout|online\s+ordering|guest\s+checkout)\b", re.IGNORECASE)
 _ACCOUNTS_RE = re.compile(
-    r"\b(?:user\s+accounts?|accounts?|email\s+login|email\s+sign[- ]?in|email\s+(?:and|or)\s+password|password\s+login|"
+    r"\b(?:user\s+login|user\s+accounts?|accounts?|email\s+login|email\s+sign[- ]?in|email\s+(?:and|or)\s+password|password\s+login|"
     r"google\s+login|social\s+login|apple\s+sign[- ]?in|logins?|login|sign\s*in|signup|auth|authentication|oauth|role-?based\s+access)\b",
     re.IGNORECASE,
 )
@@ -164,6 +164,11 @@ _TEMPLATE_QUESTION_PREFIX_RE = re.compile(
     r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?\[Question\s+to\s+confirm\b[^\]]*\]\s*:?",
     re.IGNORECASE,
 )
+_POLITE_REQUEST_OPENER_RE = re.compile(
+    r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?(?:can|could|will|would)\s+(?:you|u|your\s+team|the\s+team|we)\s+(?:please\s+)?"
+    r"(?:build|make|create|design|redesign|develop|implement|set\s+up|add|help\s+(?:us|me)\s+(?:build|make|create|design|redesign))\b",
+    re.IGNORECASE,
+)
 _INTERROGATIVE_QUESTION_RE = re.compile(
     r"^\s*(?:[-•*]\s*|\d+[.)]\s*)?(?:is|are|do|does|did|will|would|could|should|can|which|what|who|where|when|how)\b.+\?\s*$",
     re.IGNORECASE,
@@ -204,8 +209,13 @@ def _iter_clauses_with_offsets(text: str) -> list[tuple[int, str, bool]]:
         full_sentence = f"{sentence}{delim}"
         is_q = bool(
             _TEMPLATE_QUESTION_PREFIX_RE.search(sentence)
-            or ("?" in delim and _INTERROGATIVE_QUESTION_RE.match(full_sentence.strip()))
-            or (not delim and _INTERROGATIVE_QUESTION_RE.match(sentence.strip()))
+            or (
+                not _POLITE_REQUEST_OPENER_RE.match(sentence)
+                and (
+                    ("?" in delim and _INTERROGATIVE_QUESTION_RE.match(full_sentence.strip()))
+                    or (not delim and _INTERROGATIVE_QUESTION_RE.match(sentence.strip()))
+                )
+            )
         )
         if is_q:
             spans.append((s_start, sentence, True))
@@ -299,19 +309,20 @@ def extract_rules_claims(text: str) -> list[dict[str, Any]]:
         hedged = bool(find_hedge_matches(clause))
         optional_clause = bool(_OPTIONAL_CLAUSE_RE.search(clause))
 
-        # 1. Deliverable (use span-local negation so "Make a website without a login" keeps website confirmed)
+        # 1. Deliverable (use span-local negation and span-local hedging so "with an optional blog" does not downgrade website)
         for pattern, desc in _DELIVERABLE_PATTERNS:
             m = pattern.search(clause)
             if m:
                 if _is_existing_asset_mention(clause, m.group(0)):
                     continue
                 is_neg = _span_negated(clause, m.start(), m.end(), "deliverable")
+                is_hedged = _hedge_applies_to_span(clause, m.start(), m.end())
                 if is_neg and re.match(r"^(?:mobile\s+app|mobile\s+application|android\s+app|ios\s+app)$", m.group(0).strip(), re.IGNORECASE):
                     break
                 candidates.append(
                     {
                         "topic": "deliverable",
-                        "label": "excluded" if is_neg else ("unclear" if (hedged or "something like" in clause.lower()) else "confirmed"),
+                        "label": "excluded" if is_neg else ("unclear" if (is_hedged or "something like" in clause.lower()) else "confirmed"),
                         "text": desc,
                         "quote": m.group(0),
                         "start": clause_start + m.start(),

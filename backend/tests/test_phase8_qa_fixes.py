@@ -267,3 +267,124 @@ def test_q16_keep_old_without_before_preserves_exact_span() -> None:
         assert req["end"] == exp_e
         assert req["quote"] == old_val
         assert m1[req["start"] : req["end"]] == req["quote"]
+
+
+def test_r3_final_02_receipt_accepts_ui_resolutions_without_422() -> None:
+    m1 = "Build a 3-page website. Deadline 15 January 2027."
+    m2 = "Update: deadline 1 February 2027."
+    res = client.post(
+        "/history/receipt",
+        json={
+            "after": {
+                "version_id": "v3",
+                "number": 3,
+                "status": "draft",
+                "messages": [{"id": "m1", "text": m1}, {"id": "m2", "text": m2}],
+                "requirements": [
+                    {
+                        "key": "deadline",
+                        "topic": "deadline",
+                        "label": "confirmed",
+                        "value": "1 February 2027",
+                        "quote": "1 February 2027",
+                        "source_message": "m2",
+                        "start": m2.index("1 February 2027"),
+                        "end": m2.index("1 February 2027") + len("1 February 2027"),
+                    }
+                ],
+                "resolutions": [{"topic": "deadline", "quote": "1 February 2027", "choice": "Use new"}],
+            },
+            "resolutions": [],
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body["receipts"]) == 1
+    assert body["receipts"][0]["decision"] == "use_new"
+    assert body["receipts"][0]["final_value"] == "1 February 2027"
+
+
+def test_r3_final_03_polite_requests_br03_br07(monkeypatch: pytest.MonkeyPatch) -> None:
+    _offline(monkeypatch)
+    r3 = client.post("/analyze", json={"request_text": "Can you make a mobile app soon?"}).json()
+    assert any(c["topic"] == "deliverable" and c["label"] == "confirmed" for c in r3["claims"])
+    assert any(c["topic"] == "deadline" and c["label"] == "unclear" for c in r3["claims"])
+
+    r7 = client.post("/analyze", json={"request_text": "Could you redesign our logo? Deadline ASAP."}).json()
+    assert any(c["topic"] == "deliverable" and c["label"] == "confirmed" and "logo" in c["quote"].lower() for c in r7["claims"])
+    assert any(c["topic"] == "deadline" and c["label"] == "unclear" for c in r7["claims"])
+
+
+def test_r3_final_04_keep_old_v1_pages_and_v7_user_login_without_before() -> None:
+    # V1: "3-page" at m1[8:14] even when value is "3" and before is omitted
+    v1_m1 = "Build a 3-page website."
+    r_v1 = client.post(
+        "/history/apply",
+        json={
+            "after": {
+                "version_id": "v2",
+                "number": 2,
+                "messages": [{"id": "m1", "text": v1_m1}, {"id": "m2", "text": "Make it 5 pages."}],
+                "requirements": [
+                    {
+                        "key": "pages",
+                        "topic": "pages",
+                        "label": "confirmed",
+                        "value": "5 pages",
+                        "quote": "5 pages",
+                        "source_message": "m2",
+                        "start": 8,
+                        "end": 15,
+                    }
+                ],
+            },
+            "resolutions": [{"key": "pages", "choice": "keep_old", "value": "3"}],
+        },
+    ).json()
+    p_req = next(r for r in r_v1["snapshot"]["requirements"] if r["key"] == "pages")
+    assert p_req["quote"] == "3-page"
+    assert (p_req["start"], p_req["end"]) == (8, 14)
+
+    # V7: "User login" at m1[0:10] even when value is "login" and before is omitted
+    v7_m1 = "User login, no payments."
+    r_v7 = client.post(
+        "/history/apply",
+        json={
+            "after": {
+                "version_id": "v7",
+                "number": 2,
+                "messages": [{"id": "m1", "text": v7_m1}, {"id": "m2", "text": "Email login only."}],
+                "requirements": [
+                    {
+                        "key": "accounts",
+                        "topic": "accounts",
+                        "label": "confirmed",
+                        "value": "Email login",
+                        "quote": "Email login",
+                        "source_message": "m2",
+                        "start": 0,
+                        "end": 11,
+                    }
+                ],
+            },
+            "resolutions": [{"key": "accounts", "choice": "keep_old", "value": "login"}],
+        },
+    ).json()
+    a_req = next(r for r in r_v7["snapshot"]["requirements"] if r["key"] == "accounts")
+    assert a_req["quote"] == "User login"
+    assert (a_req["start"], a_req["end"]) == (0, 10)
+
+
+def test_r3_final_05_optional_feature_does_not_downgrade_deliverable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _offline(monkeypatch)
+    res = client.post(
+        "/analyze",
+        json={"request_text": "Build a website with an optional blog. Make the blog compulsory."},
+    ).json()
+    website = next(c for c in res["claims"] if c["topic"] == "deliverable")
+    blog = next(c for c in res["claims"] if c["topic"] == "features" and "blog" in c["quote"].lower())
+    assert website["label"] == "confirmed"
+    assert blog["label"] == "confirmed"
+    assert any(ch["topic"] == "features" and ch["type"] == "update" for ch in res["changes"])

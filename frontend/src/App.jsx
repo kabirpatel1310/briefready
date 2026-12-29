@@ -323,12 +323,44 @@ export default function App() {
     loadProjectIntoWorkspace(projectId);
   }
 
+  function syncTimelineConflictPicks(earlier, later, picks) {
+    const resolvedEntries = [];
+    for (const [fieldName, pick] of Object.entries(picks || {})) {
+      const t = fieldName.trim().toLowerCase().replace(/\s+/g, "_");
+      const conflict = changes.find(
+        (ch) => ch.type === "contradiction" && (ch.topic || "").trim().toLowerCase().replace(/\s+/g, "_") === t
+      );
+      if (!conflict) continue;
+      const pickedVal =
+        pick.choice === "keep_earlier"
+          ? conflict.old?.quote || conflict.old?.value || ""
+          : pick.choice === "custom"
+            ? String(pick.value || "").trim()
+            : conflict.new?.quote || conflict.new?.value || "";
+      resolvedEntries.push({
+        topic: conflict.topic || t,
+        quote: pickedVal,
+        value: pickedVal,
+        choice: pick.choice === "keep_earlier" ? "keep_old" : pick.choice === "custom" ? "custom" : "use_new",
+      });
+    }
+    if (resolvedEntries.length > 0) {
+      const resolvedTopics = new Set(resolvedEntries.map((r) => r.topic));
+      setChanges((prev) => prev.filter((ch) => !(ch.type === "contradiction" && resolvedTopics.has(ch.topic))));
+      setAcceptedResolutions((prev) => {
+        const next = prev.filter((r) => !resolvedTopics.has(r.topic));
+        return [...next, ...resolvedEntries];
+      });
+    }
+  }
+
   function handleApplyVersionChoices(earlier, later, picks) {
     if (reviewBusy) return "Wait for the current update to finish.";
     if (versionRef.current?.version_id !== later.version_id) {
       return "Only choices for the newest version on screen can be applied.";
     }
     setBrief(resolveBrief(earlier, later, picks));
+    syncTimelineConflictPicks(earlier, later, picks);
     setApproved(false);
     setBriefUpdatedNotice("Conflict choices applied to the brief as a draft. Review and approve when ready.");
     return "Choices applied to the brief.";
@@ -338,10 +370,20 @@ export default function App() {
     if (reviewBusy || versionRef.current?.version_id !== later.version_id) {
       return "Only the newest version of the brief on screen can be approved.";
     }
-    if (changes.some((ch) => ch.type === "contradiction" && !ch.resolution)) {
+    const pickedTopics = new Set(
+      Object.keys(picks || {}).map((k) => k.trim().toLowerCase().replace(/\s+/g, "_"))
+    );
+    const remainingUnresolved = changes.filter(
+      (ch) =>
+        ch.type === "contradiction" &&
+        !ch.resolution &&
+        !pickedTopics.has((ch.topic || "").trim().toLowerCase().replace(/\s+/g, "_"))
+    );
+    if (remainingUnresolved.length > 0) {
       return "Resolve the conflict cards in the results first.";
     }
     setBrief(resolveBrief(earlier, later, picks));
+    syncTimelineConflictPicks(earlier, later, picks);
     setApproved(true);
     const res = recordLedgerEvent(activeProjectId, {
       type: "version_approved",

@@ -763,3 +763,50 @@ test("harsh merge: keep_earlier restores removed field, checklist item, and earl
   assert.equal(fixed.checklist.length, 1);
   assert.equal(fixed.exclusions.length, 1);
 });
+
+import { toBackendHistorySnapshot } from "../src/api.js";
+
+test("r3-final-01 & r3-final-02: timeline surfaces unresolved conflict, use_newer updates brief, and snapshot resolutions normalize", () => {
+  const earlier = {
+    version_id: "v1",
+    number: 1,
+    status: "approved",
+    messages: [{ id: "m1", text: "Build a 3-page website. Deadline 15 January 2027." }],
+    brief: { fields: [{ name: "Deadline", value: "15 January 2027", status: "confirmed", quote: "15 January 2027" }], checklist: [], exclusions: [] },
+  };
+  const later = {
+    version_id: "v2",
+    number: 2,
+    status: "draft",
+    messages: [{ id: "m1", text: "Build a 3-page website. Deadline 15 January 2027.\n\nUpdate: deadline 1 February 2027" }],
+    changes: [
+      {
+        topic: "deadline",
+        type: "contradiction",
+        old: { value: "15 January 2027", quote: "15 January 2027" },
+        new: { value: "1 February 2027", quote: "1 February 2027" },
+        resolution: null,
+      },
+    ],
+    resolutions: [{ topic: "deadline", quote: "1 February 2027", choice: "Use new" }],
+    brief: { fields: [{ name: "Deadline", value: "To be confirmed", status: "unclear", quote: null }], checklist: [], exclusions: [] },
+  };
+
+  const diff = diffSnapshots(earlier, later);
+  assert.equal(diff.summary.conflicts, 1);
+  assert.equal(diff.summary.removed, 0);
+  const deadlineRow = diff.rows.find((r) => r.field === "Deadline");
+  assert.equal(deadlineRow.change, "conflict");
+  assert.equal(deadlineRow.after.value, "1 February 2027");
+
+  const resolvedBrief = resolveBrief(earlier, later, { Deadline: { choice: "use_newer" } });
+  const dField = resolvedBrief.fields.find((f) => f.name === "Deadline");
+  assert.equal(dField.status, "confirmed");
+  assert.equal(dField.value, "1 February 2027");
+
+  const backendSnap = toBackendHistorySnapshot(later);
+  assert.equal(backendSnap.resolutions.length, 1);
+  assert.equal(backendSnap.resolutions[0].key, "deadline");
+  assert.equal(backendSnap.resolutions[0].choice, "use_new");
+  assert.equal(backendSnap.resolutions[0].value, "1 February 2027");
+});

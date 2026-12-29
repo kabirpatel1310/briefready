@@ -358,11 +358,36 @@ def _extend_span_left_for_modifier(
     return start, end, original_text[start:end]
 
 
+_HEDGE_POST_BREAK_RE = re.compile(
+    r"\b(?:with|plus|including|and|or|for)\b",
+    re.IGNORECASE,
+)
+
+
 def _hedge_applies_to_span(clause: str, rel_start: int, rel_end: int) -> bool:
-    """Return True if hedge wording applies to the quote in its clause."""
-    if find_hedge_matches(clause[max(0, rel_start) : min(len(clause), rel_end)]):
+    """Return True if hedge wording in clause grammatically scopes over [rel_start:rel_end].
+
+    Prevents trailing 'with an optional <feature>' from downgrading the primary deliverable.
+    """
+    r_s = max(0, rel_start)
+    r_e = min(len(clause), rel_end)
+    if find_hedge_matches(clause[r_s:r_e]):
         return True
-    return bool(find_hedge_matches(clause))
+    spans = find_hedge_match_spans(clause)
+    if not spans:
+        return False
+    for m_s, m_e, _txt in spans:
+        if m_s < r_s:
+            intervening = clause[m_e:r_s]
+            if not _MODIFIER_SCOPE_BREAK_RE.search(intervening):
+                return True
+        elif m_s >= r_e:
+            between = clause[r_e:m_s]
+            # E.g. 'Build a website with an optional blog' -> hedge belongs to 'blog', not 'website'
+            if _HEDGE_POST_BREAK_RE.search(between):
+                continue
+            return True
+    return False
 
 
 def _is_vague_only_phrase(quote: str) -> bool:
